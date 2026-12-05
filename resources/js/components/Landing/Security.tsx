@@ -53,17 +53,17 @@ export default function Security() {
                     {facts.map(({ icon: Icon, title, body }) => (
                         <li
                             key={title}
-                            className="group flex flex-col items-center rounded-2xl border border-border bg-card px-5 py-7 text-center shadow-[0_12px_30px_-18px_rgba(15,23,42,0.25)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_40px_-20px_rgba(15,23,42,0.35)] motion-reduce:transform-none dark:shadow-none"
+                            className="group grid grid-cols-[1.75rem_1fr] gap-x-3 rounded-2xl border border-border bg-card px-4 py-4 text-left shadow-[0_12px_30px_-18px_rgba(15,23,42,0.25)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_40px_-20px_rgba(15,23,42,0.35)] motion-reduce:transform-none sm:flex sm:flex-col sm:items-center sm:px-5 sm:py-7 sm:text-center dark:shadow-none"
                         >
                             <Icon
-                                className="h-8 w-8 text-muted-foreground/50 transition-colors duration-300 group-hover:text-primary"
+                                className="row-span-2 mt-0.5 h-6 w-6 text-muted-foreground/60 transition-colors duration-300 group-hover:text-primary sm:h-8 sm:w-8 sm:text-muted-foreground/50"
                                 strokeWidth={1.5}
                                 aria-hidden="true"
                             />
-                            <h3 className="mt-4 text-sm font-medium text-foreground">
+                            <h3 className="text-sm font-medium text-foreground sm:mt-4">
                                 {title}
                             </h3>
-                            <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted-foreground">
+                            <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted-foreground sm:mt-1.5">
                                 {body}
                             </p>
                         </li>

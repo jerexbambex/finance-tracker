@@ -120,11 +120,11 @@ export default function Features() {
                         }
                     />
 
-                    <ul className="mt-14 grid border-white/[0.07] sm:grid-cols-2 sm:border-t sm:border-l lg:grid-cols-3">
+                    <ul className="mt-14 grid grid-cols-2 border-t border-l border-white/[0.07] lg:grid-cols-3">
                         {features.map(({ icon: Icon, title, body }) => (
                             <li
                                 key={title}
-                                className="group relative flex flex-col items-center border-b border-white/[0.07] px-6 py-8 text-center sm:border-r"
+                                className="group relative flex flex-col items-center border-r border-b border-white/[0.07] px-3 py-6 text-center last:col-span-2 sm:px-6 sm:py-8 lg:last:col-span-1"
                             >
                                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.04] ring-1 ring-white/10 transition duration-300 group-hover:-translate-y-0.5 group-hover:bg-primary/15 group-hover:ring-primary/40 motion-reduce:transform-none">
                                     <Icon
@@ -135,7 +135,7 @@ export default function Features() {
                                 <h3 className="mt-4 text-sm font-medium text-white">
                                     {title}
                                 </h3>
-                                <p className="mt-1.5 max-w-56 text-[0.8125rem] leading-relaxed text-white/45">
+                                <p className="mt-1.5 max-w-56 text-xs leading-relaxed text-white/45 sm:text-[0.8125rem]">
                                     {body}
                                 </p>
                             </li>

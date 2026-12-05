@@ -14,6 +14,7 @@ import { useInViewOnce } from './motion';
 interface Step {
     title: string;
     chip: string;
+    short: string;
     body: string;
     file: string;
     preview: ReactNode;
@@ -43,6 +44,7 @@ function Field({
 const steps: Step[] = [
     {
         chip: 'Add your accounts',
+        short: 'Accounts',
         title: 'Add your accounts',
         body: 'Bank, cash, savings, cards. Give each one a name, a currency and its current balance.',
         file: 'Accounts / New account',
@@ -72,6 +74,7 @@ const steps: Step[] = [
     },
     {
         chip: 'Record what moves',
+        short: 'Transactions',
         title: 'Record what moves',
         body: 'Type transactions in as they happen, import a CSV from your bank, or set recurring ones to post on their own.',
         file: 'Transactions',
@@ -104,6 +107,7 @@ const steps: Step[] = [
     },
     {
         chip: 'Set limits and targets',
+        short: 'Limits',
         title: 'Set limits and targets',
         body: 'Give each category a monthly budget and each goal an amount. Penniepal tracks both against what you actually spend.',
         file: 'Budgets',
@@ -191,7 +195,7 @@ export default function HowItWorks() {
                                 >
                                     {index > 0 && (
                                         <ChevronsRight
-                                            className="h-3.5 w-3.5 text-muted-foreground/50"
+                                            className="hidden h-3.5 w-3.5 text-muted-foreground/50 sm:block"
                                             aria-hidden="true"
                                         />
                                     )}
@@ -201,7 +205,7 @@ export default function HowItWorks() {
                                             current ? 'step' : undefined
                                         }
                                         onClick={() => setActive(index)}
-                                        className={`relative inline-flex h-9 items-center gap-2 overflow-hidden rounded-xl border px-3 text-sm transition focus-visible:outline-2 focus-visible:outline-ring ${
+                                        className={`relative inline-flex h-9 items-center gap-1.5 overflow-hidden rounded-xl border px-2.5 text-[0.8125rem] transition focus-visible:outline-2 focus-visible:outline-ring sm:gap-2 sm:px-3 sm:text-sm ${
                                             current
                                                 ? 'border-border bg-card font-medium text-foreground shadow-sm'
                                                 : 'border-transparent bg-muted text-muted-foreground hover:text-foreground'
@@ -224,7 +228,12 @@ export default function HowItWorks() {
                                                 index + 1
                                             ) : null}
                                         </span>
-                                        {item.chip}
+                                        <span className="sm:hidden">
+                                            {item.short}
+                                        </span>
+                                        <span className="hidden sm:inline">
+                                            {item.chip}
+                                        </span>
                                         {current && (
                                             <span
                                                 key={active}

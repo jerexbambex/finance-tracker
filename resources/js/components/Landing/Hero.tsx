@@ -610,7 +610,7 @@ export default function Hero() {
                         ledger you can actually read.
                     </p>
 
-                    <ul className="mt-5 flex animate-in flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-muted-foreground delay-200 duration-500 fill-mode-both fade-in motion-reduce:animate-none">
+                    <ul className="mt-5 flex animate-in flex-col items-center justify-center gap-x-3 gap-y-2 text-sm text-muted-foreground delay-200 duration-500 fill-mode-both fade-in motion-reduce:animate-none sm:flex-row sm:flex-wrap">
                         <li className="inline-flex items-center gap-1.5">
                             <Landmark
                                 className="h-4 w-4 text-primary"
@@ -621,7 +621,10 @@ export default function Hero() {
                             </span>{' '}
                             needed
                         </li>
-                        <li aria-hidden="true" className="text-border">
+                        <li
+                            aria-hidden="true"
+                            className="hidden text-border sm:block"
+                        >
                             •
                         </li>
                         <li className="inline-flex items-center gap-1.5">
