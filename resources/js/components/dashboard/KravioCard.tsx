@@ -32,26 +32,25 @@ export function KravioCardPattern({ className }: { className?: string }) {
     );
 }
 
+/**
+ * Flat AlignUI-style surface: one white card with a hairline stroke and a
+ * barely-there shadow. `pattern` is accepted for older call sites but no
+ * longer draws the dotted backdrop.
+ */
 export function KravioCard({
     children,
     className,
     innerClassName,
     noPadding = false,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     pattern = false,
     ...props
 }: KravioCardProps) {
     return (
-        <div
-            className={cn(
-                'relative flex flex-col items-start overflow-hidden rounded-2xl bg-muted/40 p-1 border border-border/70 shadow-[0_1px_3px_0_rgba(0,0,0,0.02)] transition-all duration-200 hover:border-border',
-                className,
-            )}
-            {...props}
-        >
-            {pattern && <KravioCardPattern />}
+        <div className={cn('relative flex flex-col items-start', className)} {...props}>
             <div
                 className={cn(
-                    'relative z-10 flex w-full flex-col rounded-xl bg-card border border-border/40 text-card-foreground shadow-xs transition-colors',
+                    'relative flex w-full flex-1 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_0_rgba(10,13,20,0.03)]',
                     noPadding ? 'p-0' : 'p-4 sm:p-5',
                     innerClassName,
                 )}

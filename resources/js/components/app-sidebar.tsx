@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 
 import AppearanceToggleDropdown from '@/components/appearance-dropdown';
-import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import {
@@ -30,6 +29,7 @@ import {
     SidebarMenuItem,
     SidebarGroup,
     SidebarGroupLabel,
+    SidebarSeparator,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { type NavItem } from '@/types';
@@ -69,54 +69,46 @@ export function AppSidebar() {
         { title: 'Net Worth', href: '/net-worth', icon: Landmark },
     ];
 
-    const footerNavItems: NavItem[] = [
-        {
-            title: 'Settings',
-            href: '/settings',
-            icon: Settings,
-        },
+    const otherItems: NavItem[] = [{ title: 'Settings', href: '/settings', icon: Settings }];
+
+    const groups: { label: string; items: NavItem[] }[] = [
+        { label: 'Overview', items: overviewItems },
+        { label: 'Plan', items: planningItems },
+        { label: 'Analyze', items: analysisItems },
+        { label: 'Others', items: otherItems },
     ];
 
     return (
-        <Sidebar collapsible="icon" variant="inset">
-            <SidebarHeader>
+        <Sidebar collapsible="icon" variant="sidebar" className="border-r border-sidebar-border">
+            <SidebarHeader className="p-3">
                 <SidebarMenu>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton size="lg" asChild>
+                    <SidebarMenuItem className="flex items-center gap-1">
+                        <SidebarMenuButton size="lg" asChild className="flex-1">
                             <Link href={dashboard()} prefetch>
                                 <AppLogo />
                             </Link>
                         </SidebarMenuButton>
+                        <AppearanceToggleDropdown className="group-data-[collapsible=icon]:hidden" />
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarHeader>
 
-            <SidebarContent className="space-y-2">
-                <SidebarGroup>
-                    <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-                        Overview
-                    </SidebarGroupLabel>
-                    <NavMain items={overviewItems} />
-                </SidebarGroup>
-                <SidebarGroup>
-                    <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-                        Plan
-                    </SidebarGroupLabel>
-                    <NavMain items={planningItems} />
-                </SidebarGroup>
-                <SidebarGroup>
-                    <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-                        Analyze
-                    </SidebarGroupLabel>
-                    <NavMain items={analysisItems} />
-                </SidebarGroup>
+            <SidebarSeparator className="mx-4 group-data-[collapsible=icon]:mx-2" />
+
+            <SidebarContent className="gap-0 px-1 py-2">
+                {groups.map((group) => (
+                    <SidebarGroup key={group.label} className="py-1.5">
+                        <SidebarGroupLabel className="h-6 px-3 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/70">
+                            {group.label}
+                        </SidebarGroupLabel>
+                        <NavMain items={group.items} />
+                    </SidebarGroup>
+                ))}
             </SidebarContent>
 
-            <SidebarFooter>
-                <div className="flex items-center justify-between px-2 py-2">
-                    <AppearanceToggleDropdown />
-                </div>
-                <NavFooter items={footerNavItems} className="mt-auto" />
+            <SidebarSeparator className="mx-4 group-data-[collapsible=icon]:mx-2" />
+
+            <SidebarFooter className="p-3">
                 <NavUser />
             </SidebarFooter>
         </Sidebar>

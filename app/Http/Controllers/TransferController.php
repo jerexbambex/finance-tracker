@@ -77,6 +77,12 @@ class TransferController extends Controller
             ]);
         });
 
+        // The dashboard's quick-transfer widget stays put; the full form
+        // goes on to the accounts list as before.
+        if ($request->input('return_to') === 'dashboard') {
+            return redirect()->route('dashboard')->with('success', 'Transfer completed successfully');
+        }
+
         return redirect()->route('accounts.index')->with('success', 'Transfer completed successfully');
     }
 }

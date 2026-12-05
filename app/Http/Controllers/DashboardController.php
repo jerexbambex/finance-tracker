@@ -94,8 +94,77 @@ class DashboardController extends Controller
                 'month' => $date->format('M'),
                 'income' => $income,
                 'expense' => $expense,
+                'scheduled' => [],
+                'future' => false,
             ]);
         }
+
+        // Recurring expenses still to come: the rest of this month plus the
+        // next two months, which are appended as forecast-only buckets.
+        $recurring = $user->recurringTransactions()
+            ->with(['account:id,currency', 'category:id,name,color'])
+            ->get();
+
+        for ($i = 1; $i <= 2; $i++) {
+            $monthlyTrend->push([
+                'month' => now()->startOfMonth()->addMonths($i)->format('M'),
+                'income' => [],
+                'expense' => [],
+                'scheduled' => [],
+                'future' => true,
+            ]);
+        }
+
+        $scheduled = [];
+        $scheduleEnd = now()->startOfMonth()->addMonths(2)->endOfMonth();
+        foreach ($recurring->where('is_active', true)->where('type', 'expense') as $r) {
+            $currency = $r->account?->currency;
+            if (! $currency) {
+                continue;
+            }
+            foreach ($r->occurrencesBetween(now(), $scheduleEnd) as $due) {
+                $key = $due->format('Y-m');
+                $scheduled[$key][$currency] = round(($scheduled[$key][$currency] ?? 0) + $r->amount, 2);
+            }
+        }
+
+        $currentIndex = 5;
+        $monthlyTrend = $monthlyTrend->map(function ($bucket, $index) use ($scheduled, $currentIndex) {
+            if ($index >= $currentIndex) {
+                $key = now()->startOfMonth()->addMonths($index - $currentIndex)->format('Y-m');
+                $bucket['scheduled'] = $scheduled[$key] ?? [];
+            }
+
+            return $bucket;
+        });
+
+        $subscriptions = $recurring
+            ->where('type', 'expense')
+            ->sortBy(fn ($r) => [! $r->is_active, $r->next_due_date->timestamp])
+            ->values();
+
+        $subscriptionsMonthly = $subscriptions
+            ->where('is_active', true)
+            ->filter(fn ($r) => $r->account?->currency !== null)
+            ->groupBy(fn ($r) => $r->account->currency)
+            ->map(fn ($items) => round($items->sum(fn ($r) => $r->monthlyEquivalent()), 2));
+
+        $today = now()->startOfDay();
+        $subscriptions = $subscriptions->take(5)->map(fn ($r) => [
+            'id' => $r->id,
+            'description' => $r->description,
+            'amount' => $r->amount,
+            'currency' => $r->account?->currency,
+            'frequency' => $r->frequency,
+            'next_due_date' => $r->next_due_date->toDateString(),
+            'category' => $r->category ? ['name' => $r->category->name, 'color' => $r->category->color] : null,
+            'status' => match (true) {
+                ! $r->is_active => 'paused',
+                $r->next_due_date->lt($today) => 'overdue',
+                $r->next_due_date->lte($today->copy()->addDays(7)) => 'due_soon',
+                default => 'active',
+            },
+        ]);
 
         $currentMonth = now()->month;
         $currentYear = now()->year;
@@ -126,8 +195,6 @@ class DashboardController extends Controller
                     'currency' => $budget->currency,
                 ];
             });
-
-        $budgetAlerts = $budgets->filter(fn ($b) => $b['status'] !== 'ok');
 
         $goals = $user->goals()
             ->where('is_active', true)
@@ -172,9 +239,10 @@ class DashboardController extends Controller
             'categorySpending' => $categorySpending,
             'monthlyTrend' => $monthlyTrend,
             'budgets' => $budgets,
-            'budgetAlerts' => $budgetAlerts,
             'goals' => $goals,
             'upcomingReminders' => $upcomingReminders,
+            'subscriptions' => $subscriptions,
+            'subscriptionsMonthly' => $subscriptionsMonthly,
             'categories' => Category::where(function ($q) use ($user) {
                 $q->whereNull('user_id')->orWhere('user_id', $user->id);
             })->where('is_active', true)->get(),

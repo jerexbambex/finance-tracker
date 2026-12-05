@@ -24,51 +24,48 @@ export interface KravioKPICardProps {
     highlight?: 'default' | 'emerald' | 'amber' | 'rose' | 'blue';
 }
 
+/**
+ * Stat tile in the AlignUI idiom: ringed icon, plain-case label, large
+ * figure, and a footer with the change badge or a subtitle. `iconColorClass`
+ * and `index` are kept for existing call sites; the icon now uses its text
+ * colour only, on a neutral ring.
+ */
 export function KravioKPICard({
     title,
     value,
     subtitle,
     icon: Icon,
-    iconColorClass = 'text-primary bg-primary/10',
+    iconColorClass = 'text-muted-foreground',
     headerRight,
     children,
     delta,
     metaRight,
-    index = 0,
     className,
 }: KravioKPICardProps) {
+    const iconText = iconColorClass
+        .split(' ')
+        .filter((c) => c.startsWith('text-') || c.startsWith('dark:text-'))
+        .join(' ');
+
     return (
-        <KravioCard
-            pattern
-            className={cn(
-                'group/kpi animate-rise transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between',
-                className,
-            )}
-            style={{ animationDelay: `${80 + index * 60}ms` }}
-        >
+        <KravioCard className={cn('flex flex-col', className)} innerClassName="justify-between">
             <div>
-                <div className="flex w-full items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                            {title}
-                        </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        {headerRight}
-                        <div
-                            className={cn(
-                                'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 group-hover/kpi:scale-105',
-                                iconColorClass,
-                            )}
-                        >
-                            <Icon className="h-4 w-4" />
-                        </div>
-                    </div>
+                <div className="flex w-full items-start justify-between gap-2">
+                    <span
+                        className={cn(
+                            'flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border',
+                            iconText || 'text-muted-foreground',
+                        )}
+                    >
+                        <Icon className="h-5 w-5" />
+                    </span>
+                    {headerRight}
                 </div>
 
-                <div className="mt-3 flex items-baseline justify-between gap-2">
+                <p className="mt-4 truncate text-sm text-muted-foreground">{title}</p>
+                <div className="mt-1 flex items-baseline justify-between gap-2">
                     {typeof value === 'string' ? (
-                        <span className="font-mono text-xl sm:text-2xl font-semibold tracking-tight text-foreground tabular-nums truncate">
+                        <span className="truncate text-2xl font-semibold tracking-tight text-foreground tabular-nums">
                             {value}
                         </span>
                     ) : (
@@ -79,15 +76,15 @@ export function KravioKPICard({
                 {children}
             </div>
 
-            <div className="mt-3 flex w-full items-center justify-between border-t border-border/40 pt-2.5 text-xs">
+            <div className="mt-4 flex w-full items-center justify-between gap-2 text-xs">
                 {delta ? (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
                         <span
                             className={cn(
-                                'inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-none',
+                                'inline-flex h-5 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-[11px] font-medium',
                                 delta.isPositive
-                                    ? 'bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400'
-                                    : 'bg-rose-500/10 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400',
+                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                                    : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400',
                             )}
                         >
                             {delta.isPositive ? (
@@ -97,15 +94,14 @@ export function KravioKPICard({
                             )}
                             {delta.value}
                         </span>
-                        {delta.label && <span className="text-muted-foreground">{delta.label}</span>}
+                        {delta.label && <span className="truncate text-muted-foreground">{delta.label}</span>}
                     </div>
                 ) : (
-                    <span className="text-muted-foreground">{subtitle}</span>
+                    <span className="truncate text-muted-foreground">{subtitle}</span>
                 )}
 
-                {metaRight && <div className="text-muted-foreground">{metaRight}</div>}
+                {metaRight && <div className="shrink-0 text-muted-foreground">{metaRight}</div>}
             </div>
         </KravioCard>
     );
 }
-

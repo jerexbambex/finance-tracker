@@ -2,6 +2,7 @@
 
 use App\Models\Account;
 use App\Models\Goal;
+use App\Models\RecurringTransaction;
 use App\Models\Transaction;
 use App\Models\User;
 
@@ -84,4 +85,60 @@ test('an unknown dashboard range falls back to this month', function () {
 
     $this->actingAs($user)->get(route('dashboard', ['range' => 'forever']))
         ->assertInertia(fn ($page) => $page->where('range', 'this-month'));
+});
+
+test('dashboard trend carries scheduled recurring expenses for this month and the next two', function () {
+    $this->travelTo('2026-11-15 12:00:00');
+    $account = Account::factory()->create(['currency' => 'USD']);
+
+    RecurringTransaction::create([
+        'user_id' => $account->user_id,
+        'account_id' => $account->id,
+        'type' => 'expense',
+        'amount' => 50,
+        'description' => 'Gym',
+        'frequency' => 'monthly',
+        'next_due_date' => '2026-11-20',
+        'is_active' => true,
+    ]);
+    // Already past this month: only its December/January runs count.
+    RecurringTransaction::create([
+        'user_id' => $account->user_id,
+        'account_id' => $account->id,
+        'type' => 'expense',
+        'amount' => 10,
+        'description' => 'Music',
+        'frequency' => 'monthly',
+        'next_due_date' => '2026-11-02',
+        'is_active' => true,
+    ]);
+    // Paused and income schedules are not "scheduled spend".
+    RecurringTransaction::create([
+        'user_id' => $account->user_id,
+        'account_id' => $account->id,
+        'type' => 'expense',
+        'amount' => 999,
+        'description' => 'Paused',
+        'frequency' => 'monthly',
+        'next_due_date' => '2026-11-25',
+        'is_active' => false,
+    ]);
+
+    $this->actingAs($account->user)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->has('monthlyTrend', 8)
+            ->where('monthlyTrend.4.scheduled', [])
+            ->where('monthlyTrend.5.month', 'Nov')
+            ->where('monthlyTrend.5.scheduled.USD', 50)
+            ->where('monthlyTrend.6.month', 'Dec')
+            ->where('monthlyTrend.6.future', true)
+            ->where('monthlyTrend.6.scheduled.USD', 60)
+            ->where('monthlyTrend.7.scheduled.USD', 60)
+            ->has('subscriptions', 3)
+            ->where('subscriptions.0.description', 'Music')
+            ->where('subscriptions.0.status', 'overdue')
+            ->where('subscriptions.1.status', 'due_soon')
+            ->where('subscriptions.2.status', 'paused')
+            ->where('subscriptionsMonthly.USD', 60)
+        );
 });

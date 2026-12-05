@@ -23,8 +23,7 @@ class TransactionController extends Controller
     public function index(Request $request)
     {
         $query = auth()->user()->transactions()
-            ->with(['account', 'category', 'splits.category'])
-            ->latest('transaction_date');
+            ->with(['account', 'category', 'splits.category']);
 
         // Load saved filter if requested
         if ($request->filter_id) {
@@ -48,7 +47,20 @@ class TransactionController extends Controller
             ->when($request->amount_min, fn ($q) => $q->whereRaw('amount >= ?', [$request->amount_min * 100]))
             ->when($request->amount_max, fn ($q) => $q->whereRaw('amount <= ?', [$request->amount_max * 100]));
 
-        $transactions = $query->paginate(20)->withQueryString();
+        // Sorting happens in SQL so it spans every page, not just the 20 rows shown.
+        [$sortColumn, $sortDirection] = match ($request->query('sort')) {
+            'date_asc' => ['transaction_date', 'asc'],
+            'amount_desc' => ['amount', 'desc'],
+            'amount_asc' => ['amount', 'asc'],
+            default => ['transaction_date', 'desc'],
+        };
+        $query->orderBy($sortColumn, $sortDirection)->orderBy('created_at', $sortDirection);
+
+        $perPage = in_array((int) $request->query('per_page'), [10, 20, 50, 100], true)
+            ? (int) $request->query('per_page')
+            : 20;
+
+        $transactions = $query->paginate($perPage)->withQueryString();
 
         $accounts = auth()->user()->accounts()->where('is_active', true)->get();
         $categories = Category::where(function ($q) {
@@ -66,80 +78,6 @@ class TransactionController extends Controller
             $currencies = ['USD'];
         }
 
-        // Calculate chart data for different periods grouped by currency
-        $dailyRows = auth()->user()->transactions()
-            ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-            ->where('transactions.transaction_date', '>=', now()->subDays(30))
-            ->whereIn('transactions.type', ['income', 'expense'])
-            ->selectRaw('transactions.type, accounts.currency, DATE(transactions.transaction_date) as day, SUM(transactions.amount) as total')
-            ->groupBy('transactions.type', 'accounts.currency', 'day')
-            ->orderBy('day')
-            ->get();
-
-        $dailyData = $dailyRows->groupBy('day')->map(function ($rows, $day) {
-            $income = [];
-            $expense = [];
-            foreach ($rows as $row) {
-                if ($row->type === 'income') {
-                    $income[$row->currency] = ($income[$row->currency] ?? 0) + $row->total / 100;
-                } else {
-                    $expense[$row->currency] = ($expense[$row->currency] ?? 0) + $row->total / 100;
-                }
-            }
-
-            return ['period' => date('M d', strtotime($day)), 'income' => $income, 'expense' => $expense];
-        })->values();
-
-        // Reusable per-row income/expense bucketing
-        $bucket = function ($rows) {
-            $income = [];
-            $expense = [];
-            foreach ($rows as $row) {
-                if ($row->type === 'income') {
-                    $income[$row->currency] = ($income[$row->currency] ?? 0) + $row->total / 100;
-                } else {
-                    $expense[$row->currency] = ($expense[$row->currency] ?? 0) + $row->total / 100;
-                }
-            }
-
-            return [$income, $expense];
-        };
-
-        // Last 6 months — one grouped query bucketed by month.
-        // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
-        $monthlyRaw = auth()->user()->transactions()
-            ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-            ->where('transactions.transaction_date', '>=', now()->subMonths(5)->startOfMonth()->toDateString())
-            ->whereIn('transactions.type', ['income', 'expense'])
-            ->selectRaw('SUBSTR(transactions.transaction_date, 1, 7) as ym, transactions.type, accounts.currency, SUM(transactions.amount) as total')
-            ->groupBy('ym', 'transactions.type', 'accounts.currency')
-            ->get()
-            ->groupBy('ym');
-
-        $monthlyData = collect();
-        for ($i = 5; $i >= 0; $i--) {
-            $date = now()->subMonths($i);
-            [$income, $expense] = $bucket($monthlyRaw->get($date->format('Y-m'), collect()));
-            $monthlyData->push(['period' => $date->format('M'), 'income' => $income, 'expense' => $expense]);
-        }
-
-        // Current year by month — one grouped query bucketed by month
-        $yearlyRaw = auth()->user()->transactions()
-            ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-            ->whereBetween('transactions.transaction_date', [now()->startOfYear()->toDateString(), now()->endOfYear()->toDateString()])
-            ->whereIn('transactions.type', ['income', 'expense'])
-            ->selectRaw('SUBSTR(transactions.transaction_date, 1, 7) as ym, transactions.type, accounts.currency, SUM(transactions.amount) as total')
-            ->groupBy('ym', 'transactions.type', 'accounts.currency')
-            ->get()
-            ->groupBy('ym');
-
-        $yearlyData = collect();
-        for ($month = 1; $month <= 12; $month++) {
-            $key = now()->startOfYear()->addMonths($month - 1)->format('Y-m');
-            [$income, $expense] = $bucket($yearlyRaw->get($key, collect()));
-            $yearlyData->push(['period' => date('M', mktime(0, 0, 0, $month, 1)), 'income' => $income, 'expense' => $expense]);
-        }
-
         $savedFilters = auth()->user()->savedFilters()
             ->where('type', 'transaction')
             ->get();
@@ -149,12 +87,7 @@ class TransactionController extends Controller
             'accounts' => $accounts,
             'categories' => $categories,
             'currencies' => $currencies,
-            'chartData' => [
-                'daily' => $dailyData,
-                'monthly' => $monthlyData,
-                'yearly' => $yearlyData,
-            ],
-            'filters' => $request->only(['account_id', 'category_id', 'type', 'currency', 'date_from', 'date_to', 'search']),
+            'filters' => $request->only(['account_id', 'category_id', 'type', 'currency', 'date_from', 'date_to', 'search', 'sort', 'per_page']),
             'savedFilters' => $savedFilters,
         ]);
     }

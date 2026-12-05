@@ -88,3 +88,16 @@ it('transfer transactions do not count as income or expense', function () {
     expect(Transaction::where('user_id', $user->id)->where('type', 'income')->count())->toBe(0)
         ->and(Transaction::where('user_id', $user->id)->where('type', 'expense')->count())->toBe(0);
 });
+
+it('returns to the dashboard when the quick-transfer widget asks for it', function () {
+    $user = User::factory()->create();
+    [$from, $to] = transferAccounts($user);
+
+    $this->actingAs($user)->post('/transfers', [
+        'from_account_id' => $from->id,
+        'to_account_id' => $to->id,
+        'amount' => '25.00',
+        'transfer_date' => now()->toDateString(),
+        'return_to' => 'dashboard',
+    ])->assertRedirect(route('dashboard'));
+});
