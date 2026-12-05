@@ -3,6 +3,7 @@
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Models\User;
 
 test('reports page buckets spending by month on any database driver', function () {
     $this->travelTo('2026-11-15 12:00:00');
@@ -76,4 +77,24 @@ test('recommendations use the last three complete months in the main currency', 
             ->where('recommendations.0.monthly.0.month', 'Sep')
             ->where('recommendations.0.monthly.2.amount', 900)
         );
+});
+
+it('applies a budget suggestion only once per category and month', function () {
+    $user = User::factory()->create();
+    $category = Category::create(['name' => 'Coffee', 'type' => 'expense', 'is_active' => true, 'user_id' => $user->id]);
+    $payload = ['category_id' => $category->id, 'amount' => '66.00', 'currency' => 'USD'];
+
+    $this->actingAs($user)->from('/budgets/recommendations')
+        ->post('/budgets/recommendations/apply', $payload)
+        ->assertRedirect('/budgets/recommendations')
+        ->assertSessionHas('success');
+
+    // A second click (or a double submit) must not fail or add another budget.
+    $this->actingAs($user)->from('/budgets/recommendations')
+        ->post('/budgets/recommendations/apply', [...$payload, 'amount' => '99.00'])
+        ->assertRedirect('/budgets/recommendations')
+        ->assertSessionHas('error');
+
+    expect($user->budgets()->count())->toBe(1)
+        ->and((float) $user->budgets()->first()->amount)->toBe(66.0);
 });

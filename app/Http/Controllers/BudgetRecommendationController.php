@@ -104,14 +104,21 @@ class BudgetRecommendationController extends Controller
             'currency' => 'required|string|size:3',
         ]);
 
-        auth()->user()->budgets()->create([
+        // A category has one monthly budget per month (unique index), so a
+        // repeat click returns the existing one instead of a database error.
+        $budget = auth()->user()->budgets()->firstOrCreate([
             'category_id' => $validated['category_id'],
-            'amount' => $validated['amount'],
-            'currency' => $validated['currency'],
             'period_type' => 'monthly',
             'period_year' => now()->year,
             'period_month' => now()->month,
+        ], [
+            'amount' => $validated['amount'],
+            'currency' => $validated['currency'],
         ]);
+
+        if (! $budget->wasRecentlyCreated) {
+            return redirect()->back()->with('error', 'That category already has a budget this month.');
+        }
 
         return redirect()->back()->with('success', 'Budget created from recommendation');
     }
