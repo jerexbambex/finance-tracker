@@ -359,3 +359,13 @@
 .animate-pop {
     animation: pop 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
+/* Landing page: fill bar on the active "getting started" step. */
+@keyframes step-progress {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}

@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -8,142 +8,197 @@ import { type SharedData } from '@/types';
 
 import { useActiveSection } from './motion';
 
+// In page order, so the active-section highlight follows the scroll.
 const links = [
-    { href: '/#features', label: 'Features' },
     { href: '/#getting-started', label: 'Getting started' },
+    { href: '/#features', label: 'Features' },
     { href: '/#privacy', label: 'Privacy' },
+    { href: '/#faq', label: 'FAQ' },
     { href: '/#pricing', label: 'Pricing' },
 ];
 
 export default function Navbar() {
-    const { auth, canRegister = true } = usePage<SharedData & { canRegister?: boolean }>().props;
+    const { auth, canRegister = true } = usePage<
+        SharedData & { canRegister?: boolean }
+    >().props;
     const user = auth?.user;
     const [scrolled, setScrolled] = useState(false);
     const [open, setOpen] = useState(false);
-    const active = useActiveSection(links.map((link) => link.href.replace('/#', '')));
+    const active = useActiveSection(
+        links.map((link) => link.href.replace('/#', '')),
+    );
 
     useEffect(() => {
-        const onScroll = () => setScrolled(window.scrollY > 8);
+        const onScroll = () => setScrolled(window.scrollY > 24);
         onScroll();
         window.addEventListener('scroll', onScroll, { passive: true });
         return () => window.removeEventListener('scroll', onScroll);
     }, []);
 
     return (
-        <header
-            className={`fixed top-0 z-50 w-full border-b transition-colors duration-200 ${
-                scrolled || open ? 'border-border bg-background/90 backdrop-blur-md' : 'border-transparent bg-transparent'
-            }`}
-        >
-            <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-                <Link href="/" className="group flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-105 motion-reduce:transform-none">
-                        <AppLogoIcon className="h-4 w-4" />
-                    </span>
-                    <span className="font-display text-lg font-semibold tracking-tight text-foreground">Penniepal</span>
-                </Link>
-
-                <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
-                    {links.map((link) => (
-                        <a
-                            key={link.href}
-                            href={link.href}
-                            aria-current={active === link.href.replace('/#', '') ? 'location' : undefined}
-                            className="group relative py-1 text-sm text-muted-foreground transition-colors hover:text-foreground aria-[current]:text-foreground"
-                        >
-                            {link.label}
-                            <span
+        <header className="fixed inset-x-0 top-0 z-50">
+            {/* Announcement strip: folds away once the page scrolls. */}
+            <div
+                className={`grid bg-[#161616] text-white transition-[grid-template-rows] duration-300 motion-reduce:transition-none ${
+                    scrolled ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'
+                }`}
+            >
+                <div className="overflow-hidden">
+                    <a
+                        href="/#privacy"
+                        tabIndex={scrolled ? -1 : 0}
+                        className="group flex h-9 items-center justify-center gap-2 px-4 text-xs text-white/70 hover:text-white"
+                    >
+                        <ShieldCheck
+                            className="h-3.5 w-3.5 text-primary"
+                            aria-hidden="true"
+                        />
+                        <span className="truncate">
+                            Penniepal never asks for your bank login.
+                        </span>
+                        <span className="hidden items-center gap-1 font-medium text-white sm:inline-flex">
+                            See how
+                            <ArrowRight
+                                className="h-3 w-3 transition-transform group-hover:translate-x-0.5"
                                 aria-hidden="true"
-                                className="absolute inset-x-0 -bottom-0.5 h-px origin-left scale-x-0 bg-foreground transition-transform duration-200 group-hover:scale-x-100 group-aria-[current]:scale-x-100 motion-reduce:transition-none"
                             />
-                        </a>
-                    ))}
-                </nav>
-
-                <div className="hidden items-center gap-2 md:flex">
-                    <AppearanceToggleDropdown />
-                    {user ? (
-                        <Link
-                            href="/dashboard"
-                            className="inline-flex h-9 items-center rounded-lg bg-foreground px-4 text-sm font-medium text-background transition hover:bg-foreground/85 active:scale-[0.97]"
-                        >
-                            Open dashboard
-                        </Link>
-                    ) : (
-                        <>
-                            <Link
-                                href="/login"
-                                className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-                            >
-                                Log in
-                            </Link>
-                            {canRegister && (
-                                <Link
-                                    href="/register"
-                                    className="inline-flex h-9 items-center rounded-lg bg-foreground px-4 text-sm font-medium text-background transition hover:bg-foreground/85 active:scale-[0.97]"
-                                >
-                                    Create account
-                                </Link>
-                            )}
-                        </>
-                    )}
+                        </span>
+                    </a>
                 </div>
-
-                <button
-                    type="button"
-                    className="-mr-2 inline-flex h-10 w-10 items-center justify-center rounded-lg text-foreground md:hidden"
-                    aria-expanded={open}
-                    aria-controls="landing-mobile-menu"
-                    aria-label={open ? 'Close menu' : 'Open menu'}
-                    onClick={() => setOpen(!open)}
-                >
-                    {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-                </button>
             </div>
 
-            {open && (
-                <div id="landing-mobile-menu" className="border-t border-border bg-background md:hidden">
-                    <div className="mx-auto flex max-w-6xl flex-col px-5 py-4 sm:px-8">
-                        {links.map((link) => (
-                            <a
-                                key={link.href}
-                                href={link.href}
-                                className="border-b border-border/60 py-3 text-base text-foreground"
-                                onClick={() => setOpen(false)}
-                            >
-                                {link.label}
-                            </a>
-                        ))}
-                        <div className="flex flex-col gap-2 pt-5">
+            <div className="px-3 pt-3">
+                <div
+                    className={`mx-auto max-w-4xl rounded-2xl border bg-card/85 backdrop-blur-md transition-shadow duration-300 ${
+                        scrolled || open
+                            ? 'border-border shadow-[0_12px_32px_-12px_rgba(15,23,42,0.25)] dark:shadow-none'
+                            : 'border-border/70 shadow-xs'
+                    }`}
+                >
+                    <div className="flex h-13 items-center justify-between gap-4 pr-2 pl-3">
+                        <Link
+                            href="/"
+                            className="group flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+                        >
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] transition-transform duration-200 group-hover:-rotate-6 motion-reduce:transform-none">
+                                <AppLogoIcon className="h-3.5 w-3.5" />
+                            </span>
+                            <span className="text-[0.95rem] font-semibold tracking-tight text-foreground">
+                                Penniepal
+                            </span>
+                        </Link>
+
+                        <nav
+                            aria-label="Main"
+                            className="hidden items-center gap-0.5 md:flex"
+                        >
+                            {links.map((link) => (
+                                <a
+                                    key={link.href}
+                                    href={link.href}
+                                    aria-current={
+                                        active === link.href.replace('/#', '')
+                                            ? 'location'
+                                            : undefined
+                                    }
+                                    className="rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current]:bg-muted aria-[current]:text-foreground"
+                                >
+                                    {link.label}
+                                </a>
+                            ))}
+                        </nav>
+
+                        <div className="hidden items-center gap-1.5 md:flex">
+                            <AppearanceToggleDropdown />
                             {user ? (
                                 <Link
                                     href="/dashboard"
-                                    className="flex h-11 items-center justify-center rounded-lg bg-foreground text-sm font-medium text-background"
+                                    className="inline-flex h-8 items-center rounded-lg bg-foreground px-3 text-sm font-medium text-background transition hover:bg-foreground/85 active:scale-[0.97]"
                                 >
-                                    Open dashboard
+                                    Dashboard
                                 </Link>
                             ) : (
                                 <>
-                                    {canRegister && (
-                                        <Link
-                                            href="/register"
-                                            className="flex h-11 items-center justify-center rounded-lg bg-foreground text-sm font-medium text-background"
-                                        >
-                                            Create account
-                                        </Link>
-                                    )}
                                     <Link
                                         href="/login"
-                                        className="flex h-11 items-center justify-center rounded-lg border border-border text-sm font-medium text-foreground"
+                                        className="inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
                                     >
                                         Log in
                                     </Link>
+                                    {canRegister && (
+                                        <Link
+                                            href="/register"
+                                            className="inline-flex h-8 items-center rounded-lg bg-foreground px-3 text-sm font-medium text-background transition hover:bg-foreground/85 active:scale-[0.97]"
+                                        >
+                                            Sign up
+                                        </Link>
+                                    )}
                                 </>
                             )}
                         </div>
+
+                        <button
+                            type="button"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-foreground hover:bg-muted md:hidden"
+                            aria-expanded={open}
+                            aria-controls="landing-mobile-menu"
+                            aria-label={open ? 'Close menu' : 'Open menu'}
+                            onClick={() => setOpen(!open)}
+                        >
+                            {open ? (
+                                <X className="h-5 w-5" />
+                            ) : (
+                                <Menu className="h-5 w-5" />
+                            )}
+                        </button>
                     </div>
+
+                    {open && (
+                        <div
+                            id="landing-mobile-menu"
+                            className="border-t border-border px-3 pt-2 pb-3 md:hidden"
+                        >
+                            {links.map((link) => (
+                                <a
+                                    key={link.href}
+                                    href={link.href}
+                                    className="block rounded-lg px-2 py-2.5 text-sm text-foreground hover:bg-muted"
+                                    onClick={() => setOpen(false)}
+                                >
+                                    {link.label}
+                                </a>
+                            ))}
+                            <div className="mt-2 grid grid-cols-2 gap-2">
+                                {user ? (
+                                    <Link
+                                        href="/dashboard"
+                                        className="col-span-2 flex h-10 items-center justify-center rounded-lg bg-foreground text-sm font-medium text-background"
+                                    >
+                                        Open dashboard
+                                    </Link>
+                                ) : (
+                                    <>
+                                        <Link
+                                            href="/login"
+                                            className={`flex h-10 items-center justify-center rounded-lg border border-border text-sm font-medium text-foreground ${canRegister ? '' : 'col-span-2'}`}
+                                        >
+                                            Log in
+                                        </Link>
+                                        {canRegister && (
+                                            <Link
+                                                href="/register"
+                                                className="flex h-10 items-center justify-center rounded-lg bg-foreground text-sm font-medium text-background"
+                                            >
+                                                Sign up
+                                            </Link>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </div>
-            )}
+            </div>
         </header>
     );
 }
