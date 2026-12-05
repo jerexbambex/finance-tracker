@@ -18,7 +18,7 @@ interface TwoFactorProps {
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Two-Factor Authentication',
+        title: 'Two-factor authentication',
         href: show.url(),
     },
 ];
@@ -41,9 +41,9 @@ export default function TwoFactor({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Two-Factor Authentication" />
+            <Head title="Two-factor authentication" />
 
-            <h1 className="sr-only">Two-Factor Authentication Settings</h1>
+            <h1 className="sr-only">Two-factor authentication settings</h1>
 
             <SettingsLayout>
                 <SettingsRow

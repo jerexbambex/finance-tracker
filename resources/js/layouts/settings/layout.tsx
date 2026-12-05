@@ -25,7 +25,7 @@ const sidebarNavItems: Array<{ title: string; description: string; href: NavItem
         icon: Lock,
     },
     {
-        title: 'Two-Factor Auth',
+        title: 'Two-factor auth',
         description: 'Add a second step when you sign in.',
         href: show(),
         icon: ShieldCheck,
