@@ -3,13 +3,12 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
-import HeadingSmall from '@/components/heading-small';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
-import SettingsLayout from '@/layouts/settings/layout';
+import SettingsLayout, { SettingsRow } from '@/layouts/settings/layout';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -44,120 +43,91 @@ export default function Profile({
             <h1 className="sr-only">Profile Settings</h1>
 
             <SettingsLayout>
-                <div className="space-y-6">
-                    <HeadingSmall
-                        title="Profile information"
-                        description="Update your name and email address"
-                    />
+                <Form
+                    {...ProfileController.update.form()}
+                    options={{
+                        preserveScroll: true,
+                    }}
+                >
+                    {({ processing, recentlySuccessful, errors }) => (
+                        <>
+                            <SettingsRow title="Full name" description="Shown on your dashboard and in emails.">
+                                <Label htmlFor="name" className="sr-only">Full name</Label>
+                                <Input
+                                    id="name"
+                                    className="h-10 rounded-[10px]"
+                                    defaultValue={auth.user.name}
+                                    name="name"
+                                    required
+                                    autoComplete="name"
+                                    placeholder="Full name"
+                                />
+                                <InputError className="mt-2" message={errors.name} />
+                            </SettingsRow>
 
-                    <Form
-                        {...ProfileController.update.form()}
-                        options={{
-                            preserveScroll: true,
-                        }}
-                        className="space-y-6"
-                    >
-                        {({ processing, recentlySuccessful, errors }) => (
-                            <>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="name">Name</Label>
+                            <SettingsRow title="Email address" description="Used to sign in and for bill reminders.">
+                                <Label htmlFor="email" className="sr-only">Email address</Label>
+                                <Input
+                                    id="email"
+                                    type="email"
+                                    className="h-10 rounded-[10px]"
+                                    defaultValue={auth.user.email}
+                                    name="email"
+                                    required
+                                    autoComplete="username"
+                                    placeholder="Email address"
+                                />
+                                <InputError className="mt-2" message={errors.email} />
 
-                                    <Input
-                                        id="name"
-                                        className="mt-1 block w-full"
-                                        defaultValue={auth.user.name}
-                                        name="name"
-                                        required
-                                        autoComplete="name"
-                                        placeholder="Full name"
-                                    />
-
-                                    <InputError
-                                        className="mt-2"
-                                        message={errors.name}
-                                    />
-                                </div>
-
-                                <div className="grid gap-2">
-                                    <Label htmlFor="email">Email address</Label>
-
-                                    <Input
-                                        id="email"
-                                        type="email"
-                                        className="mt-1 block w-full"
-                                        defaultValue={auth.user.email}
-                                        name="email"
-                                        required
-                                        autoComplete="username"
-                                        placeholder="Email address"
-                                    />
-
-                                    <InputError
-                                        className="mt-2"
-                                        message={errors.email}
-                                    />
-                                </div>
-
-                                <div className="grid gap-2">
-                                    <Label htmlFor="base_currency">Net worth currency</Label>
-
-                                    <select
-                                        id="base_currency"
-                                        name="base_currency"
-                                        defaultValue={auth.user.base_currency}
-                                        className="border-input flex h-9 w-full min-w-0 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] md:text-sm"
-                                    >
-                                        {currencies.map((currency) => (
-                                            <option key={currency.value} value={currency.value}>
-                                                {currency.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <p className="text-sm text-muted-foreground">
-                                        Balances in other currencies are converted into this one on your Net Worth page.
+                                {mustVerifyEmail && auth.user.email_verified_at === null && (
+                                    <p className="mt-2 text-xs text-muted-foreground">
+                                        Your email address is unverified.{' '}
+                                        <Link
+                                            href={send()}
+                                            as="button"
+                                            className="font-medium text-primary hover:underline"
+                                        >
+                                            Resend the verification email
+                                        </Link>
+                                        {status === 'verification-link-sent' && (
+                                            <span className="mt-1 block font-medium text-emerald-600">
+                                                A new verification link has been sent to your email address.
+                                            </span>
+                                        )}
                                     </p>
+                                )}
+                            </SettingsRow>
 
-                                    <InputError
-                                        className="mt-2"
-                                        message={errors.base_currency}
-                                    />
-                                </div>
+                            <SettingsRow
+                                title="Net worth currency"
+                                description="Balances in other currencies are converted into this one on your Net Worth page."
+                            >
+                                <Label htmlFor="base_currency" className="sr-only">Net worth currency</Label>
+                                <select
+                                    id="base_currency"
+                                    name="base_currency"
+                                    defaultValue={auth.user.base_currency}
+                                    className="flex h-10 w-full min-w-0 rounded-[10px] border border-input bg-card px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                >
+                                    {currencies.map((currency) => (
+                                        <option key={currency.value} value={currency.value}>
+                                            {currency.label}
+                                        </option>
+                                    ))}
+                                </select>
+                                <InputError className="mt-2" message={errors.base_currency} />
+                            </SettingsRow>
 
-                                {mustVerifyEmail &&
-                                    auth.user.email_verified_at === null && (
-                                        <div>
-                                            <p className="-mt-4 text-sm text-muted-foreground">
-                                                Your email address is
-                                                unverified.{' '}
-                                                <Link
-                                                    href={send()}
-                                                    as="button"
-                                                    className="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
-                                                >
-                                                    Click here to resend the
-                                                    verification email.
-                                                </Link>
-                                            </p>
-
-                                            {status ===
-                                                'verification-link-sent' && (
-                                                <div className="mt-2 text-sm font-medium text-green-600">
-                                                    A new verification link has
-                                                    been sent to your email
-                                                    address.
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-
-                                <div className="flex items-center gap-4">
+                            <div className="grid gap-3 border-b border-border py-5 md:grid-cols-2 md:gap-8">
+                                <div className="hidden md:block" />
+                                <div className="flex items-center gap-3">
                                     <Button
                                         disabled={processing}
                                         data-test="update-profile-button"
+                                        className="h-9 rounded-[10px] px-4"
                                     >
-                                        Save
+                                        Save changes
                                     </Button>
-
                                     <Transition
                                         show={recentlySuccessful}
                                         enter="transition ease-in-out"
@@ -165,15 +135,13 @@ export default function Profile({
                                         leave="transition ease-in-out"
                                         leaveTo="opacity-0"
                                     >
-                                        <p className="text-sm text-neutral-600">
-                                            Saved
-                                        </p>
+                                        <p className="text-sm text-muted-foreground">Saved</p>
                                     </Transition>
                                 </div>
-                            </>
-                        )}
-                    </Form>
-                </div>
+                            </div>
+                        </>
+                    )}
+                </Form>
 
                 <DeleteUser />
             </SettingsLayout>

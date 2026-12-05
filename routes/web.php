@@ -82,6 +82,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('cash-flow', [CashFlowProjectionController::class, 'index'])->name('cash-flow.index');
     Route::get('net-worth', [NetWorthController::class, 'index'])->name('net-worth.index');
     Route::get('search', [SearchController::class, 'index'])->name('search');
+    Route::patch('recurring-transactions/{recurring_transaction}/toggle', [RecurringTransactionController::class, 'toggle'])
+        ->name('recurring-transactions.toggle');
     Route::resource('recurring-transactions', RecurringTransactionController::class);
     Route::get('reports', [ReportsController::class, 'index'])->name('reports.index');
     Route::get('reports/pdf', [ReportsController::class, 'pdf'])->name('reports.pdf');

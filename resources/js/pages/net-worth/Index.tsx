@@ -4,6 +4,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tool
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
+import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
@@ -48,14 +49,13 @@ export default function Index({ trend, currentTotal, currentByCurrency, baseCurr
     <AppLayout>
       <Head title="Net Worth" />
 
-      <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
         {/* ── Kravio Header ────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 animate-rise">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Net Worth Valuation</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle icon={Landmark} title="Net Worth Valuation">
               Historical valuation and aggregate net worth across all your holdings.
-            </p>
+            </PageTitle>
           </div>
 
           <div className="flex items-center gap-2">
@@ -128,7 +128,7 @@ export default function Index({ trend, currentTotal, currentByCurrency, baseCurr
 
           <div className="mt-4 h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData} margin={{ top: 12, right: 10, left: -10, bottom: 0 }}>
+              <AreaChart data={chartData} margin={{ top: 12, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="kravioNetWorth" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#00d4be" stopOpacity={0.35} />

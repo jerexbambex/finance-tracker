@@ -1,8 +1,8 @@
 import { Head, useForm, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { Target } from 'lucide-react';
 import React from 'react';
 
-import { KravioCard } from '@/components/dashboard/KravioCard';
+import { FormFooter, FormShell } from '@/components/form-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -45,26 +45,7 @@ export default function Create({ currencies }: Props) {
     <AppLayout breadcrumbs={breadcrumbs}>
       <Head title="Create Goal" />
 
-      <div className="flex-1 max-w-3xl mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Page Header */}
-        <div className="flex items-center gap-3">
-          <Link
-            href="/goals"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-card hover:bg-muted/50 text-muted-foreground hover:text-foreground shadow-xs transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Create Savings Goal
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Set milestones, target dates, and track deposit progress.
-            </p>
-          </div>
-        </div>
-
-        <KravioCard pattern innerClassName="p-5 sm:p-8">
+      <FormShell icon={Target} title="Create Savings Goal" description="Set milestones, target dates, and track deposit progress." backHref="/goals" backLabel="Back to Goals">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -174,17 +155,16 @@ export default function Create({ currencies }: Props) {
               />
             </div>
 
-            <div className="flex items-center gap-3 pt-3 border-t border-border/40">
+            <FormFooter>
               <Button type="submit" disabled={processing} className="rounded-xl px-5 text-xs font-semibold shadow-xs">
                 {processing ? 'Creating...' : 'Create Goal'}
               </Button>
               <Button type="button" variant="outline" asChild className="rounded-xl px-4 text-xs border-border/70">
                 <Link href="/goals">Cancel</Link>
               </Button>
-            </div>
+            </FormFooter>
           </form>
-        </KravioCard>
-      </div>
+        </FormShell>
     </AppLayout>
   );
 }

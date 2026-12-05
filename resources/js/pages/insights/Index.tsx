@@ -12,11 +12,14 @@ import {
     Sparkles,
     TrendingDown,
     TrendingUp,
+    type LucideIcon,
 } from 'lucide-react';
 import type { ElementType, ReactNode } from 'react';
 import { useState } from 'react';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
+import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
+import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -107,37 +110,25 @@ function MetricCard({
     label,
     value,
     detail,
-    icon: Icon,
+    icon,
     iconClassName,
 }: {
     label: string;
     value: string;
     detail: string;
-    icon: ElementType;
+    icon: LucideIcon;
     iconClassName: string;
 }) {
     return (
-        <KravioCard pattern innerClassName="p-4 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {label}
-                </p>
-                <p className="mt-1 truncate font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums">
-                    {value}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                    {detail}
-                </p>
-            </div>
-            <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconClassName}`}
-            >
-                <Icon className="h-5 w-5" />
-            </div>
-        </KravioCard>
+        <KravioKPICard
+            title={label}
+            value={value}
+            subtitle={detail}
+            icon={icon}
+            iconColorClass={iconClassName}
+        />
     );
 }
-
 
 function TrendIcon({ trend }: { trend?: string }) {
     if (trend === 'increasing') {
@@ -220,32 +211,23 @@ export default function Index({ insights, primaryCurrency }: Props) {
         <AppLayout>
             <Head title="Spending Insights" />
 
-            <div className="flex-1 p-4 sm:p-6 md:p-8">
-                <div className="mx-auto max-w-7xl space-y-6">
-                    <div className="flex flex-col gap-4 rounded-lg border border-border/60 bg-card/60 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-                        <div className="max-w-2xl">
-                            <div className="mb-3 inline-flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
-                                <Sparkles className="h-4 w-4" />
-                                Spending intelligence
-                            </div>
-                            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                                Spending Insights
-                            </h1>
-                            <p className="mt-2 max-w-2xl text-muted-foreground">
-                                Spot spending changes, recurring charges, and
-                                budget pressure before they turn into surprises.
-                            </p>
-                        </div>
+            <div className="flex-1 p-4 sm:p-6 lg:px-8">
+                <div className="mx-auto max-w-[1360px] space-y-6">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <PageTitle icon={TrendingUp} title="Spending Insights">
+                            Spot spending changes, recurring charges, and budget pressure before they turn into surprises.
+                        </PageTitle>
                         <Button
                             onClick={generateAiInsights}
                             disabled={loadingAi}
-                            size="lg"
-                            className="w-full sm:w-auto"
+                            className="h-9 w-full gap-1.5 rounded-lg sm:w-auto"
                         >
-                            <Sparkles className="mr-2 h-5 w-5" />
+                            <Sparkles className="h-4 w-4" />
                             {loadingAi ? 'Analyzing...' : 'Get AI Insights'}
                         </Button>
                     </div>
+
+                    <div className="h-px bg-border" />
 
                     {hasAnyInsights && (
                         <div className="grid gap-4 md:grid-cols-3">

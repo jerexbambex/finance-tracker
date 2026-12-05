@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Bell, Check, Pencil, Plus, Trash2, Calendar, Clock, AlertTriangle } from 'lucide-react';
+import { Bell, CalendarClock, Check, MoreVertical, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
 
-import { KravioCard } from '@/components/dashboard/KravioCard';
+import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useConfirm } from '@/hooks/use-confirm';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/formatCurrency';
@@ -20,6 +21,8 @@ interface Reminder {
   category?: { id: string; name: string; color?: string };
 }
 
+type Status = 'overdue' | 'today' | 'soon' | 'upcoming' | 'completed';
+
 interface Props {
   reminders: {
     overdue?: Reminder[];
@@ -32,14 +35,6 @@ interface Props {
 
 export default function Index({ reminders }: Props) {
   const { confirm, dialog } = useConfirm();
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
   const handleComplete = (id: string) => {
     router.post(`/reminders/${id}/complete`);
   };
@@ -51,189 +46,199 @@ export default function Index({ reminders }: Props) {
   };
 
   const totalRemindersCount = Object.values(reminders).reduce((sum, list) => sum + (list?.length ?? 0), 0);
+  const openCount = totalRemindersCount - (reminders.completed?.length ?? 0);
 
-  const ReminderRow = ({ reminder, status }: { reminder: Reminder; status: 'overdue' | 'today' | 'soon' | 'upcoming' | 'completed' }) => (
-    <div className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-border/40 hover:bg-muted/30 transition-all bg-card">
-      <div className="flex items-start gap-3 min-w-0">
-        <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-          status === 'overdue'
-            ? 'bg-rose-500/10 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400'
-            : status === 'today'
-            ? 'bg-amber-500/10 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400'
-            : status === 'completed'
-            ? 'bg-emerald-500/10 text-emerald-600'
-            : 'bg-primary/10 text-primary'
-        }`}>
-          {status === 'overdue' ? <AlertTriangle className="h-4 w-4" /> : <Calendar className="h-4 w-4" />}
-        </div>
-
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-xs font-semibold text-foreground truncate">{reminder.title}</h3>
-            {reminder.is_recurring && (
-              <span className="rounded bg-secondary px-1.5 py-0.2 text-[9px] font-semibold uppercase text-secondary-foreground">
-                {reminder.frequency}
-              </span>
-            )}
-            {reminder.category && (
-              <span className="rounded-md bg-muted/60 px-1.5 py-0.2 text-[10px] font-medium text-muted-foreground flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: reminder.category.color || '#94a3b8' }} />
-                {reminder.category.name}
-              </span>
-            )}
-          </div>
-
-          {reminder.description && (
-            <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">{reminder.description}</p>
-          )}
-
-          <div className="flex items-center gap-3 mt-1.5 text-[11px] text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Clock className="h-3 w-3" />
-              Due: {formatDate(reminder.due_date)}
-            </span>
-            {reminder.amount && (
-              <span className="font-mono font-bold text-foreground">
-                {formatCurrency(reminder.amount, reminder.currency)}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1.5 self-end sm:self-center">
-        {!reminder.is_completed && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 text-xs px-2 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
-            onClick={() => handleComplete(reminder.id)}
-            title="Mark as paid / done"
-          >
-            <Check className="h-3.5 w-3.5 mr-1" />
-            Paid
-          </Button>
-        )}
-        <Link href={`/reminders/${reminder.id}/edit`}>
-          <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground">
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-        </Link>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 w-7 p-0 text-muted-foreground hover:text-rose-600 hover:bg-rose-50"
-          onClick={() => handleDelete(reminder.id)}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </div>
+  // Amount due across overdue + today + this week, per currency.
+  const dueSoonTotals = [...(reminders.overdue ?? []), ...(reminders.today ?? []), ...(reminders.soon ?? [])].reduce<Record<string, number>>(
+    (acc, r) => {
+      if (r.amount) acc[r.currency ?? 'USD'] = (acc[r.currency ?? 'USD'] ?? 0) + Number(r.amount);
+      return acc;
+    },
+    {},
   );
+
+  const groups: Array<{ key: Status; label: string; items: Reminder[] }> = [
+    { key: 'overdue', label: 'Overdue', items: reminders.overdue ?? [] },
+    { key: 'today', label: 'Due today', items: reminders.today ?? [] },
+    { key: 'soon', label: 'Next 7 days', items: reminders.soon ?? [] },
+    { key: 'upcoming', label: 'Later', items: reminders.upcoming ?? [] },
+    { key: 'completed', label: 'Paid', items: (reminders.completed ?? []).slice(-5).reverse() },
+  ];
 
   return (
     <AppLayout>
       <Head title="Reminders" />
 
-      <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
-        {/* ── Kravio Header ────────────────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 animate-rise">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Bill Reminders & Deadlines</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Keep track of recurring dues, upcoming invoices, and critical payment milestones.
-            </p>
-          </div>
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
+        <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-center">
+          <PageTitle icon={CalendarClock} title="Bill Reminders">
+            One-off and repeating bills, so nothing slips past its due date.
+          </PageTitle>
+          <Button asChild className="h-9 gap-1.5 rounded-[10px]">
+            <Link href="/reminders/create">
+              <Plus className="h-4 w-4" />
+              New reminder
+            </Link>
+          </Button>
+        </div>
 
-          <Link href="/reminders/create">
-            <Button size="sm" className="h-8 text-xs font-semibold gap-1.5">
-              <Plus className="h-3.5 w-3.5" />
-              New Reminder
+        {totalRemindersCount === 0 ? (
+          <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full border border-border text-muted-foreground">
+              <Bell className="h-6 w-6" />
+            </span>
+            <h3 className="mt-3 text-sm font-medium text-foreground">No reminders yet</h3>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">Add rent, card statements or anything else with a due date.</p>
+            <Button asChild className="mt-4 h-9 rounded-[10px]">
+              <Link href="/reminders/create">
+                <Plus className="h-4 w-4" />
+                Add a reminder
+              </Link>
             </Button>
-          </Link>
-        </div>
-
-        <div className="space-y-6">
-          {/* Overdue */}
-          {reminders.overdue && reminders.overdue.length > 0 && (
-            <KravioCard pattern className="animate-rise [animation-delay:80ms] border-rose-500/30" innerClassName="p-4 sm:p-5">
-              <div className="flex items-center gap-2 pb-3 border-b border-rose-500/20 text-rose-600">
-                <AlertTriangle className="h-4 w-4" />
-                <h2 className="text-xs font-bold uppercase tracking-wider">Overdue ({reminders.overdue.length})</h2>
-              </div>
-              <div className="mt-3 space-y-2">
-                {reminders.overdue.map((r) => (
-                  <ReminderRow key={r.id} reminder={r} status="overdue" />
+          </div>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <section className="self-start overflow-hidden rounded-2xl border border-border bg-card">
+              {groups
+                .filter((g) => g.items.length > 0)
+                .map((g) => (
+                  <div key={g.key}>
+                    <div
+                      className={`flex items-center justify-between bg-muted px-4 py-1.5 text-[11px] font-medium tracking-[0.06em] uppercase sm:px-5 ${
+                        g.key === 'overdue' ? 'text-rose-600' : g.key === 'today' ? 'text-amber-600' : 'text-muted-foreground'
+                      }`}
+                    >
+                      <span>{g.label}</span>
+                      <span className="tabular-nums">{g.items.length}</span>
+                    </div>
+                    <ul className="divide-y divide-border">
+                      {g.items.map((r) => (
+                        <ReminderRow key={r.id} reminder={r} status={g.key} onComplete={handleComplete} onDelete={handleDelete} />
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </div>
-            </KravioCard>
-          )}
+            </section>
 
-          {/* Today */}
-          {reminders.today && reminders.today.length > 0 && (
-            <KravioCard pattern className="animate-rise [animation-delay:120ms] border-amber-500/30" innerClassName="p-4 sm:p-5">
-              <div className="flex items-center gap-2 pb-3 border-b border-amber-500/20 text-amber-600">
-                <Clock className="h-4 w-4" />
-                <h2 className="text-xs font-bold uppercase tracking-wider">Due Today ({reminders.today.length})</h2>
+            <aside className="space-y-3 self-start lg:sticky lg:top-20">
+              <div className="rounded-2xl border border-border bg-card p-4">
+                <div className="text-sm text-muted-foreground">Due in the next 7 days</div>
+                <div className="mt-2 space-y-0.5 text-2xl font-medium tracking-tight text-foreground tabular-nums">
+                  {Object.keys(dueSoonTotals).length === 0
+                    ? formatCurrency(0)
+                    : Object.entries(dueSoonTotals).map(([c, v]) => <div key={c}>{formatCurrency(v, c)}</div>)}
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">Including anything overdue</div>
               </div>
-              <div className="mt-3 space-y-2">
-                {reminders.today.map((r) => (
-                  <ReminderRow key={r.id} reminder={r} status="today" />
-                ))}
+              <div className="rounded-2xl border border-border bg-card p-4 text-sm">
+                <dl className="space-y-2">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Open</dt>
+                    <dd className="font-medium text-foreground tabular-nums">{openCount}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Overdue</dt>
+                    <dd className={`font-medium tabular-nums ${(reminders.overdue?.length ?? 0) > 0 ? 'text-rose-600' : 'text-foreground'}`}>
+                      {reminders.overdue?.length ?? 0}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Paid</dt>
+                    <dd className="font-medium text-foreground tabular-nums">{reminders.completed?.length ?? 0}</dd>
+                  </div>
+                </dl>
               </div>
-            </KravioCard>
-          )}
-
-          {/* Due Soon (Next 7 days) */}
-          {reminders.soon && reminders.soon.length > 0 && (
-            <KravioCard pattern className="animate-rise [animation-delay:160ms]" innerClassName="p-4 sm:p-5">
-              <div className="flex items-center gap-2 pb-3 border-b border-border/40 text-foreground">
-                <Calendar className="h-4 w-4 text-primary" />
-                <h2 className="text-xs font-semibold uppercase tracking-wider">Due Soon · Next 7 Days ({reminders.soon.length})</h2>
-              </div>
-              <div className="mt-3 space-y-2">
-                {reminders.soon.map((r) => (
-                  <ReminderRow key={r.id} reminder={r} status="soon" />
-                ))}
-              </div>
-            </KravioCard>
-          )}
-
-          {/* Upcoming */}
-          {reminders.upcoming && reminders.upcoming.length > 0 && (
-            <KravioCard pattern className="animate-rise [animation-delay:200ms]" innerClassName="p-4 sm:p-5">
-              <div className="flex items-center gap-2 pb-3 border-b border-border/40 text-foreground">
-                <Calendar className="h-4 w-4 text-muted-foreground" />
-                <h2 className="text-xs font-semibold uppercase tracking-wider">Upcoming ({reminders.upcoming.length})</h2>
-              </div>
-              <div className="mt-3 space-y-2">
-                {reminders.upcoming.map((r) => (
-                  <ReminderRow key={r.id} reminder={r} status="upcoming" />
-                ))}
-              </div>
-            </KravioCard>
-          )}
-
-          {totalRemindersCount === 0 && (
-            <KravioCard pattern innerClassName="items-center text-center py-12">
-              <Bell className="h-12 w-12 mx-auto text-muted-foreground/60 mb-3" />
-              <h3 className="text-sm font-semibold text-foreground">No active bill reminders</h3>
-              <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                Set up automated reminders for recurring bills, credit card statements, and rent payments.
-              </p>
-              <div className="mt-4">
-                <Link href="/reminders/create">
-                  <Button size="sm">
-                    <Plus className="mr-1.5 h-3.5 w-3.5" />
-                    Create Reminder
-                  </Button>
-                </Link>
-              </div>
-            </KravioCard>
-          )}
-        </div>
+            </aside>
+          </div>
+        )}
       </div>
       {dialog}
     </AppLayout>
+  );
+}
+
+function ReminderRow({
+  reminder,
+  status,
+  onComplete,
+  onDelete,
+}: {
+  reminder: Reminder;
+  status: Status;
+  onComplete: (id: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  const due = new Date(reminder.due_date.slice(0, 10) + 'T00:00:00');
+  const done = status === 'completed';
+
+  return (
+    <li className="group flex items-center gap-3 px-4 py-3 sm:px-5">
+      {/* Calendar tile */}
+      <span
+        className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-[10px] border leading-none ${
+          status === 'overdue' ? 'border-rose-500/30 text-rose-600' : status === 'today' ? 'border-amber-500/40 text-amber-600' : 'border-border text-foreground'
+        } ${done ? 'opacity-50' : ''}`}
+      >
+        <span className="text-[10px] font-medium uppercase">{due.toLocaleDateString(undefined, { month: 'short' })}</span>
+        <span className="mt-0.5 text-base font-medium tabular-nums">{due.getDate()}</span>
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`truncate text-sm font-medium ${done ? 'text-muted-foreground line-through' : 'text-foreground'}`}>{reminder.title}</span>
+          {reminder.is_recurring && reminder.frequency && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground capitalize">
+              <Repeat className="h-3 w-3" />
+              {reminder.frequency}
+            </span>
+          )}
+        </div>
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {reminder.category && (
+            <>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: reminder.category.color || 'var(--color-muted-foreground)' }} />
+              <span className="truncate">{reminder.category.name}</span>
+            </>
+          )}
+          {reminder.category && reminder.description && <span>·</span>}
+          {reminder.description && <span className="truncate">{reminder.description}</span>}
+        </div>
+      </div>
+
+      {reminder.amount ? (
+        <span className={`shrink-0 text-sm font-medium tabular-nums ${done ? 'text-muted-foreground' : 'text-foreground'}`}>
+          {formatCurrency(Number(reminder.amount), reminder.currency)}
+        </span>
+      ) : null}
+
+      <div className="flex shrink-0 items-center gap-1">
+        {!done && (
+          <Button size="sm" variant="outline" className="h-8 rounded-lg px-2.5 text-xs" onClick={() => onComplete(reminder.id)}>
+            <Check className="h-3.5 w-3.5" />
+            Paid
+          </Button>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Actions for ${reminder.title}`}>
+              <MoreVertical className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <Link href={`/reminders/${reminder.id}/edit`}>
+                <Pencil className="h-4 w-4" />
+                Edit
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => onDelete(reminder.id)}>
+              <Trash2 className="h-4 w-4" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </li>
   );
 }

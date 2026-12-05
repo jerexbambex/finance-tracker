@@ -1,8 +1,8 @@
 import { Head, useForm, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { CalendarClock } from 'lucide-react';
 import React from 'react';
 
-import { KravioCard } from '@/components/dashboard/KravioCard';
+import { FormFooter, FormShell } from '@/components/form-shell';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -47,26 +47,7 @@ export default function Create({ categories }: Props) {
     <AppLayout breadcrumbs={breadcrumbs}>
       <Head title="Create Reminder" />
 
-      <div className="flex-1 max-w-3xl mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Page Header */}
-        <div className="flex items-center gap-3">
-          <Link
-            href="/reminders"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-card hover:bg-muted/50 text-muted-foreground hover:text-foreground shadow-xs transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Create Reminder
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Keep track of upcoming bills, loan due dates, and financial deadlines.
-            </p>
-          </div>
-        </div>
-
-        <KravioCard pattern innerClassName="p-5 sm:p-8">
+      <FormShell icon={CalendarClock} title="Create Reminder" description="Keep track of upcoming bills, loan due dates, and financial deadlines." backHref="/reminders" backLabel="Back to Bill Reminders">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
               <Label htmlFor="title" className="text-xs font-medium text-muted-foreground">
@@ -175,17 +156,16 @@ export default function Create({ categories }: Props) {
               />
             </div>
 
-            <div className="flex items-center gap-3 pt-3 border-t border-border/40">
+            <FormFooter>
               <Button type="submit" disabled={processing} className="rounded-xl px-5 text-xs font-semibold shadow-xs">
                 {processing ? 'Creating...' : 'Create Reminder'}
               </Button>
               <Button type="button" variant="outline" asChild className="rounded-xl px-4 text-xs border-border/70">
                 <Link href="/reminders">Cancel</Link>
               </Button>
-            </div>
+            </FormFooter>
           </form>
-        </KravioCard>
-      </div>
+        </FormShell>
     </AppLayout>
   );
 }

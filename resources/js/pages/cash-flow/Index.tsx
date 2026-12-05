@@ -1,10 +1,11 @@
 import { Head } from '@inertiajs/react';
-import { TrendingUp, TrendingDown, Wallet, AlertTriangle } from 'lucide-react';
+import { TrendingUp, TrendingDown, Wallet, AlertTriangle, LineChart } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip } from 'recharts';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
+import { PageTitle } from '@/components/page-title';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatCompactCurrency } from '@/lib/formatCurrency';
@@ -46,8 +47,8 @@ export default function Index({ timelines, milestones }: Props) {
     return (
       <AppLayout>
         <Head title="Cash Flow Projection" />
-        <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
-          <h1 className="text-2xl sm:text-3xl font-bold">Cash Flow Projection</h1>
+        <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
+          <PageTitle icon={LineChart} title="Cash Flow Projection" />
           <KravioCard pattern innerClassName="items-center text-center py-12">
             <Wallet className="h-12 w-12 mx-auto text-muted-foreground/60 mb-3" />
             <h3 className="text-sm font-semibold text-foreground">No projection available yet</h3>
@@ -64,14 +65,13 @@ export default function Index({ timelines, milestones }: Props) {
     <AppLayout>
       <Head title="Cash Flow Projection" />
 
-      <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
         {/* ── Kravio Header ────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 animate-rise">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Cash Flow Projection</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle icon={LineChart} title="Cash Flow Projection">
               90-day balance forecast driven by recurring bills, income schedules, and account balances.
-            </p>
+            </PageTitle>
           </div>
 
           {available.length > 1 && (
@@ -160,7 +160,7 @@ export default function Index({ timelines, milestones }: Props) {
 
           <div className="mt-4 h-[320px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={points} margin={{ top: 12, right: 10, left: -10, bottom: 0 }}>
+              <AreaChart data={points} margin={{ top: 12, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="kravioFlowGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#2f8fd8" stopOpacity={0.35} />

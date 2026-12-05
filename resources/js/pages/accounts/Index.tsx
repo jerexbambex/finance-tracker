@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
+import { PageTitle } from '@/components/page-title';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,7 +15,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -149,7 +149,7 @@ export default function Index({ accounts, currencies = [] }: Props) {
     <AppLayout>
       <Head title="Accounts" />
 
-      <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
         {showSuccess && (
           <div className="animate-rise rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3.5 flex items-center gap-2.5 text-xs text-emerald-700 dark:text-emerald-300">
             <CheckCircle className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -160,10 +160,9 @@ export default function Index({ accounts, currencies = [] }: Props) {
         {/* ── Kravio Header ────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 animate-rise">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Accounts & Wallets</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle icon={Wallet} title="Accounts & Wallets">
               Manage all connected bank accounts, credit cards, and digital wallets.
-            </p>
+            </PageTitle>
           </div>
 
           <div className="flex items-center gap-2">
@@ -303,75 +302,103 @@ export default function Index({ accounts, currencies = [] }: Props) {
           {accounts.map((account, idx) => {
             const Icon = getAccountIcon(account.type);
             const isOverdrawn = account.balance < 0;
+            const isCard = ['credit_card', 'credit'].includes(account.type.toLowerCase());
 
             return (
-              <KravioCard
+              <div
                 key={account.id}
-                pattern
-                className="group/acc animate-rise transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
-                innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full bg-gradient-to-br from-card to-muted/20"
+                className="animate-rise flex flex-col rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_0_rgba(10,13,20,0.03)]"
                 style={{ animationDelay: `${100 + idx * 40}ms` }}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover/acc:bg-primary group-hover/acc:text-primary-foreground transition-colors shadow-2xs">
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <Link href={`/accounts/${account.id}`} className="font-semibold text-sm text-foreground truncate hover:text-primary transition-colors block">
-                        {account.name}
-                      </Link>
-                      <span className="text-[11px] text-muted-foreground block truncate">
-                        {getAccountTypeLabel(account.type)}
-                      </span>
-                    </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+                    <Icon className="h-[18px] w-[18px] shrink-0 text-muted-foreground" />
+                    <span className="truncate">{getAccountTypeLabel(account.type)}</span>
                   </div>
-
-                  <Badge
-                    variant={account.is_active ? 'default' : 'secondary'}
-                    className="text-[10px] px-2 py-0 font-medium"
-                  >
-                    {account.is_active ? 'Active' : 'Inactive'}
-                  </Badge>
+                  <Button asChild variant="outline" size="sm" className="h-7 rounded-lg px-2.5 text-xs">
+                    <Link href={`/accounts/${account.id}`}>Details</Link>
+                  </Button>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-border/40 flex items-baseline justify-between gap-2">
-                  <div>
-                    <span className="text-[10px] text-muted-foreground uppercase tracking-wider block">Balance</span>
-                    <span className={`font-mono text-xl font-bold tracking-tight tabular-nums ${isOverdrawn ? 'text-rose-600' : 'text-foreground'}`}>
-                      {formatCurrency(account.balance, account.currency)}
+                {/* The account as a card */}
+                <Link
+                  href={`/accounts/${account.id}`}
+                  className={`relative mt-3 block overflow-hidden rounded-xl border p-4 transition-shadow hover:shadow-md ${
+                    isCard ? 'border-transparent bg-[#0e121b] text-white' : 'border-border bg-card text-foreground'
+                  }`}
+                >
+                  {/* Slanted outline in the corner, like AlignUI's card art */}
+                  <span
+                    aria-hidden
+                    className={`absolute -top-6 right-6 h-24 w-14 skew-x-[-24deg] rounded-xl border ${isCard ? 'border-white/10' : 'border-border'}`}
+                  />
+                  <span
+                    aria-hidden
+                    className={`absolute top-12 -right-4 h-24 w-14 skew-x-[-24deg] rounded-xl border ${isCard ? 'border-white/10' : 'border-border'}`}
+                  />
+                  <div className="relative flex items-center gap-2">
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                        isCard ? 'bg-white/10 text-white' : 'bg-primary text-primary-foreground'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${
+                        isCard ? 'border-white/15 text-white/80' : 'border-border text-muted-foreground'
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${account.is_active ? 'bg-emerald-500' : 'bg-muted-foreground/60'}`} />
+                      {account.is_active ? 'Active' : 'Inactive'}
                     </span>
                   </div>
-                  <Badge variant="outline" className="font-mono text-[11px]">
-                    {account.currency}
-                  </Badge>
-                </div>
-
-                {account.description && (
-                  <p className="mt-2 text-xs text-muted-foreground line-clamp-1">
-                    {account.description}
-                  </p>
-                )}
-
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/30 pt-3">
-                  <span className="text-[11px] text-muted-foreground">
-                    {account.transactions_count} transaction{account.transactions_count !== 1 ? 's' : ''}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => openEditModal(account)}>
-                      Edit
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                      onClick={() => setDeleteAccount(account)}
+                  <div className="relative mt-7">
+                    <div className={`truncate text-sm ${isCard ? 'text-white/60' : 'text-muted-foreground'}`}>{account.name}</div>
+                    <div
+                      className={`mt-0.5 truncate text-[26px] leading-8 font-medium tracking-tight tabular-nums ${
+                        isOverdrawn ? (isCard ? 'text-rose-300' : 'text-rose-600') : ''
+                      }`}
                     >
-                      Delete
-                    </Button>
+                      {formatCurrency(account.balance, account.currency)}
+                    </div>
                   </div>
+                </Link>
+
+                <dl className="mt-3 space-y-2 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Currency</dt>
+                    <dd className="font-medium text-foreground">{account.currency}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Transactions</dt>
+                    <dd className="font-medium text-foreground tabular-nums">{account.transactions_count}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-muted-foreground">Note</dt>
+                    <dd className="truncate text-right font-medium text-foreground" title={account.description}>
+                      {account.description || '—'}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="mt-4 flex gap-2 border-t border-border pt-3">
+                  <Button variant="outline" size="sm" className="h-8 flex-1 rounded-lg text-xs" onClick={() => openEditModal(account)}>
+                    Edit
+                  </Button>
+                  <Button asChild variant="outline" size="sm" className="h-8 flex-1 rounded-lg text-xs">
+                    <Link href={`/transactions?account_id=${account.id}`}>Transactions</Link>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-lg px-2.5 text-xs text-destructive hover:text-destructive"
+                    onClick={() => setDeleteAccount(account)}
+                  >
+                    Delete
+                  </Button>
                 </div>
-              </KravioCard>
+              </div>
             );
           })}
 
@@ -379,7 +406,7 @@ export default function Index({ accounts, currencies = [] }: Props) {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/80 bg-muted/20 p-6 text-center transition-all duration-200 hover:border-primary/50 hover:bg-muted/40 group min-h-[180px]"
+            className="group flex min-h-[320px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border p-6 text-center transition-colors hover:border-primary/50 hover:bg-muted/40"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-background border border-border/70 text-muted-foreground group-hover:text-primary group-hover:border-primary/40 transition-colors shadow-xs">
               <Plus className="h-5 w-5" />

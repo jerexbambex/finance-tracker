@@ -1,8 +1,8 @@
 import { Head, useForm, Link } from '@inertiajs/react';
-import { ArrowRight, ArrowLeft, ArrowLeftRight, AlertCircle } from 'lucide-react';
+import { ArrowRight, ArrowLeftRight, AlertCircle } from 'lucide-react';
 import React from 'react';
 
-import { KravioCard } from '@/components/dashboard/KravioCard';
+import { FormFooter, FormShell } from '@/components/form-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,6 +11,13 @@ import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/formatCurrency';
 import { todayLocal } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
+
+function prefillAccount(accounts: Array<{ id: string | number }>, param: string): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const wanted = new URLSearchParams(window.location.search).get(param);
+  const match = accounts.find((a) => String(a.id) === wanted);
+  return match ? String(match.id) : undefined;
+}
 
 interface Account {
   id: string;
@@ -30,7 +37,8 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 export default function Create({ accounts }: Props) {
   const { data, setData, post, processing, errors } = useForm({
-    from_account_id: '',
+    // ?from_account_id= from an account page; ignored unless it's one of yours.
+    from_account_id: prefillAccount(accounts, 'from_account_id') ?? '',
     to_account_id: '',
     amount: '',
     description: '',
@@ -50,26 +58,7 @@ export default function Create({ accounts }: Props) {
     <AppLayout breadcrumbs={breadcrumbs}>
       <Head title="Transfer Funds" />
 
-      <div className="flex-1 max-w-3xl mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Page Header */}
-        <div className="flex items-center gap-3">
-          <Link
-            href="/accounts"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-card hover:bg-muted/50 text-muted-foreground hover:text-foreground shadow-xs transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Transfer Between Accounts
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Move balances safely between your configured accounts with instant double-entry recording.
-            </p>
-          </div>
-        </div>
-
-        <KravioCard pattern innerClassName="p-5 sm:p-8">
+      <FormShell icon={ArrowLeftRight} title="Transfer Between Accounts" description="Move balances safely between your configured accounts with instant double-entry recording." backHref="/accounts" backLabel="Back to Accounts">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-[1fr,auto,1fr] gap-3 items-center">
               <div>
@@ -191,7 +180,7 @@ export default function Create({ accounts }: Props) {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 pt-3 border-t border-border/40">
+            <FormFooter>
               <Button
                 type="submit"
                 disabled={processing || !data.from_account_id || !data.to_account_id || fromAccount?.id === toAccount?.id || currencyMismatch}
@@ -203,10 +192,9 @@ export default function Create({ accounts }: Props) {
               <Button type="button" variant="outline" asChild className="rounded-xl px-4 text-xs border-border/70">
                 <Link href="/accounts">Cancel</Link>
               </Button>
-            </div>
+            </FormFooter>
           </form>
-        </KravioCard>
-      </div>
+        </FormShell>
     </AppLayout>
   );
 }

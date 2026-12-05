@@ -2,6 +2,7 @@ import { Head, Link, router } from "@inertiajs/react";
 import { Bell, CheckCheck, Check, AlertTriangle, Target } from "lucide-react";
 
 import { KravioCard } from "@/components/dashboard/KravioCard";
+import { PageTitle } from '@/components/page-title';
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import AppLayout from "@/layouts/app-layout";
@@ -91,10 +92,9 @@ export default function Index({ notifications, unreadCount }: Props) {
         {/* ── Kravio Header ────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 animate-rise">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Notifications & Alerts</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle icon={Bell} title="Notifications & Alerts">
               {unreadCount > 0 ? `${unreadCount} unread notification${unreadCount !== 1 ? 's' : ''}` : 'All caught up!'}
-            </p>
+            </PageTitle>
           </div>
           {unreadCount > 0 && (
             <Button onClick={markAllAsRead} variant="outline" size="sm" className="h-8 text-xs font-medium">

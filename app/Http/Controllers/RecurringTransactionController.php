@@ -21,6 +21,12 @@ class RecurringTransactionController extends Controller
             ->orderBy('next_due_date')
             ->get();
 
+        // What each schedule costs (or earns) per month, so the page can
+        // total them per currency without knowing the frequency rules.
+        $recurringTransactions->each(function (RecurringTransaction $r) {
+            $r->setAttribute('monthly_equivalent', $r->monthlyEquivalent());
+        });
+
         return Inertia::render('recurring-transactions/Index', [
             'recurringTransactions' => $recurringTransactions,
         ]);
@@ -92,6 +98,19 @@ class RecurringTransactionController extends Controller
         $recurringTransaction->update($validated);
 
         return redirect()->route('recurring-transactions.index');
+    }
+
+    /**
+     * Pause or resume a schedule. update() needs the whole record, so the
+     * list's switch has its own endpoint.
+     */
+    public function toggle(RecurringTransaction $recurringTransaction)
+    {
+        $this->authorize('update', $recurringTransaction);
+
+        $recurringTransaction->update(['is_active' => ! $recurringTransaction->is_active]);
+
+        return back();
     }
 
     public function destroy(RecurringTransaction $recurringTransaction)

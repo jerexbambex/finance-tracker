@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, FileSpreadsheet, Loader2, Uploa
 import { useEffect, useRef, useState } from 'react';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
+import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -206,10 +207,9 @@ export default function Index({ accounts, importErrors }: Props) {
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Import Transactions</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle title="Import Transactions">
               Upload a CSV statement from any bank. We&rsquo;ll match the columns — you check the preview before anything is saved.
-            </p>
+            </PageTitle>
           </div>
         </div>
 

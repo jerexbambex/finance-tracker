@@ -1,10 +1,11 @@
 import { Head, useForm, router, Link, usePage } from '@inertiajs/react';
-import { Wallet, TrendingDown, AlertCircle, CheckCircle, ChevronLeft, ChevronRight, Lightbulb, Copy, Plus, PieChart as PieIcon, AlertTriangle } from 'lucide-react';
+import { Wallet, TrendingDown, AlertCircle, CheckCircle, ChevronLeft, ChevronRight, Lightbulb, Copy, Plus, PieChart as PieIcon, AlertTriangle, PieChart } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
+import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -155,7 +156,7 @@ export default function Index({ budgets, categories, currencies, view, available
   const totalBudgeted = budgets.reduce((sum, b) => sum + b.amount, 0);
   const totalSpent = budgets.reduce((sum, b) => sum + b.spent, 0);
   const totalRemaining = totalBudgeted - totalSpent;
-  const overBudgetCount = budgets.filter(b => b.percentage >= 100).length;
+  const overBudgetCount = budgets.filter(b => b.spent > b.amount).length;
 
   const chartData = budgets.map(b => ({
     category: b.category.name,
@@ -180,103 +181,99 @@ export default function Index({ budgets, categories, currencies, view, available
     groupedBudgets[groupIndex[label]].items.push(b);
   });
 
+  // Transactions in this budget's category and period.
+  const budgetTransactionsHref = (budget: Budget) => {
+    const y = budget.period_year;
+    const m = budget.period_month;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const [from, to] =
+      budget.period_type === 'yearly' || !m
+        ? [`${y}-01-01`, `${y}-12-31`]
+        : [`${y}-${pad(m)}-01`, `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`];
+    return `/transactions?${new URLSearchParams({ category_id: budget.category.id, date_from: from, date_to: to, type: 'expense' })}`;
+  };
+
+  const TICKS = 32;
+
   const renderBudgetCard = (budget: Budget, idx: number) => {
-    const isExceeded = budget.percentage >= 100;
+    const over = budget.spent - budget.amount;
+    const isExceeded = over > 0;
     const isWarning = budget.percentage >= 80 && !isExceeded;
+    const tone = isExceeded ? 'bg-rose-500' : isWarning ? 'bg-amber-500' : 'bg-primary';
+    const filled = Math.round((Math.min(budget.percentage, 100) / 100) * TICKS);
 
     return (
-      <KravioCard
+      <div
         key={budget.id}
-        pattern
-        className="group/b animate-rise transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
-        innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full bg-gradient-to-br from-card to-muted/20"
+        className="animate-rise flex flex-col rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_0_rgba(10,13,20,0.03)] sm:p-5"
         style={{ animationDelay: `${80 + idx * 40}ms` }}
       >
-        <div>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span
-                  className="h-2.5 w-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: budget.category.color || 'var(--primary)' }}
-                />
-                <h3 className="font-semibold text-sm text-foreground truncate group-hover/b:text-primary transition-colors">
-                  {budget.category.name}
-                </h3>
-              </div>
-              <p className="text-[11px] text-muted-foreground capitalize mt-0.5">
-                {budget.period_type}
-                {!budget.auto_rollover && ' • No rollover'}
-              </p>
-            </div>
-
-            <span
-              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold font-mono ${
-                isExceeded
-                  ? 'bg-rose-500/10 text-rose-600 border border-rose-500/20'
-                  : isWarning
-                  ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
-                  : 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
-              }`}
-            >
-              {budget.percentage.toFixed(0)}%
-            </span>
-          </div>
-
-          <div className="mt-4 flex items-baseline justify-between gap-2">
-            <div>
-              <p className="font-mono text-2xl font-bold text-foreground tabular-nums">
-                {formatCurrency(budget.spent, budget.currency)}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                of {formatCurrency(budget.amount, budget.currency)} allocated
-              </p>
-            </div>
-          </div>
-
-          {/* Progress Bar */}
-          <div className="mt-3.5 space-y-1.5">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  isExceeded
-                    ? 'bg-rose-500'
-                    : isWarning
-                    ? 'bg-amber-500'
-                    : 'bg-emerald-500'
-                }`}
-                style={{ width: `${Math.min(budget.percentage, 100)}%` }}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card">
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: budget.category.color || 'var(--color-primary)' }}
               />
+            </span>
+            <div className="min-w-0">
+              <h3 className="truncate text-sm font-medium text-foreground">{budget.category.name}</h3>
+              <p className="text-xs text-muted-foreground capitalize">
+                {budget.period_type}
+                {!budget.auto_rollover && ' · No rollover'}
+              </p>
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className={`text-[11px] font-medium ${isExceeded ? 'text-rose-600' : 'text-muted-foreground'}`}>
-                {isExceeded ? (
-                  <>Over by {formatCurrency(budget.spent - budget.amount, budget.currency)}</>
-                ) : (
-                  <>{formatCurrency(budget.amount - budget.spent, budget.currency)} remaining</>
-                )}
-              </span>
-              {isExceeded && (
-                <span className="text-[10px] text-rose-600 font-bold uppercase tracking-wider flex items-center gap-0.5">
-                  <AlertTriangle className="h-3 w-3" /> Exceeded
-                </span>
-              )}
-            </div>
+          </div>
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${
+              isExceeded
+                ? 'border-rose-500/30 text-rose-600'
+                : isWarning
+                ? 'border-amber-500/30 text-amber-600'
+                : 'border-border text-muted-foreground'
+            }`}
+          >
+            {isExceeded && <AlertTriangle className="h-3 w-3" />}
+            {budget.percentage.toFixed(0)}%
+          </span>
+        </div>
+
+        <div className="mt-5">
+          <div className="text-xs text-muted-foreground">Spent</div>
+          <div className="mt-0.5 flex items-baseline gap-1.5">
+            <span className="text-2xl font-medium tracking-tight text-foreground tabular-nums">
+              {formatCurrency(budget.spent, budget.currency)}
+            </span>
+            <span className="text-sm text-muted-foreground tabular-nums">/ {formatCurrency(budget.amount, budget.currency)}</span>
           </div>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-border/30 flex items-center justify-between">
-          <Button variant="ghost" size="sm" className="h-7 text-xs px-2" onClick={() => openEditModal(budget)}>
-            Edit Budget
-          </Button>
-          <Link
-            href={`/transactions?category=${encodeURIComponent(budget.category.name)}`}
-            className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5"
-          >
-            Transactions →
-          </Link>
+        {/* Tick meter, like AlignUI's spending-limit widget */}
+        <div className="mt-3 flex h-6 items-stretch gap-[3px]" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(Math.round(budget.percentage), 100)} aria-label={`${budget.category.name} budget used`}>
+          {Array.from({ length: TICKS }, (_, i) => (
+            <span key={i} className={`flex-1 rounded-full ${i < filled ? tone : 'bg-muted'}`} />
+          ))}
         </div>
-      </KravioCard>
+
+        <div className="mt-3 flex items-center justify-between text-xs">
+          <span className={isExceeded ? 'font-medium text-rose-600' : 'text-muted-foreground'}>
+            {isExceeded
+              ? `Over by ${formatCurrency(over, budget.currency)}`
+              : over === 0
+              ? 'Fully used'
+              : `${formatCurrency(-over, budget.currency)} left`}
+          </span>
+        </div>
+
+        <div className="mt-4 flex gap-2 border-t border-border pt-3">
+          <Button variant="outline" size="sm" className="h-8 flex-1 rounded-lg text-xs" onClick={() => openEditModal(budget)}>
+            Edit
+          </Button>
+          <Button asChild variant="outline" size="sm" className="h-8 flex-1 rounded-lg text-xs">
+            <Link href={budgetTransactionsHref(budget)}>Transactions</Link>
+          </Button>
+        </div>
+      </div>
     );
   };
 
@@ -284,7 +281,7 @@ export default function Index({ budgets, categories, currencies, view, available
     <AppLayout>
       <Head title="Budgets" />
 
-      <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
         {showSuccess && (
           <div className="animate-rise rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3.5 flex items-center gap-2.5 text-xs text-emerald-700 dark:text-emerald-300">
             <CheckCircle className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -295,10 +292,9 @@ export default function Index({ budgets, categories, currencies, view, available
         {/* ── Kravio Header Toolbar ────────────────────────────────────── */}
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between animate-rise">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Budgets & Limits</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle icon={PieChart} title="Budgets & Limits">
               Set spending thresholds, monitor monthly usage, and prevent budget overruns.
-            </p>
+            </PageTitle>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -413,7 +409,7 @@ export default function Index({ budgets, categories, currencies, view, available
               value={formatCurrency(totalRemaining)}
               icon={AlertCircle}
               iconColorClass={totalRemaining >= 0 ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'}
-              subtitle={overBudgetCount > 0 ? `${overBudgetCount} budgets exceeded limit` : 'All budgets healthy'}
+              subtitle={overBudgetCount > 0 ? `${overBudgetCount} ${overBudgetCount === 1 ? 'budget' : 'budgets'} over limit` : 'All budgets healthy'}
             />
           </div>
         )}
@@ -440,7 +436,7 @@ export default function Index({ budgets, categories, currencies, view, available
 
             <div className="mt-4 h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border/40" />
                   <XAxis dataKey="category" tickLine={false} axisLine={false} className="text-xs font-medium fill-muted-foreground" />
                   <YAxis tickLine={false} axisLine={false} width={65} tickFormatter={(v) => formatCompactCurrency(v)} className="text-xs font-mono fill-muted-foreground" />

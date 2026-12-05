@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
-import { Badge } from '@/components/ui/badge';
+import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -163,14 +163,13 @@ export default function Index({ goals, currencies }: Props) {
     <AppLayout>
       <Head title="Goals" />
 
-      <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
         {/* ── Kravio Header ────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 animate-rise">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Savings Goals</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle icon={Target} title="Savings Goals">
               Set milestones, allocate savings targets, and track long-term progress.
-            </p>
+            </PageTitle>
           </div>
 
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -348,85 +347,87 @@ export default function Index({ goals, currencies }: Props) {
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {activeGoals.map((goal, idx) => {
                 const pct = Math.min(goal.percentage, 100);
+                const left = Math.max(goal.target_amount - goal.current_amount, 0);
+                const overdue = !!goal.target_date && goal.suggested_monthly === null && pct < 100 && new Date(goal.target_date) < new Date();
+                const R = 26;
+                const C = 2 * Math.PI * R;
                 return (
-                  <KravioCard
+                  <div
                     key={goal.id}
-                    pattern
-                    className="group/g animate-rise transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
-                    innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full bg-gradient-to-br from-card to-muted/20"
+                    className="animate-rise flex flex-col rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_0_rgba(10,13,20,0.03)] sm:p-5"
                     style={{ animationDelay: `${80 + idx * 40}ms` }}
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <h3 className="font-semibold text-sm text-foreground truncate group-hover/g:text-primary transition-colors">
-                            {goal.name}
-                          </h3>
-                          {goal.category && (
-                            <span className="text-[11px] text-muted-foreground block truncate mt-0.5">
-                              {goal.category}
-                            </span>
-                          )}
-                        </div>
-
-                        <span className="inline-flex items-center rounded-md bg-primary/10 border border-primary/20 px-2 py-0.5 text-[11px] font-bold font-mono text-primary">
+                    <div className="flex items-start gap-4">
+                      {/* Progress ring */}
+                      <div className="relative h-16 w-16 shrink-0">
+                        <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90" aria-hidden>
+                          <circle cx="32" cy="32" r={R} fill="none" stroke="var(--color-muted)" strokeWidth="6" />
+                          <circle
+                            cx="32"
+                            cy="32"
+                            r={R}
+                            fill="none"
+                            stroke="var(--color-primary)"
+                            strokeWidth="6"
+                            strokeLinecap="round"
+                            strokeDasharray={C}
+                            strokeDashoffset={C * (1 - pct / 100)}
+                            className="transition-[stroke-dashoffset] duration-700"
+                          />
+                        </svg>
+                        <span className="absolute inset-0 flex items-center justify-center text-xs font-medium text-foreground tabular-nums">
                           {pct.toFixed(0)}%
                         </span>
                       </div>
 
-                      {goal.description && (
-                        <p className="mt-2 text-xs text-muted-foreground line-clamp-2">
-                          {goal.description}
-                        </p>
-                      )}
-
-                      <div className="mt-4 flex items-baseline justify-between gap-2">
-                        <div>
-                          <span className="font-mono text-xl font-bold text-foreground tabular-nums">
-                            {formatCurrency(goal.current_amount, goal.currency)}
-                          </span>
-                          <span className="text-xs text-muted-foreground block">
-                            of {formatCurrency(goal.target_amount, goal.currency)} target
-                          </span>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-sm font-medium text-foreground">{goal.name}</h3>
+                        {goal.category && <p className="truncate text-xs text-muted-foreground">{goal.category}</p>}
+                        <div className="mt-2 text-xl font-medium tracking-tight text-foreground tabular-nums">
+                          {formatCurrency(goal.current_amount, goal.currency)}
                         </div>
-                      </div>
-
-                      {/* Progress Bar */}
-                      <div className="mt-3 space-y-1">
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-primary to-teal-400 transition-all duration-500"
-                            style={{ width: `${pct}%` }}
-                          />
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          of {formatCurrency(goal.target_amount, goal.currency)}
                         </div>
-                        {goal.target_date && (
-                          <p className="text-[11px] text-muted-foreground flex items-center gap-1 pt-1">
-                            <Calendar className="h-3 w-3" />
-                            Target: {formatDate(goal.target_date)}
-                          </p>
-                        )}
-                        {!goal.is_completed && goal.suggested_monthly !== null && (
-                          <p className="text-[11px] font-medium text-primary">
-                            Save {formatCurrency(goal.suggested_monthly, goal.currency)} a month to get there on time
-                          </p>
-                        )}
-                        {!goal.is_completed && goal.suggested_monthly === null && goal.target_date && goal.percentage < 100 && new Date(goal.target_date) < new Date() && (
-                          <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                            Target date has passed — {formatCurrency(goal.target_amount - goal.current_amount, goal.currency)} to go
-                          </p>
-                        )}
                       </div>
                     </div>
 
-                    <div className="mt-4 pt-3 border-t border-border/30 flex items-center justify-between gap-2">
-                      <Button variant="outline" size="sm" className="h-7 text-xs px-2.5 font-medium" onClick={() => openContributeModal(goal)}>
-                        + Add Funds
+                    {goal.description && <p className="mt-3 line-clamp-2 text-xs text-muted-foreground">{goal.description}</p>}
+
+                    <dl className="mt-4 mb-4 space-y-2 text-sm">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-muted-foreground">Left to save</dt>
+                        <dd className="font-medium text-foreground tabular-nums">{formatCurrency(left, goal.currency)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="flex items-center gap-1.5 text-muted-foreground">
+                          <Calendar className="h-3.5 w-3.5" />
+                          Target date
+                        </dt>
+                        <dd className={`font-medium ${overdue ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'}`}>
+                          {goal.target_date ? formatDate(goal.target_date) : '—'}
+                          {overdue && ' · passed'}
+                        </dd>
+                      </div>
+                      {goal.suggested_monthly !== null && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="text-muted-foreground">On track at</dt>
+                          <dd className="font-medium text-primary tabular-nums">
+                            {formatCurrency(goal.suggested_monthly, goal.currency)}/mo
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+
+                    <div className="mt-auto flex gap-2 border-t border-border pt-3">
+                      <Button size="sm" className="h-8 flex-1 rounded-lg text-xs" onClick={() => openContributeModal(goal)}>
+                        Add funds
                       </Button>
-                      <Button variant="ghost" size="sm" className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground" onClick={() => openEditModal(goal)}>
+                      <Button variant="outline" size="sm" className="h-8 flex-1 rounded-lg text-xs" onClick={() => openEditModal(goal)}>
                         Edit
                       </Button>
                     </div>
-                  </KravioCard>
+                  </div>
                 );
               })}
             </div>
@@ -446,24 +447,20 @@ export default function Index({ goals, currencies }: Props) {
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {completedGoals.map((goal) => (
-                <KravioCard
-                  key={goal.id}
-                  pattern
-                  className="border-emerald-500/30"
-                  innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full bg-emerald-500/[0.03]"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-sm text-foreground">{goal.name}</h3>
-                      <p className="text-xs font-mono font-bold text-emerald-600 mt-1">
-                        {formatCurrency(goal.target_amount, goal.currency)} reached 🎉
-                      </p>
-                    </div>
-                    <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px]">
-                      <Check className="mr-1 h-3 w-3" /> Completed
-                    </Badge>
+                <div key={goal.id} className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
+                    <Check className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-sm font-medium text-foreground">{goal.name}</h3>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {formatCurrency(goal.target_amount, goal.currency)} reached
+                    </p>
                   </div>
-                </KravioCard>
+                  <span className="rounded-md border border-emerald-500/30 px-1.5 py-0.5 text-[11px] font-medium text-emerald-600">
+                    Completed
+                  </span>
+                </div>
               ))}
             </div>
           </div>

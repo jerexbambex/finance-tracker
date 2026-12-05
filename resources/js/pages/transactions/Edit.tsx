@@ -1,8 +1,8 @@
 import { Head, useForm, Link } from '@inertiajs/react';
-import { ArrowLeft, Split as SplitIcon } from 'lucide-react';
+import { Split as SplitIcon, Receipt } from 'lucide-react';
 import React from 'react';
 
-import { KravioCard } from '@/components/dashboard/KravioCard';
+import { FormFooter, FormShell } from '@/components/form-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -108,28 +108,7 @@ export default function Edit({ transaction, accounts, categories }: Props) {
     <AppLayout breadcrumbs={breadcrumbs}>
       <Head title="Edit Transaction" />
 
-      <div className="flex-1 max-w-3xl mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-6">
-        {/* Page Header */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/transactions"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-card hover:bg-muted/50 text-muted-foreground hover:text-foreground shadow-xs transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                Edit Transaction
-              </h1>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                Update transaction details, category allocation, or tags.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <KravioCard pattern innerClassName="p-5 sm:p-8">
+      <FormShell icon={Receipt} title="Edit Transaction" description="Update transaction details, category allocation, or tags." backHref="/transactions" backLabel="Back to Transactions">
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Type selector pill group */}
             <div>
@@ -385,17 +364,16 @@ export default function Edit({ transaction, accounts, categories }: Props) {
             </div>
 
             {/* Submit Actions */}
-            <div className="flex items-center gap-3 pt-3 border-t border-border/40">
+            <FormFooter>
               <Button type="submit" disabled={processing} className="rounded-xl px-5 text-xs font-semibold shadow-xs">
                 {processing ? 'Saving...' : 'Update Transaction'}
               </Button>
               <Button type="button" variant="outline" asChild className="rounded-xl px-4 text-xs border-border/70">
                 <Link href="/transactions">Cancel</Link>
               </Button>
-            </div>
+            </FormFooter>
           </form>
-        </KravioCard>
-      </div>
+        </FormShell>
     </AppLayout>
   );
 }

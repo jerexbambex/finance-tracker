@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { TrendingUp, Lightbulb, Sparkles, Check, ArrowLeft } from 'lucide-react';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
+import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/formatCurrency';
@@ -34,7 +35,7 @@ export default function Recommendations({ recommendations }: Props) {
       <Head title="Budget Recommendations" />
 
       <div className="py-6 sm:py-8 space-y-6">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="mx-auto max-w-[1360px] space-y-6 px-4 sm:px-6 lg:px-8">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
             <div>
@@ -45,7 +46,7 @@ export default function Recommendations({ recommendations }: Props) {
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </Link>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">AI Budget Recommendations</h1>
+                <PageTitle title="AI Budget Recommendations" />
                 <span className="text-xs px-2.5 py-0.5 rounded-full font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
                   <Sparkles className="h-3 w-3" />
                   Smart Suggestions

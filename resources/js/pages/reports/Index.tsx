@@ -1,10 +1,11 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Printer, TrendingDown, PieChart as PieChartIcon, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Download, Printer, TrendingDown, PieChart as PieChartIcon, ArrowUpRight, ArrowDownRight, BarChart3 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
+import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -147,14 +148,13 @@ export default function Index({
     <AppLayout>
       <Head title="Reports" />
 
-      <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
         {/* ── Kravio Header ────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 animate-rise">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Financial Analytics & Reports</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle icon={BarChart3} title="Financial Analytics & Reports">
               Deep dive into category allocations, historical cash dynamics, and savings performance.
-            </p>
+            </PageTitle>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -323,6 +323,19 @@ export default function Index({
                       </Pie>
                     </PieChart>
                   </ResponsiveContainer>
+                  {/* Total in the hole of the donut */}
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                    <span className="text-xs text-muted-foreground">Total spent</span>
+                    <span className="mt-0.5 max-w-[120px] truncate text-base font-medium tracking-tight text-foreground tabular-nums">
+                      {formatCurrency(
+                        filteredCategorySpending.reduce((sum, c) => sum + c.amount, 0),
+                        categoryCurrency,
+                      )}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {filteredCategorySpending.length} {filteredCategorySpending.length === 1 ? 'category' : 'categories'}
+                    </span>
+                  </div>
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground py-12">No category spend recorded in this range</p>
@@ -391,7 +404,7 @@ export default function Index({
 
           <div className="mt-4 h-[320px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendChartData} margin={{ top: 12, right: 10, left: -10, bottom: 0 }}>
+              <AreaChart data={trendChartData} margin={{ top: 12, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="repIncomeGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />

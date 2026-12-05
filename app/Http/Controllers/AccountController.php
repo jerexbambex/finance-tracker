@@ -76,12 +76,33 @@ class AccountController extends Controller
     {
         $this->authorize('view', $account);
 
+        // Only the latest page is shown here; "See all" goes to the filtered
+        // transactions list. Loading every row made big accounts slow.
         $account->load(['transactions' => function ($query) {
-            $query->with('category')->latest('transaction_date');
+            $query->with('category')
+                ->latest('transaction_date')
+                ->latest('created_at')
+                ->limit(20);
         }]);
+        $account->loadCount('transactions');
+
+        // Money in/out this month, signed the same way the balance is:
+        // incoming transfer legs count as in, outgoing legs as out.
+        $month = $account->transactions()
+            ->whereBetween('transaction_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
+            ->selectRaw("
+                SUM(CASE WHEN type IN ('income', 'opening') OR (type = 'transfer' AND transfer_direction = 'in') THEN amount ELSE 0 END) as money_in,
+                SUM(CASE WHEN type = 'expense' OR (type = 'transfer' AND (transfer_direction IS NULL OR transfer_direction <> 'in')) THEN amount ELSE 0 END) as money_out
+            ")
+            ->first();
 
         return Inertia::render('accounts/Show', [
             'account' => $account,
+            'monthStats' => [
+                'in' => ((int) ($month->money_in ?? 0)) / 100,
+                'out' => ((int) ($month->money_out ?? 0)) / 100,
+                'label' => now()->format('F Y'),
+            ],
         ]);
     }
 

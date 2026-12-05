@@ -23,6 +23,7 @@ import {
 import { useState } from 'react';
 
 import { KravioCardPattern } from '@/components/dashboard/KravioCard';
+import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
 import AppLayout from '@/layouts/app-layout';
@@ -150,9 +151,7 @@ export default function Show({ transaction }: Props) {
               </Link>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                    Transaction Record
-                  </h1>
+                  <PageTitle title="Transaction Record" />
                   <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-secondary text-secondary-foreground border border-border/60">
                     #{displayId}
                   </span>

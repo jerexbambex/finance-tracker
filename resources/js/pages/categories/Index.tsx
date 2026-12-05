@@ -1,7 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Plus, ArrowUpRight, ArrowDownRight, Folder } from 'lucide-react';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
+import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -34,14 +35,13 @@ export default function Index({ incomeCategories, expenseCategories }: Props) {
     <AppLayout>
       <Head title="Categories" />
 
-      <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
         {/* ── Kravio Header ────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-rise">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Transaction Categories</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <PageTitle icon={Folder} title="Transaction Categories">
               Organize income and expenses with customizable color-coded labels and tags.
-            </p>
+            </PageTitle>
           </div>
           <Link href="/categories/create">
             <Button size="sm" className="h-8 text-xs font-semibold gap-1.5">
