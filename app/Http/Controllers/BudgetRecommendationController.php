@@ -19,8 +19,9 @@ class BudgetRecommendationController extends Controller
         $spendingRows = $user->transactions()
             ->where('type', 'expense')
             ->where('transaction_date', '>=', now()->subMonths(2)->startOfMonth())
-            ->selectRaw('category_id, currency, YEAR(transaction_date) as yr, MONTH(transaction_date) as mo, SUM(amount) as total')
-            ->groupBy('category_id', 'currency', 'yr', 'mo')
+            // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
+            ->selectRaw('category_id, currency, SUBSTR(transaction_date, 1, 7) as ym, SUM(amount) as total')
+            ->groupBy('category_id', 'currency', 'ym')
             ->get()
             ->groupBy('category_id');
 
@@ -52,7 +53,7 @@ class BudgetRecommendationController extends Controller
                 for ($i = 0; $i < 3; $i++) {
                     $date = now()->subMonths($i);
                     $monthTotal = $categoryRows
-                        ->filter(fn ($r) => (int) $r->yr === $date->year && (int) $r->mo === $date->month)
+                        ->filter(fn ($r) => $r->ym === $date->format('Y-m'))
                         ->sum('total');
                     $last3Months->push($monthTotal / 100);
                 }
@@ -62,7 +63,7 @@ class BudgetRecommendationController extends Controller
                     return null;
                 }
 
-                $currency = $categoryRows->sortByDesc('yr')->sortByDesc('mo')->first()->currency ?? 'USD';
+                $currency = $categoryRows->sortByDesc('ym')->first()->currency ?? 'USD';
 
                 return [
                     'category_id' => $category->id,

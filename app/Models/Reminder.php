@@ -49,18 +49,27 @@ class Reminder extends Model
         return $this->belongsTo(Category::class);
     }
 
+    // Due dates are whole days: compare against today's date, not "now".
+    // (isPast() is true all of the due day, and Carbon 3's diffInDays() is
+    // signed, which made every future reminder count as "soon".)
     public function isOverdue()
     {
-        return ! $this->is_completed && $this->due_date->isPast();
+        return ! $this->is_completed && $this->due_date->copy()->startOfDay()->lt(today());
     }
 
     public function isDueToday()
     {
-        return ! $this->is_completed && $this->due_date->isToday();
+        return ! $this->is_completed && $this->due_date->isSameDay(today());
     }
 
     public function isDueSoon()
     {
-        return ! $this->is_completed && $this->due_date->isFuture() && $this->due_date->diffInDays() <= 7;
+        if ($this->is_completed) {
+            return false;
+        }
+
+        $due = $this->due_date->copy()->startOfDay();
+
+        return $due->gt(today()) && $due->lte(today()->addDays(7));
     }
 }

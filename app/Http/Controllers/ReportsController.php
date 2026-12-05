@@ -90,7 +90,7 @@ class ReportsController extends Controller
                 'category' => $row->name,
                 'amount' => $row->amount,
                 'count' => $row->count,
-                'percentage' => $currencyTotal > 0 ? ($row->amount / $currencyTotal) * 100 : 0,
+                'percentage' => $currencyTotal > 0 ? round(($row->amount / $currencyTotal) * 100, 1) : 0,
                 'currency' => $row->currency,
             ];
         })->sortByDesc('amount')->values();
@@ -100,10 +100,11 @@ class ReportsController extends Controller
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->where('transactions.transaction_date', '>=', now()->subMonths(11)->startOfMonth())
             ->whereIn('transactions.type', ['income', 'expense'])
-            ->selectRaw('transactions.type, accounts.currency, YEAR(transactions.transaction_date) as yr, MONTH(transactions.transaction_date) as mo, SUM(transactions.amount) as total')
-            ->groupBy('transactions.type', 'accounts.currency', 'yr', 'mo')
+            // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
+            ->selectRaw('transactions.type, accounts.currency, SUBSTR(transactions.transaction_date, 1, 7) as ym, SUM(transactions.amount) as total')
+            ->groupBy('transactions.type', 'accounts.currency', 'ym')
             ->get()
-            ->groupBy(fn ($r) => $r->yr.'-'.str_pad($r->mo, 2, '0', STR_PAD_LEFT));
+            ->groupBy('ym');
 
         $monthlyTrends = collect();
         for ($i = 11; $i >= 0; $i--) {
@@ -180,17 +181,17 @@ class ReportsController extends Controller
             ->where('transactions.transaction_date', '>=', "{$previousYear}-01-01")
             ->where('transactions.transaction_date', '<=', "{$currentYear}-12-31")
             ->where('transactions.type', 'expense')
-            ->selectRaw('YEAR(transactions.transaction_date) as yr, MONTH(transactions.transaction_date) as mo, accounts.currency, SUM(transactions.amount) as total')
-            ->groupBy('yr', 'mo', 'accounts.currency')
+            ->selectRaw('SUBSTR(transactions.transaction_date, 1, 7) as ym, accounts.currency, SUM(transactions.amount) as total')
+            ->groupBy('ym', 'accounts.currency')
             ->get()
-            ->groupBy(fn ($r) => $r->yr.'-'.$r->mo);
+            ->groupBy('ym');
 
         $yoyComparison = collect();
         for ($month = 1; $month <= 12; $month++) {
-            $currentAmounts = collect($yoyRaw->get("{$currentYear}-{$month}", collect()))
+            $currentAmounts = collect($yoyRaw->get(sprintf('%d-%02d', $currentYear, $month), collect()))
                 ->mapWithKeys(fn ($r) => [$r->currency => $r->total / 100]);
 
-            $previousAmounts = collect($yoyRaw->get("{$previousYear}-{$month}", collect()))
+            $previousAmounts = collect($yoyRaw->get(sprintf('%d-%02d', $previousYear, $month), collect()))
                 ->mapWithKeys(fn ($r) => [$r->currency => $r->total / 100]);
 
             $change = collect($currentAmounts->keys())->merge($previousAmounts->keys())->unique()
