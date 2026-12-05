@@ -136,7 +136,7 @@ class SpendingInsightsController extends Controller
         // One query for all 3 months instead of O(N*3) per category
         $allRows = $user->transactions()
             ->where('transactions.type', 'expense')
-            ->where('transactions.transaction_date', '>=', now()->subMonths(2)->startOfMonth())
+            ->where('transactions.transaction_date', '>=', now()->startOfMonth()->subMonths(2))
             ->join('accounts', function ($join) use ($user) {
                 $join->on('transactions.account_id', '=', 'accounts.id')
                     ->where('accounts.user_id', $user->id);
@@ -149,7 +149,7 @@ class SpendingInsightsController extends Controller
         // Month lookup: index 0=current, 1=last, 2=two months ago
         $monthKeys = [];
         for ($i = 0; $i <= 2; $i++) {
-            $date = now()->subMonths($i);
+            $date = now()->startOfMonth()->subMonths($i);
             $monthKeys[$i] = [$date->year, $date->month];
         }
 

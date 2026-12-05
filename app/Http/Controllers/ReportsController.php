@@ -98,7 +98,7 @@ class ReportsController extends Controller
         // Monthly trends (last 12 months) — one query instead of 12
         $monthlyRaw = $user->transactions()
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-            ->where('transactions.transaction_date', '>=', now()->subMonths(11)->startOfMonth())
+            ->where('transactions.transaction_date', '>=', now()->startOfMonth()->subMonths(11))
             ->whereIn('transactions.type', ['income', 'expense'])
             // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
             ->selectRaw('transactions.type, accounts.currency, SUBSTR(transactions.transaction_date, 1, 7) as ym, SUM(transactions.amount) as total')
@@ -108,7 +108,7 @@ class ReportsController extends Controller
 
         $monthlyTrends = collect();
         for ($i = 11; $i >= 0; $i--) {
-            $date = now()->subMonths($i);
+            $date = now()->startOfMonth()->subMonths($i);
             $key = $date->year.'-'.str_pad($date->month, 2, '0', STR_PAD_LEFT);
             $rows = $monthlyRaw->get($key, collect());
 

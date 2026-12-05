@@ -39,23 +39,24 @@ class IncomeExpenseTrend extends ChartWidget
         $labels = [];
         $keys = [];
         for ($i = 5; $i >= 0; $i--) {
-            $month = now()->subMonths($i);
+            $month = now()->startOfMonth()->subMonths($i);
             $labels[] = $month->format('M Y');
-            $keys[] = $month->format('Y-n');
+            $keys[] = $month->format('Y-m');
         }
-        $start = now()->subMonths(5)->startOfMonth();
+        $start = now()->startOfMonth()->subMonths(5);
 
         // One grouped query, filtering on the transactions.currency column directly
         // (no join to accounts). Cached briefly — admin trend needn't be real-time.
         $rows = Cache::remember(
-            "admin.trend.{$currency}",
+            "admin.trend.v2.{$currency}",
             now()->addMinutes(5),
             fn () => Transaction::query()
                 ->where('currency', $currency)
                 ->whereIn('type', ['income', 'expense'])
                 ->where('transaction_date', '>=', $start->toDateString())
-                ->selectRaw('YEAR(transaction_date) as yr, MONTH(transaction_date) as mo, type, SUM(amount) as total')
-                ->groupBy('yr', 'mo', 'type')
+                // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
+                ->selectRaw('SUBSTR(transaction_date, 1, 7) as ym, type, SUM(amount) as total')
+                ->groupBy('ym', 'type')
                 ->get(),
         );
 
@@ -64,7 +65,7 @@ class IncomeExpenseTrend extends ChartWidget
         $indexByKey = array_flip($keys);
 
         foreach ($rows as $row) {
-            $key = $row->yr.'-'.$row->mo;
+            $key = $row->ym;
             if (! isset($indexByKey[$key])) {
                 continue;
             }

@@ -23,7 +23,7 @@ class UserTransactionsChart extends ChartWidget
         $transfer = [];
 
         for ($i = 5; $i >= 0; $i--) {
-            $month = now()->subMonths($i);
+            $month = now()->startOfMonth()->subMonths($i);
             $labels[] = $month->format('M Y');
 
             $counts = $this->record->transactions()

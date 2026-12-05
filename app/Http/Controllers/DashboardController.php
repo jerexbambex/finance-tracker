@@ -68,7 +68,7 @@ class DashboardController extends Controller
         // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
         $trendRaw = $user->transactions()
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-            ->where('transactions.transaction_date', '>=', now()->subMonths(5)->startOfMonth()->toDateString())
+            ->where('transactions.transaction_date', '>=', now()->startOfMonth()->subMonths(5)->toDateString())
             ->whereIn('transactions.type', ['income', 'expense'])
             ->selectRaw('SUBSTR(transactions.transaction_date, 1, 7) as ym, transactions.type, accounts.currency, SUM(transactions.amount) as total')
             ->groupBy('ym', 'transactions.type', 'accounts.currency')
@@ -77,7 +77,7 @@ class DashboardController extends Controller
 
         $monthlyTrend = collect();
         for ($i = 5; $i >= 0; $i--) {
-            $date = now()->subMonths($i);
+            $date = now()->startOfMonth()->subMonths($i);
             $rows = $trendRaw->get($date->format('Y-m'), collect());
 
             $income = [];
@@ -270,7 +270,7 @@ class DashboardController extends Controller
                 $from->copy()->subSecond(),
             ],
             '6-months' => [
-                $from = now()->subMonths(5)->startOfMonth(),
+                $from = now()->startOfMonth()->subMonths(5),
                 $to,
                 $from->copy()->subMonths(6),
                 $from->copy()->subSecond(),

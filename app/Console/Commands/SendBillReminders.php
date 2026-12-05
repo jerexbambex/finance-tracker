@@ -14,10 +14,13 @@ class SendBillReminders extends Command
 
     public function handle()
     {
-        // Get reminders due in the next 3 days
+        // Reminders due today through 3 days ahead. due_date is a DATE, so compare
+        // whole days: against now() a bill due today (midnight) would be skipped.
+        // The upper bound is exclusive so it also holds where dates carry a time.
         $reminders = Reminder::with('user')
             ->where('is_completed', false)
-            ->whereBetween('due_date', [now(), now()->addDays(3)])
+            ->where('due_date', '>=', today()->toDateString())
+            ->where('due_date', '<', today()->addDays(4)->toDateString())
             ->get();
 
         $sent = 0;
