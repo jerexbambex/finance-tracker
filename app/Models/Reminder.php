@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Recurrence;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -16,6 +18,7 @@ class Reminder extends Model
         'description',
         'amount',
         'due_date',
+        'anchor_day',
         'is_recurring',
         'frequency',
         'is_completed',
@@ -24,10 +27,33 @@ class Reminder extends Model
 
     protected $casts = [
         'due_date' => 'date',
+        'anchor_day' => 'integer',
         'is_recurring' => 'boolean',
         'is_completed' => 'boolean',
         'completed_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // A due date set by the owner anchors the reminder on that day. The
+        // next occurrence of a recurring reminder is created with the anchor
+        // passed along, so a reminder on the 31st returns to it after February.
+        static::saving(function (self $reminder) {
+            if ($reminder->isDirty('due_date') && ! $reminder->isDirty('anchor_day')) {
+                $reminder->anchor_day = $reminder->due_date?->day;
+            }
+        });
+    }
+
+    /** Due date of the next occurrence of a recurring reminder. */
+    public function nextDueDate(): CarbonInterface
+    {
+        return Recurrence::next(
+            $this->due_date,
+            $this->frequency === 'monthly' ? 'monthly' : 'yearly',
+            $this->anchor_day ?? $this->due_date->day,
+        );
+    }
 
     public function getAmountAttribute($value)
     {

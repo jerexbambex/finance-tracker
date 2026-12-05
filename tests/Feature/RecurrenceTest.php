@@ -91,7 +91,45 @@ test('projections follow the anchor day', function () {
     expect($dates)->toBe(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
 });
 
-test('completing a monthly reminder on the 31st does not skip February', function () {
+function completeNext(User $user): string
+{
+    $open = $user->reminders()->where('is_completed', false)->sole();
+    test()->actingAs($user)->post(route('reminders.complete', $open))->assertRedirect();
+
+    return $user->reminders()->where('is_completed', false)->sole()->due_date->toDateString();
+}
+
+test('a monthly reminder on the 31st returns to the 31st after February', function () {
+    $user = User::factory()->create();
+    $user->reminders()->create([
+        'title' => 'Card bill',
+        'due_date' => '2027-01-31',
+        'is_recurring' => true,
+        'frequency' => 'monthly',
+    ]);
+
+    expect([completeNext($user), completeNext($user), completeNext($user)])
+        ->toBe(['2027-02-28', '2027-03-31', '2027-04-30']);
+});
+
+test('a yearly reminder on Feb 29 comes back on leap years', function () {
+    $user = User::factory()->create();
+    $user->reminders()->create([
+        'title' => 'Domain renewal',
+        'due_date' => '2028-02-29',
+        'is_recurring' => true,
+        'frequency' => 'yearly',
+    ]);
+
+    $dates = [];
+    for ($i = 0; $i < 4; $i++) {
+        $dates[] = completeNext($user);
+    }
+
+    expect($dates)->toBe(['2029-02-28', '2030-02-28', '2031-02-28', '2032-02-29']);
+});
+
+test('editing a reminder\'s due date re-anchors it', function () {
     $user = User::factory()->create();
     $reminder = $user->reminders()->create([
         'title' => 'Card bill',
@@ -99,9 +137,10 @@ test('completing a monthly reminder on the 31st does not skip February', functio
         'is_recurring' => true,
         'frequency' => 'monthly',
     ]);
+    expect($reminder->anchor_day)->toBe(31);
 
-    $this->actingAs($user)->post(route('reminders.complete', $reminder));
+    $reminder->update(['due_date' => '2027-02-15']);
 
-    expect($user->reminders()->where('is_completed', false)->first()->due_date->toDateString())
-        ->toBe('2027-02-28');
+    expect($reminder->fresh()->anchor_day)->toBe(15)
+        ->and(completeNext($user))->toBe('2027-03-15');
 });
