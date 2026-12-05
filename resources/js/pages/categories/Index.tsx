@@ -109,12 +109,12 @@ export default function Index({ incomeCategories, expenseCategories, monthLabel 
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full text-sm sm:min-w-[640px]">
             <thead>
               <tr className="text-left text-xs text-muted-foreground [&>th]:bg-muted [&>th]:px-3 [&>th]:py-2 [&>th]:font-normal [&>th:first-child]:rounded-l-lg [&>th:last-child]:rounded-r-lg">
                 <th>Category</th>
-                <th className="w-[38%]">{monthLabel}</th>
-                <th>Transactions</th>
+                <th className="text-right sm:w-[38%] sm:text-left">{monthLabel}</th>
+                <th className="hidden sm:table-cell">Transactions</th>
                 <th className="w-10" />
               </tr>
             </thead>
@@ -133,26 +133,26 @@ export default function Index({ incomeCategories, expenseCategories, monthLabel 
                         </span>
                         <span className="truncate font-medium text-foreground">{c.name}</span>
                         {!c.user_id && (
-                          <span className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">Built-in</span>
+                          <span className="hidden shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground sm:inline">Built-in</span>
                         )}
                       </div>
                     </td>
                     <td className="px-3 py-3">
                       {main ? (
-                        <div className="flex items-center gap-3">
-                          <span className="w-28 shrink-0 font-medium text-foreground tabular-nums" title={c.month_totals?.map((m) => formatCurrency(m.amount, m.currency)).join(' · ')}>
+                        <div className="flex items-center justify-end gap-3 sm:justify-start">
+                          <span className="shrink-0 whitespace-nowrap sm:w-28 font-medium text-foreground tabular-nums" title={c.month_totals?.map((m) => formatCurrency(m.amount, m.currency)).join(' · ')}>
                             {formatCurrency(main.amount, main.currency)}
                             {extra > 0 && <span className="ml-1 text-xs font-normal text-muted-foreground">+{extra}</span>}
                           </span>
-                          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                          <span className="hidden h-1.5 flex-1 overflow-hidden rounded-full bg-muted sm:block">
                             <span className="block h-full rounded-full" style={{ width: `${Math.max(share * 100, 2)}%`, backgroundColor: color }} />
                           </span>
                         </div>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="block text-right text-muted-foreground sm:text-left">—</span>
                       )}
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="hidden px-3 py-3 sm:table-cell">
                       {c.transactions_count ? (
                         <Link href={`/transactions?category_id=${c.id}`} className="text-foreground tabular-nums hover:text-primary hover:underline">
                           {c.transactions_count}

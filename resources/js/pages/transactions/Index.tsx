@@ -942,7 +942,7 @@ export default function Index({
 
                 {/* Table */}
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[760px] text-left text-sm">
+                    <table className="w-full text-left text-sm sm:min-w-[760px]">
                         <thead>
                             <tr className="text-sm text-muted-foreground">
                                 <th className="w-10 rounded-l-lg bg-muted py-2 pl-3">
@@ -965,10 +965,10 @@ export default function Index({
                                         onClick={() => toggleSort('amount')}
                                     />
                                 </th>
-                                <th className="bg-muted px-3 py-2 font-normal">
+                                <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
                                     Account
                                 </th>
-                                <th className="bg-muted px-3 py-2 font-normal">
+                                <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
                                     <SortHeader
                                         label="Date"
                                         active={sort.startsWith('date')}
@@ -976,7 +976,7 @@ export default function Index({
                                         onClick={() => toggleSort('date')}
                                     />
                                 </th>
-                                <th className="bg-muted px-3 py-2 font-normal">
+                                <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
                                     Category
                                 </th>
                                 <th className="w-10 rounded-r-lg bg-muted py-2 pr-3" />
@@ -1029,7 +1029,7 @@ export default function Index({
                                             <td className="px-3 py-3">
                                                 <div className="flex min-w-0 items-center gap-3">
                                                     <span
-                                                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground"
+                                                        className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground sm:flex"
                                                         style={
                                                             tx.category?.color
                                                                 ? {
@@ -1043,13 +1043,25 @@ export default function Index({
                                                         <Icon className="h-5 w-5" />
                                                     </span>
                                                     <div className="min-w-0">
-                                                        <p className="max-w-xs truncate font-medium">
+                                                        <p className="max-w-[44vw] truncate font-medium sm:max-w-xs">
                                                             {tx.description}
+                                                        </p>
+                                                        {/* Phones: the hidden columns, condensed */}
+                                                        <p className="max-w-[44vw] truncate text-xs text-muted-foreground sm:hidden">
+                                                            {formatDate(
+                                                                tx.transaction_date,
+                                                            )}
+                                                            {' · '}
+                                                            {tx.splits?.length
+                                                                ? 'Split'
+                                                                : (tx.category
+                                                                      ?.name ??
+                                                                  'Uncategorized')}
                                                         </p>
                                                         {tx.splits &&
                                                             tx.splits.length >
                                                                 0 && (
-                                                                <p className="text-xs text-muted-foreground">
+                                                                <p className="hidden text-xs text-muted-foreground sm:block">
                                                                     Split across{' '}
                                                                     {
                                                                         tx
@@ -1075,15 +1087,15 @@ export default function Index({
                                                     tx.account.currency,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
+                                            <td className="hidden px-3 py-3 whitespace-nowrap text-muted-foreground sm:table-cell">
                                                 {tx.account.name}
                                             </td>
-                                            <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
+                                            <td className="hidden px-3 py-3 whitespace-nowrap text-muted-foreground sm:table-cell">
                                                 {formatDate(
                                                     tx.transaction_date,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-3 whitespace-nowrap">
+                                            <td className="hidden px-3 py-3 whitespace-nowrap sm:table-cell">
                                                 <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                                                     <span
                                                         className="h-2 w-2 rounded-full bg-border"

@@ -629,7 +629,7 @@ export default function Index({ insights, primaryCurrency }: Props) {
                                     className="lg:col-span-12"
                                     count={insights.spending_patterns.length}
                                 >
-                                    <div className="grid gap-4 md:grid-cols-2">
+                                    <div className="grid gap-4 xl:grid-cols-2">
                                         {insights.spending_patterns.map(
                                             (item, index) => (
                                                 <div key={index}>
@@ -655,7 +655,7 @@ export default function Index({ insights, primaryCurrency }: Props) {
                                                                     <p className="text-sm text-muted-foreground">
                                                                         Weekend
                                                                     </p>
-                                                                    <p className="mt-1 text-2xl font-semibold font-mono tabular-nums">
+                                                                    <p className="mt-1 text-xl font-medium tracking-tight tabular-nums [overflow-wrap:anywhere] lg:text-2xl">
                                                                         {formatCurrency(
                                                                             item.weekend!,
                                                                             item.currency,
@@ -666,7 +666,7 @@ export default function Index({ insights, primaryCurrency }: Props) {
                                                                     <p className="text-sm text-muted-foreground">
                                                                         Weekday
                                                                     </p>
-                                                                    <p className="mt-1 text-2xl font-semibold font-mono tabular-nums">
+                                                                    <p className="mt-1 text-xl font-medium tracking-tight tabular-nums [overflow-wrap:anywhere] lg:text-2xl">
                                                                         {formatCurrency(
                                                                             item.weekday!,
                                                                             item.currency,
@@ -693,7 +693,7 @@ export default function Index({ insights, primaryCurrency }: Props) {
                                                                     </Badge>
                                                                 )}
                                                             </div>
-                                                            <p className="text-3xl font-semibold font-mono tabular-nums tracking-tight">
+                                                            <p className="text-2xl font-medium tracking-tight tabular-nums [overflow-wrap:anywhere] lg:text-3xl">
                                                                 {formatCurrency(
                                                                     item.amount!,
                                                                     item.currency,
