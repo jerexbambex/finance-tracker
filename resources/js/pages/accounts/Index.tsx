@@ -271,7 +271,6 @@ export default function Index({ accounts, currencies = [] }: Props) {
         {accounts.length > 0 && (
           <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
             <KravioKPICard
-              index={0}
               title="Combined Balance"
               value={Object.entries(balancesByCurrency).map(([c, a]) => formatCurrency(a, c)).join(', ') || '$0.00'}
               icon={Wallet}
@@ -279,7 +278,6 @@ export default function Index({ accounts, currencies = [] }: Props) {
               subtitle="Sum across active currencies"
             />
             <KravioKPICard
-              index={1}
               title="Active Accounts"
               value={activeAccounts.toString()}
               icon={TrendingUp}
@@ -287,7 +285,6 @@ export default function Index({ accounts, currencies = [] }: Props) {
               subtitle={`${accounts.length - activeAccounts} inactive`}
             />
             <KravioKPICard
-              index={2}
               title="Account Types"
               value={Object.keys(accountsByType).length.toString()}
               icon={CreditCard}
@@ -421,7 +418,7 @@ export default function Index({ accounts, currencies = [] }: Props) {
         </div>
 
         {accounts.length === 0 && (
-          <KravioCard pattern innerClassName="items-center text-center py-12">
+          <KravioCard innerClassName="items-center text-center py-12">
             <Wallet className="h-12 w-12 mx-auto text-muted-foreground/60 mb-3" />
             <h3 className="text-sm font-semibold text-foreground">No accounts linked yet</h3>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">

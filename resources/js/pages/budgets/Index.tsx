@@ -388,7 +388,6 @@ export default function Index({ budgets, categories, currencies, view, available
         {budgets.length > 0 && (
           <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
             <KravioKPICard
-              index={0}
               title="Total Budget Allocated"
               value={formatCurrency(totalBudgeted)}
               icon={Wallet}
@@ -396,7 +395,6 @@ export default function Index({ budgets, categories, currencies, view, available
               subtitle={`${budgets.length} active budget categories`}
             />
             <KravioKPICard
-              index={1}
               title="Total Spent"
               value={formatCurrency(totalSpent)}
               icon={TrendingDown}
@@ -404,7 +402,6 @@ export default function Index({ budgets, categories, currencies, view, available
               subtitle={`${totalBudgeted > 0 ? ((totalSpent / totalBudgeted) * 100).toFixed(0) : 0}% of budget utilized`}
             />
             <KravioKPICard
-              index={2}
               title="Remaining Balance"
               value={formatCurrency(totalRemaining)}
               icon={AlertCircle}
@@ -416,7 +413,7 @@ export default function Index({ budgets, categories, currencies, view, available
 
         {/* ── Budget vs Actual Chart (in Period View) ─────────────────── */}
         {view === 'period' && chartData.length > 0 && (
-          <KravioCard pattern className="animate-rise [animation-delay:160ms]" innerClassName="p-4 sm:p-6">
+          <KravioCard className="animate-rise [animation-delay:160ms]" innerClassName="p-4 sm:p-6">
             <div className="flex items-center justify-between pb-3 border-b border-border/40">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Budgeted vs. Actual Spending</h3>
@@ -490,7 +487,7 @@ export default function Index({ budgets, categories, currencies, view, available
             </div>
           )
         ) : (
-          <KravioCard pattern innerClassName="items-center text-center py-12">
+          <KravioCard innerClassName="items-center text-center py-12">
             <PieIcon className="h-12 w-12 mx-auto text-muted-foreground/60 mb-3" />
             <h3 className="text-sm font-semibold text-foreground">No budgets for this period</h3>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">

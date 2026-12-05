@@ -19,16 +19,14 @@ export interface KravioKPICardProps {
         label?: string;
     };
     metaRight?: React.ReactNode;
-    index?: number;
     className?: string;
     highlight?: 'default' | 'emerald' | 'amber' | 'rose' | 'blue';
 }
 
 /**
  * Stat tile in the AlignUI idiom: ringed icon, plain-case label, large
- * figure, and a footer with the change badge or a subtitle. `iconColorClass`
- * and `index` are kept for existing call sites; the icon now uses its text
- * colour only, on a neutral ring.
+ * figure, and a footer with the change badge or a subtitle. Only the text colour of
+ * `iconColorClass` is used; the icon sits on a neutral ring.
  */
 export function KravioKPICard({
     title,

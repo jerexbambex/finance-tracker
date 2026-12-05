@@ -71,7 +71,7 @@ export default function Index({ timelines, milestones, upcoming = {} }: Props) {
         <Head title="Cash Flow Projection" />
         <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
           <PageTitle icon={LineChart} title="Cash Flow Projection" />
-          <KravioCard pattern innerClassName="items-center text-center py-12">
+          <KravioCard innerClassName="items-center text-center py-12">
             <Wallet className="h-12 w-12 mx-auto text-muted-foreground/60 mb-3" />
             <h3 className="text-sm font-semibold text-foreground">No projection available yet</h3>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
@@ -114,7 +114,6 @@ export default function Index({ timelines, milestones, upcoming = {} }: Props) {
         {milestone && (
           <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
             <KravioKPICard
-              index={0}
               title="Current Balance"
               value={formatCurrency(milestone.start, currency)}
               icon={Wallet}
@@ -122,7 +121,6 @@ export default function Index({ timelines, milestones, upcoming = {} }: Props) {
               subtitle="Starting runway"
             />
             <KravioKPICard
-              index={1}
               title="30-Day Outlook"
               value={formatCurrency(milestone.day30, currency)}
               icon={milestone.day30 >= milestone.start ? TrendingUp : TrendingDown}
@@ -134,7 +132,6 @@ export default function Index({ timelines, milestones, upcoming = {} }: Props) {
               }}
             />
             <KravioKPICard
-              index={2}
               title="60-Day Outlook"
               value={formatCurrency(milestone.day60, currency)}
               icon={milestone.day60 >= milestone.start ? TrendingUp : TrendingDown}
@@ -146,7 +143,6 @@ export default function Index({ timelines, milestones, upcoming = {} }: Props) {
               }}
             />
             <KravioKPICard
-              index={3}
               title="90-Day Outlook"
               value={formatCurrency(milestone.day90, currency)}
               icon={milestone.day90 >= milestone.start ? TrendingUp : TrendingDown}

@@ -280,7 +280,7 @@ export default function Index({ accounts, importErrors }: Props) {
         )}
 
         {/* Step 1 — account and file */}
-        <KravioCard pattern innerClassName="p-5 sm:p-6">
+        <KravioCard innerClassName="p-5 sm:p-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label className="text-xs font-medium text-muted-foreground">Import into account</Label>

@@ -178,136 +178,42 @@
     --sidebar-ring: oklch(0.70 0.22 160);
 }
 
-/* ── Financial-analytics theme (scoped to user dashboard pages) ───────────── */
-/* Adapted from v0 financial-analytics-dashboard reference. Applied via the      */
-/* `.fin-theme` wrapper on the sidebar layout so landing/Filament stay untouched.*/
+/* ── App theme (signed-in pages) ─────────────────────────────────────────── */
+/* `.fin-theme` wraps the signed-in layout (and the mobile sidebar sheet), so  */
+/* the landing page and Filament keep the :root tokens.                        */
 .fin-theme {
     --font-sans: 'Inter', 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     /* AlignUI sets figures in the UI face with even-width digits rather
        than a monospace font; `font-mono` inside the app follows suit. */
     --font-mono: var(--font-sans);
-
-    --radius: 0.75rem;
-
-    /* Light variant — AlignUI-style neutrals (white surfaces, cool grey
-       strokes) around the Penniepal teal. */
-    --background: #ffffff;
-    --foreground: #0e121b;
-
-    --card: #ffffff;
-    --card-foreground: #0e121b;
-
-    --popover: #ffffff;
-    --popover-foreground: #0e121b;
-
-    --primary: #009e8c;
-    --primary-foreground: #ffffff;
-
-    --secondary: #f5f7fa;
-    --secondary-foreground: #1c1f25;
-
-    --muted: #f5f7fa;
-    --muted-foreground: #525866;
-
-    --accent: #f5f7fa;
-    --accent-foreground: #0e121b;
-
-    --destructive: #e11d48;
-    --destructive-foreground: #ffffff;
-
-    --border: #e1e4ea;
-    --input: #e1e4ea;
-    --ring: #009e8c;
-
-    --chart-1: #00b8a6;
-    --chart-2: #2f8fd8;
-    --chart-3: #d9921f;
-    --chart-4: #e11d48;
-    --chart-5: #6b7280;
-
-    --sidebar: #ffffff;
-    --sidebar-foreground: #0e121b;
-    --sidebar-primary: #009e8c;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #f5f7fa;
-    --sidebar-accent-foreground: #0e121b;
-    --sidebar-border: #e1e4ea;
-    --sidebar-ring: #009e8c;
 }
 
 /*
- * The @theme block above maps --color-* to the :root tokens, so the
- * .fin-theme values never reached utilities (bg-card, border-border…).
- * Re-point only the light-mode neutrals here, which gives the AlignUI white
- * surfaces and cool grey strokes while leaving the brand green and dark
- * mode exactly as they render today.
+ * Light mode: AlignUI neutrals (white surfaces, cool grey strokes). The
+ * @theme block maps --color-* at :root, so the overrides are set on the
+ * --color-* tokens directly. Brand green, charts and dark mode come from
+ * the :root / .dark tokens above.
  */
 html:not(.dark) .fin-theme {
-    --color-background: var(--background);
-    --color-foreground: var(--foreground);
-    --color-card: var(--card);
-    --color-card-foreground: var(--card-foreground);
-    --color-popover: var(--popover);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-secondary: var(--secondary);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-muted: var(--muted);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-accent: var(--accent);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-border: var(--border);
-    --color-input: var(--input);
-    --color-sidebar: var(--sidebar);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-border: var(--sidebar-border);
-}
-
-.dark .fin-theme {
-    /* Dark variant — exact reference tokens */
-    --background: #030407;
-    --foreground: #f0eeeb;
-
-    --card: #0a0c10;
-    --card-foreground: #f0eeeb;
-
-    --popover: #0a0c10;
-    --popover-foreground: #f0eeeb;
-
-    --primary: #00d4be;
-    --primary-foreground: #030407;
-
-    --secondary: #101317;
-    --secondary-foreground: #dad7d2;
-
-    --muted: #13161b;
-    --muted-foreground: #757b83;
-
-    --accent: #13161c;
-    --accent-foreground: #f0eeeb;
-
-    --destructive: #ed3151;
-    --destructive-foreground: #eeeeee;
-
-    --border: #1c1f25;
-    --input: #181b1f;
-    --ring: #00d4be;
-
-    --chart-1: #00d4be;
-    --chart-2: #3f9fe8;
-    --chart-3: #e4a339;
-    --chart-4: #ed3151;
-    --chart-5: #5d646f;
-
-    --sidebar: #06070a;
-    --sidebar-foreground: #f0eeeb;
-    --sidebar-primary: #00d4be;
-    --sidebar-primary-foreground: #030407;
-    --sidebar-accent: #13161c;
-    --sidebar-accent-foreground: #f0eeeb;
-    --sidebar-border: #1c1f25;
-    --sidebar-ring: #00d4be;
+    --color-background: #ffffff;
+    --color-foreground: #0e121b;
+    --color-card: #ffffff;
+    --color-card-foreground: #0e121b;
+    --color-popover: #ffffff;
+    --color-popover-foreground: #0e121b;
+    --color-secondary: #f5f7fa;
+    --color-secondary-foreground: #1c1f25;
+    --color-muted: #f5f7fa;
+    --color-muted-foreground: #525866;
+    --color-accent: #f5f7fa;
+    --color-accent-foreground: #0e121b;
+    --color-border: #e1e4ea;
+    --color-input: #e1e4ea;
+    --color-sidebar: #ffffff;
+    --color-sidebar-foreground: #0e121b;
+    --color-sidebar-accent: #f5f7fa;
+    --color-sidebar-accent-foreground: #0e121b;
+    --color-sidebar-border: #e1e4ea;
 }
 
 .fin-theme .font-mono {
@@ -323,7 +229,7 @@ html:not(.dark) .fin-theme {
 
 /* Card shape: minimalist — faint hairline border, flat (no shadow, no hover glow) */
 .fin-theme [data-slot='card'] {
-    border-color: color-mix(in oklab, var(--border) 55%, transparent);
+    border-color: color-mix(in oklab, var(--color-border) 55%, transparent);
     box-shadow: none;
 }
 

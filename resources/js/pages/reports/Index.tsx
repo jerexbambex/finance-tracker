@@ -174,7 +174,7 @@ export default function Index({
         </div>
 
         {/* ── Date Range Controls ──────────────────────────────────────── */}
-        <KravioCard pattern className="animate-rise [animation-delay:60ms]" innerClassName="p-3.5 sm:p-4">
+        <KravioCard className="animate-rise [animation-delay:60ms]" innerClassName="p-3.5 sm:p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-1.5 text-xs">
               <span className="text-muted-foreground mr-1 text-[11px] font-semibold uppercase">Presets:</span>
@@ -234,7 +234,6 @@ export default function Index({
         {/* ── Kravio KPI Metric Strip ──────────────────────────────────── */}
         <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
           <KravioKPICard
-            index={0}
             title="Total Income"
             value={Object.entries(totalIncomeByCurrency).map(([c, a]) => formatCurrency(a, c)).join(', ') || '$0.00'}
             icon={ArrowUpRight}
@@ -242,7 +241,6 @@ export default function Index({
             subtitle="Filtered period revenue"
           />
           <KravioKPICard
-            index={1}
             title="Total Expenses"
             value={Object.entries(totalExpenseByCurrency).map(([c, a]) => formatCurrency(a, c)).join(', ') || '$0.00'}
             icon={ArrowDownRight}
@@ -250,7 +248,6 @@ export default function Index({
             subtitle="Filtered period expenditures"
           />
           <KravioKPICard
-            index={2}
             title="Savings Rate"
             value={`${savingsRate.toFixed(1)}%`}
             icon={PieChartIcon}
@@ -258,7 +255,6 @@ export default function Index({
             subtitle={`${primaryCurrency} net: ${formatCurrency(netIncome, primaryCurrency)}`}
           />
           <KravioKPICard
-            index={3}
             title="Avg Daily Spend"
             value={Object.entries(avgDailySpendingByCurrency).map(([c, a]) => formatCurrency(a, c)).join(', ') || '$0.00'}
             icon={TrendingDown}
@@ -270,7 +266,7 @@ export default function Index({
         {/* ── Category Breakdown & Top Spend Split ──────────────────────── */}
         <div className="grid gap-4 md:grid-cols-2">
           {/* Donut Category Chart */}
-          <KravioCard pattern className="animate-rise [animation-delay:180ms]" innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full">
+          <KravioCard className="animate-rise [animation-delay:180ms]" innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full">
             <div className="flex items-center justify-between pb-3 border-b border-border/40">
               <h3 className="text-sm font-semibold text-foreground">Category Distribution</h3>
               <div className="flex items-center gap-2">
@@ -344,7 +340,7 @@ export default function Index({
           </KravioCard>
 
           {/* Top Spending Categories Progress Meters */}
-          <KravioCard pattern className="animate-rise [animation-delay:220ms]" innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full">
+          <KravioCard className="animate-rise [animation-delay:220ms]" innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full">
             <div className="pb-3 border-b border-border/40">
               <h3 className="text-sm font-semibold text-foreground">Top Spending Categories</h3>
               <p className="text-xs text-muted-foreground">Highest outgoing expenditure shares</p>
@@ -382,7 +378,7 @@ export default function Index({
         </div>
 
         {/* ── 12-Month Historical Trend Chart ──────────────────────────── */}
-        <KravioCard pattern className="animate-rise [animation-delay:260ms]" innerClassName="p-4 sm:p-6">
+        <KravioCard className="animate-rise [animation-delay:260ms]" innerClassName="p-4 sm:p-6">
           <div className="flex items-center justify-between pb-3 border-b border-border/40">
             <div>
               <h3 className="text-sm font-semibold text-foreground">12-Month Income vs. Expense Trajectory</h3>

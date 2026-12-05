@@ -34,7 +34,7 @@ export default function AuthSimpleLayout({
                     </Link>
                 </div>
 
-                <KravioCard pattern innerClassName="p-6 sm:p-8">
+                <KravioCard innerClassName="p-6 sm:p-8">
                     <div className="space-y-1.5 text-center pb-5 mb-5 border-b border-border/40">
                         {title && <h1 className="text-xl font-bold tracking-tight text-foreground">{title}</h1>}
                         {description && (

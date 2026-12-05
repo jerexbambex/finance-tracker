@@ -285,7 +285,6 @@ export default function Index({ goals, currencies }: Props) {
         {goals.length > 0 && (
           <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
             <KravioKPICard
-              index={0}
               title={`Target Amount (${activeGoalCurrency})`}
               value={formatCurrency(selectedTarget, activeGoalCurrency)}
               icon={Target}
@@ -309,7 +308,6 @@ export default function Index({ goals, currencies }: Props) {
               subtitle={`${goalsInActiveCurrency.length} milestone${goalsInActiveCurrency.length !== 1 ? 's' : ''} in ${activeGoalCurrency}`}
             />
             <KravioKPICard
-              index={1}
               title={`Total Accumulated (${activeGoalCurrency})`}
               value={formatCurrency(selectedSaved, activeGoalCurrency)}
               icon={TrendingUp}
@@ -321,7 +319,6 @@ export default function Index({ goals, currencies }: Props) {
               }}
             />
             <KravioKPICard
-              index={2}
               title={`Milestones (${activeGoalCurrency})`}
               value={`${completedInActiveCurrency.length} of ${goalsInActiveCurrency.length}`}
               icon={Calendar}
@@ -467,7 +464,7 @@ export default function Index({ goals, currencies }: Props) {
         )}
 
         {goals.length === 0 && (
-          <KravioCard pattern innerClassName="items-center text-center py-12">
+          <KravioCard innerClassName="items-center text-center py-12">
             <Target className="h-12 w-12 mx-auto text-muted-foreground/60 mb-3" />
             <h3 className="text-sm font-semibold text-foreground">No savings goals yet</h3>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">

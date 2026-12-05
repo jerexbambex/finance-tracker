@@ -111,7 +111,6 @@ export default function Index({ accounts = [], trend, currentTotal, currentByCur
         {/* ── Kravio Top Cards ─────────────────────────────────────────── */}
         <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
           <KravioKPICard
-            index={0}
             title="Total Net Worth"
             value={formatCurrency(currentTotal, baseCurrency)}
             icon={Landmark}
@@ -124,7 +123,7 @@ export default function Index({ accounts = [], trend, currentTotal, currentByCur
             className="md:col-span-2"
           />
 
-          <KravioCard pattern className="animate-rise [animation-delay:120ms]" innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full">
+          <KravioCard className="animate-rise [animation-delay:120ms]" innerClassName="p-4 sm:p-5 flex flex-col justify-between h-full">
             <div>
               <div className="flex items-center justify-between pb-2 border-b border-border/40">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Currency Breakdown</span>
@@ -150,7 +149,7 @@ export default function Index({ accounts = [], trend, currentTotal, currentByCur
         </div>
 
         {/* ── Kravio Valuation Trend Area Chart ────────────────────────── */}
-        <KravioCard pattern className="animate-rise [animation-delay:180ms]" innerClassName="p-4 sm:p-6">
+        <KravioCard className="animate-rise [animation-delay:180ms]" innerClassName="p-4 sm:p-6">
           <div className="flex items-center justify-between pb-3 border-b border-border/40">
             <div>
               <h3 className="text-sm font-semibold text-foreground">Net Worth Trajectory</h3>

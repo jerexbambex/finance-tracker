@@ -269,7 +269,7 @@ export default function Index({ insights, primaryCurrency }: Props) {
                     )}
 
                     {aiInsights && (
-                        <KravioCard pattern innerClassName="p-5 sm:p-6 border-primary/20 bg-primary/5">
+                        <KravioCard innerClassName="p-5 sm:p-6 border-primary/20 bg-primary/5">
                             <div className="flex items-start gap-3 pb-3 border-b border-border/40">
                                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                                     <Sparkles className="h-4 w-4" />
@@ -288,7 +288,7 @@ export default function Index({ insights, primaryCurrency }: Props) {
                     )}
 
                     {!hasAnyInsights && (
-                        <KravioCard pattern innerClassName="flex flex-col items-center justify-center px-6 py-16 text-center">
+                        <KravioCard innerClassName="flex flex-col items-center justify-center px-6 py-16 text-center">
                             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary border border-primary/20">
                                 <TrendingUp className="h-6 w-6" />
                             </div>
