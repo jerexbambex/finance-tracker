@@ -42,7 +42,12 @@ class CashFlowProjectionController extends Controller
 
             while ($cursor->lte($end)) {
                 $delta = $r->type === 'income' ? $r->amount : -$r->amount;
-                $events[$currency][] = ['date' => $cursor->copy(), 'delta' => $delta];
+                $events[$currency][] = [
+                    'date' => $cursor->copy(),
+                    'delta' => $delta,
+                    'description' => $r->description,
+                    'account' => $r->account->name,
+                ];
                 $cursor = $this->advance($cursor, $r->frequency);
             }
         }
@@ -55,6 +60,7 @@ class CashFlowProjectionController extends Controller
 
         $timelines = [];
         $milestones = [];
+        $upcoming = [];
 
         foreach ($currencies as $currency) {
             $running = (float) ($startByCurrency[$currency] ?? 0);
@@ -67,9 +73,17 @@ class CashFlowProjectionController extends Controller
             ]];
 
             $at30 = $at60 = $at90 = $running;
+            $list = [];
 
             foreach ($currencyEvents as $event) {
                 $running += $event['delta'];
+                $list[] = [
+                    'date' => $event['date']->toDateString(),
+                    'description' => $event['description'],
+                    'account' => $event['account'],
+                    'amount' => round($event['delta'], 2),
+                    'balance' => round($running, 2),
+                ];
                 $points[] = [
                     'date' => $event['date']->toDateString(),
                     'label' => $event['date']->format('M d'),
@@ -88,7 +102,18 @@ class CashFlowProjectionController extends Controller
                 }
             }
 
+            // Carry the last balance to the end of the horizon so the chart
+            // covers the whole period, not just up to the last payment.
+            if (end($points)['date'] !== $end->toDateString()) {
+                $points[] = [
+                    'date' => $end->toDateString(),
+                    'label' => $end->format('M d'),
+                    'balance' => round($running, 2),
+                ];
+            }
+
             $timelines[$currency] = $points;
+            $upcoming[$currency] = array_slice($list, 0, 30);
             $milestones[$currency] = [
                 'start' => round((float) ($startByCurrency[$currency] ?? 0), 2),
                 'day30' => round($at30, 2),
@@ -100,6 +125,7 @@ class CashFlowProjectionController extends Controller
         return Inertia::render('cash-flow/Index', [
             'timelines' => $timelines,
             'milestones' => $milestones,
+            'upcoming' => $upcoming,
             'horizon' => $horizon,
             'currencies' => collect(Currency::cases())->mapWithKeys(fn ($c) => [
                 $c->value => ['symbol' => $c->symbol(), 'label' => $c->label()],

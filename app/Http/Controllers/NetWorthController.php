@@ -53,7 +53,26 @@ class NetWorthController extends Controller
             ? ($changeAmount / abs($first['netWorth'])) * 100
             : null;
 
+        // Live balances per account, converted to the base currency where a
+        // rate exists (null otherwise, never a guess).
+        $accounts = $user->accounts()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'type', 'currency', 'balance'])
+            ->map(fn ($account) => [
+                'id' => $account->id,
+                'name' => $account->name,
+                'type' => $account->type,
+                'currency' => $account->currency,
+                'balance' => (float) $account->balance,
+                'converted' => ($c = $converter->convert((float) $account->balance, $account->currency, $base)) !== null
+                    ? round($c, 2)
+                    : null,
+            ])
+            ->values();
+
         return Inertia::render('net-worth/Index', [
+            'accounts' => $accounts,
             'trend' => $trend,
             'currentTotal' => round($currentTotal, 2),
             'currentByCurrency' => $currentByCurrency,

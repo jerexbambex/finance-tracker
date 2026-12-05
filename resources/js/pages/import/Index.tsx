@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import axios from 'axios';
-import { AlertTriangle, ArrowLeft, CheckCircle2, FileSpreadsheet, Loader2, Upload, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, FileSpreadsheet, Loader2, Upload, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
@@ -124,6 +124,7 @@ export default function Index({ accounts, importErrors }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const requestId = useRef(0);
 
   const currency = accounts.find((a) => a.id === accountId)?.currency ?? 'USD';
@@ -193,26 +194,65 @@ export default function Index({ accounts, importErrors }: Props) {
   const dateUncertain = preview && !preview.guess.date_order_certain && settings?.date_order !== 'ymd' && !restored;
   const toImport = preview?.summary.valid ?? 0;
 
+  const stepState = (done: boolean, current: boolean) => (done ? 'done' : current ? 'current' : 'todo') as 'done' | 'current' | 'todo';
+  const steps = [
+    { label: 'Choose file', state: stepState(!!preview, !preview) },
+    { label: 'Match columns', state: stepState(!!preview && toImport > 0, !!preview && toImport === 0) },
+    { label: 'Review & import', state: stepState(false, !!preview && toImport > 0) },
+  ];
+
   return (
     <AppLayout breadcrumbs={breadcrumbs}>
       <Head title="Import Transactions" />
 
-      <div className="flex-1 max-w-5xl mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-6">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/transactions"
-            aria-label="Back to transactions"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-border/70 bg-card hover:bg-muted/50 text-muted-foreground hover:text-foreground shadow-xs transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <PageTitle title="Import Transactions">
-              Upload a CSV statement from any bank. We&rsquo;ll match the columns — you check the preview before anything is saved.
-            </PageTitle>
-          </div>
+      <div className="mx-auto w-full max-w-[1360px] flex-1 p-4 sm:p-6 lg:px-8">
+        <Link
+          href="/transactions"
+          className="inline-flex items-center gap-1.5 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Transactions
+        </Link>
+
+        <div className="mt-3 border-b border-border pb-5">
+          <PageTitle icon={Upload} title="Import transactions">
+            Upload a CSV statement from any bank. We match the columns, and nothing is saved until you check the preview.
+          </PageTitle>
         </div>
 
+        <div className="mt-6 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+          {/* Step rail, like AlignUI's transfer sequence */}
+          <aside className="self-start rounded-2xl bg-muted/60 p-3 lg:sticky lg:top-20">
+            <div className="px-2 pb-2 text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase">Import steps</div>
+            <ol className="space-y-1">
+              {steps.map((step, i) => (
+                <li
+                  key={step.label}
+                  className={`flex h-9 items-center gap-2.5 rounded-lg px-2 text-sm ${
+                    step.state === 'current' ? 'bg-card font-medium text-foreground shadow-xs' : step.state === 'done' ? 'text-foreground' : 'text-muted-foreground'
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${
+                      step.state === 'done'
+                        ? 'bg-emerald-500 text-white'
+                        : step.state === 'current'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'border border-border bg-card text-muted-foreground'
+                    }`}
+                  >
+                    {step.state === 'done' ? <Check className="h-3 w-3" /> : i + 1}
+                  </span>
+                  {step.label}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-3 border-t border-border px-2 pt-3 text-xs text-muted-foreground">
+              Rows already imported are spotted and skipped, so it&rsquo;s safe to upload an overlapping statement.
+            </p>
+          </aside>
+
+          <div className="min-w-0 space-y-6">
         {importErrors.length > 0 && (
           <KravioCard innerClassName="p-4">
             <div className="flex items-start gap-2.5">
@@ -261,11 +301,23 @@ export default function Index({ accounts, importErrors }: Props) {
               <Label htmlFor="file" className="text-xs font-medium text-muted-foreground">CSV file</Label>
               <label
                 htmlFor="file"
-                className="mt-1.5 flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-border/80 bg-background/50 px-3 text-xs hover:bg-muted/30 transition-colors"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  chooseFile(e.dataTransfer.files?.[0] ?? null);
+                }}
+                className={`mt-1.5 flex h-10 cursor-pointer items-center gap-2 rounded-[10px] border border-dashed px-3 text-sm transition-colors ${
+                  dragging ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'
+                }`}
               >
-                <FileSpreadsheet className="h-4 w-4 text-primary shrink-0" />
+                <FileSpreadsheet className="h-4 w-4 shrink-0 text-primary" />
                 <span className="truncate text-muted-foreground">
-                  {file ? `${file.name} (${(file.size / 1024).toFixed(1)} KB)` : 'Choose a .csv file…'}
+                  {file ? `${file.name} (${(file.size / 1024).toFixed(1)} KB)` : dragging ? 'Drop it here' : 'Choose or drop a .csv file…'}
                 </span>
               </label>
               <input
@@ -457,6 +509,8 @@ export default function Index({ accounts, importErrors }: Props) {
             )}
           </KravioCard>
         )}
+          </div>
+        </div>
       </div>
     </AppLayout>
   );

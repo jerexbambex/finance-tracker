@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { TrendingUp, TrendingDown, Wallet, AlertTriangle, LineChart } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip } from 'recharts';
@@ -23,19 +23,41 @@ interface Milestone {
   day90: number;
 }
 
+interface ScheduledEvent {
+  date: string;
+  description: string;
+  account: string;
+  amount: number;
+  /** Projected balance right after this payment. */
+  balance: number;
+}
+
 interface Props {
   timelines: Record<string, Point[]>;
+  upcoming?: Record<string, ScheduledEvent[]>;
   milestones: Record<string, Milestone>;
   horizon: number;
   currencies: Record<string, { symbol: string; label: string }>;
 }
 
-export default function Index({ timelines, milestones }: Props) {
+export default function Index({ timelines, milestones, upcoming = {} }: Props) {
   const available = Object.keys(timelines);
   const [currency, setCurrency] = useState(available[0] ?? 'USD');
 
   const points = useMemo(() => timelines[currency] ?? [], [timelines, currency]);
   const milestone = milestones[currency];
+  const events = upcoming[currency] ?? [];
+  const balances = points.map((p) => p.balance);
+  const yPad = balances.length ? (Math.max(...balances) - Math.min(...balances)) * 0.15 : 0;
+  // Compact labels ($1.8M) collapse to one value when the balance only
+  // moves a little; switch to whole amounts then.
+  const spread = balances.length ? Math.max(...balances) - Math.min(...balances) : 0;
+  const peak = balances.length ? Math.max(...balances.map(Math.abs)) : 0;
+  const axisLabel = (v: number) =>
+    peak > 0 && spread / peak < 0.05
+      ? formatCurrency(Math.round(v), currency).replace(/\.00$/, '')
+      : formatCompactCurrency(v, currency);
+  const chartPoints = points.map((p) => ({ ...p, ts: new Date(p.date + 'T00:00:00').getTime() }));
 
   const lowestPoint = useMemo(
     () => (points.length ? Math.min(...points.map((p) => p.balance)) : 0),
@@ -149,57 +171,118 @@ export default function Index({ timelines, milestones }: Props) {
           </div>
         )}
 
-        {/* ── Kravio Chart Canvas ──────────────────────────────────────── */}
-        <KravioCard pattern className="animate-rise [animation-delay:200ms]" innerClassName="p-4 sm:p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-border/40">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">90-Day Liquidity Forecast</h3>
-              <p className="text-xs text-muted-foreground">Anticipated daily balance changes based on scheduled cash movements</p>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-medium text-foreground">Projected balance</h3>
+                <p className="text-xs text-muted-foreground">Steps on each scheduled payment over the next 90 days</p>
+              </div>
             </div>
-          </div>
 
-          <div className="mt-4 h-[320px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={points} margin={{ top: 12, right: 10, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="kravioFlowGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2f8fd8" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#2f8fd8" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border/40" />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={10} className="text-xs font-medium fill-muted-foreground" />
-                <YAxis tickLine={false} axisLine={false} width={65} tickFormatter={(v) => formatCompactCurrency(v, currency)} className="text-xs font-mono fill-muted-foreground" />
-                <ReferenceLine y={0} stroke="#ef4444" strokeDasharray="3 3" strokeWidth={1} />
-                <Tooltip
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const point = payload[0].payload as Point;
-                      return (
-                        <div className="rounded-lg border border-border/70 bg-card p-2.5 shadow-md text-xs">
-                          <p className="font-semibold text-foreground">{point.label} ({point.date})</p>
-                          <p className="font-mono font-bold text-sky-600 dark:text-sky-400 mt-0.5">
-                            {formatCurrency(point.balance, currency)}
-                          </p>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="balance"
-                  stroke="#2f8fd8"
-                  strokeWidth={2.5}
-                  fill="url(#kravioFlowGrad)"
-                  dot={false}
-                  activeDot={{ r: 5, strokeWidth: 2, stroke: '#ffffff' }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </KravioCard>
+            <div className="mt-4 h-[320px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartPoints} margin={{ top: 12, right: 10, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="cashFlowGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border/60" />
+                  <XAxis
+                    dataKey="ts"
+                    type="number"
+                    scale="time"
+                    domain={['dataMin', 'dataMax']}
+                    tickFormatter={(ts) => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    tickLine={false}
+                    axisLine={false}
+                    tickMargin={10}
+                    minTickGap={24}
+                    className="text-xs fill-muted-foreground"
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    width={peak > 0 && spread / peak < 0.05 ? 96 : 72}
+                    // Zoom to the range the balance actually moves in; from $0
+                    // small bills vanish against a large balance.
+                    domain={goesNegative ? ['auto', 'auto'] : [(min: number) => Math.max(0, min - (yPad || Math.abs(min) * 0.01)), (max: number) => max + (yPad || Math.abs(max) * 0.01)]}
+                    tickFormatter={axisLabel}
+                    className="text-xs fill-muted-foreground"
+                  />
+                  {goesNegative && <ReferenceLine y={0} stroke="#ef4444" strokeDasharray="3 3" strokeWidth={1} />}
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (active && payload && payload.length) {
+                        const point = payload[0].payload as Point & { ts: number };
+                        return (
+                          <div className="rounded-lg border border-border bg-card p-2.5 text-xs shadow-md">
+                            <p className="text-muted-foreground">
+                              {new Date(point.ts).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                            </p>
+                            <p className="mt-0.5 font-medium text-foreground tabular-nums">{formatCurrency(point.balance, currency)}</p>
+                          </div>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
+                  <Area
+                    type="stepAfter"
+                    dataKey="balance"
+                    stroke="var(--color-primary)"
+                    strokeWidth={2}
+                    fill="url(#cashFlowGrad)"
+                    baseValue="dataMin"
+                    dot={false}
+                    activeDot={{ r: 4, strokeWidth: 2, stroke: '#ffffff' }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          <section className="self-start overflow-hidden rounded-2xl border border-border bg-card">
+            <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3">
+              <h3 className="text-base font-medium text-foreground">Scheduled</h3>
+              <Link href="/recurring-transactions" className="text-xs font-medium text-primary hover:underline">
+                Manage
+              </Link>
+            </div>
+            <div className="bg-muted px-4 py-1.5 text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase">Next payments</div>
+            {events.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing scheduled. Add recurring bills or income to see them here.</p>
+            ) : (
+              <ul className="max-h-[360px] divide-y divide-border overflow-y-auto">
+                {events.map((e, i) => {
+                  const d = new Date(e.date + 'T00:00:00');
+                  const isIn = e.amount > 0;
+                  return (
+                    <li key={`${e.date}-${i}`} className="flex items-center gap-3 px-4 py-2.5">
+                      <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-[10px] border border-border leading-none">
+                        <span className="text-[10px] font-medium text-muted-foreground uppercase">{d.toLocaleDateString(undefined, { month: 'short' })}</span>
+                        <span className="mt-0.5 text-sm font-medium text-foreground tabular-nums">{d.getDate()}</span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-foreground">{e.description}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{e.account}</span>
+                      </span>
+                      <span className="shrink-0 text-right tabular-nums">
+                        <span className={`block text-sm font-medium ${isIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}>
+                          {isIn ? '+' : '-'}
+                          {formatCurrency(Math.abs(e.amount), currency)}
+                        </span>
+                        <span className={`block text-xs ${e.balance < 0 ? 'text-rose-600' : 'text-muted-foreground'}`}>{formatCurrency(e.balance, currency)}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
     </AppLayout>
   );

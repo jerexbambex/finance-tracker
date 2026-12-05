@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\Transaction;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,9 +25,35 @@ class CategoryController extends Controller
             })
             ->groupBy('type');
 
+        // Per-category usage for this user: all-time transaction count and
+        // this month's total, split by account currency (amounts in cents).
+        $monthStart = now()->startOfMonth()->toDateString();
+        $usage = Transaction::query()
+            ->join('accounts', 'accounts.id', '=', 'transactions.account_id')
+            ->where('transactions.user_id', auth()->id())
+            ->whereNotNull('transactions.category_id')
+            ->selectRaw('transactions.category_id, accounts.currency, COUNT(*) as cnt,
+                SUM(CASE WHEN transactions.transaction_date >= ? THEN transactions.amount ELSE 0 END) as month_total', [$monthStart])
+            ->groupBy('transactions.category_id', 'accounts.currency')
+            ->get()
+            ->groupBy('category_id');
+
+        $withUsage = fn ($list) => $list->values()->map(function (Category $category) use ($usage) {
+            $rows = $usage->get($category->id, collect());
+            $category->setAttribute('transactions_count', (int) $rows->sum('cnt'));
+            $category->setAttribute('month_totals', $rows
+                ->filter(fn ($r) => (int) $r->month_total !== 0)
+                ->sortByDesc('month_total')
+                ->map(fn ($r) => ['currency' => $r->currency, 'amount' => ((int) $r->month_total) / 100])
+                ->values());
+
+            return $category;
+        });
+
         return Inertia::render('categories/Index', [
-            'incomeCategories' => $categories->get('income', collect())->values(),
-            'expenseCategories' => $categories->get('expense', collect())->values(),
+            'incomeCategories' => $withUsage($categories->get('income', collect())),
+            'expenseCategories' => $withUsage($categories->get('expense', collect())),
+            'monthLabel' => now()->format('F'),
         ]);
     }
 
