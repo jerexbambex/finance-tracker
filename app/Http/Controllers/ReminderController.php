@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ScopesOwnership;
 use App\Models\Category;
 use App\Models\Reminder;
+use App\Support\Recurrence;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -122,9 +123,12 @@ class ReminderController extends Controller
 
         // If recurring, create next reminder
         if ($reminder->is_recurring && $reminder->frequency) {
-            $nextDueDate = $reminder->frequency === 'monthly'
-                ? $reminder->due_date->addMonth()
-                : $reminder->due_date->addYear();
+            // Clamped to the month's length, so a reminder on the 31st is not
+            // pushed past February into March.
+            $nextDueDate = Recurrence::next(
+                $reminder->due_date,
+                $reminder->frequency === 'monthly' ? 'monthly' : 'yearly',
+            );
 
             auth()->user()->reminders()->create([
                 'title' => $reminder->title,

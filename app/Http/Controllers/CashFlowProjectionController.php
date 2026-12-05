@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Currency;
+use App\Models\RecurringTransaction;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -37,7 +38,7 @@ class CashFlowProjectionController extends Controller
             $cursor = Carbon::parse($r->next_due_date)->startOfDay();
             // Skip occurrences already in the past relative to today
             while ($cursor->lt($today)) {
-                $cursor = $this->advance($cursor, $r->frequency);
+                $cursor = RecurringTransaction::advance($cursor, $r->frequency, $r->anchorDay());
             }
 
             while ($cursor->lte($end)) {
@@ -48,7 +49,7 @@ class CashFlowProjectionController extends Controller
                     'description' => $r->description,
                     'account' => $r->account->name,
                 ];
-                $cursor = $this->advance($cursor, $r->frequency);
+                $cursor = RecurringTransaction::advance($cursor, $r->frequency, $r->anchorDay());
             }
         }
 
@@ -131,18 +132,5 @@ class CashFlowProjectionController extends Controller
                 $c->value => ['symbol' => $c->symbol(), 'label' => $c->label()],
             ]),
         ]);
-    }
-
-    private function advance(Carbon $date, string $frequency): Carbon
-    {
-        return match ($frequency) {
-            'daily' => $date->copy()->addDay(),
-            'weekly' => $date->copy()->addWeek(),
-            'biweekly' => $date->copy()->addWeeks(2),
-            'monthly' => $date->copy()->addMonth(),
-            'quarterly' => $date->copy()->addMonths(3),
-            'yearly' => $date->copy()->addYear(),
-            default => $date->copy()->addMonth(),
-        };
     }
 }

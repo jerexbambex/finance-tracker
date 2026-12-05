@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Recurrence;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,8 +28,39 @@ class RecurringTransaction extends Model
     protected $casts = [
         'amount' => 'integer',
         'next_due_date' => 'date',
+        'anchor_day' => 'integer',
         'is_active' => 'boolean',
     ];
+
+    /** Set while advanceSchedule() moves the date, so the anchor is kept. */
+    protected bool $advancingSchedule = false;
+
+    protected static function booted(): void
+    {
+        // A due date set by the owner (create, edit, admin) re-anchors the
+        // schedule on that day; one advanced by the schedule itself does not.
+        static::saving(function (self $recurring) {
+            if ($recurring->isDirty('next_due_date') && ! $recurring->advancingSchedule) {
+                $recurring->anchor_day = $recurring->next_due_date?->day;
+            }
+        });
+
+        static::saved(fn (self $recurring) => $recurring->advancingSchedule = false);
+    }
+
+    /** Move next_due_date one period on, keeping the anchor day. Does not save. */
+    public function advanceSchedule(): void
+    {
+        $this->anchor_day ??= $this->next_due_date->day;
+        $this->next_due_date = self::advance($this->next_due_date, $this->frequency, $this->anchor_day);
+        $this->advancingSchedule = true;
+    }
+
+    /** The day of month this schedule is meant to fall on. */
+    public function anchorDay(): int
+    {
+        return $this->anchor_day ?? $this->next_due_date->day;
+    }
 
     public function getAmountAttribute($value)
     {
@@ -54,12 +87,12 @@ class RecurringTransaction extends Model
         $steps = 0;
 
         while ($cursor->lt($from) && $steps++ < 1000) {
-            $cursor = self::advance($cursor, $this->frequency);
+            $cursor = self::advance($cursor, $this->frequency, $this->anchorDay());
         }
 
         while ($cursor->lte($to) && count($dates) < $max) {
             $dates[] = $cursor->copy();
-            $cursor = self::advance($cursor, $this->frequency);
+            $cursor = self::advance($cursor, $this->frequency, $this->anchorDay());
         }
 
         return $dates;
@@ -81,17 +114,9 @@ class RecurringTransaction extends Model
         }, 2);
     }
 
-    public static function advance(Carbon $date, string $frequency): Carbon
+    public static function advance(CarbonInterface $date, ?string $frequency, ?int $anchorDay = null): CarbonInterface
     {
-        return match ($frequency) {
-            'daily' => $date->copy()->addDay(),
-            'weekly' => $date->copy()->addWeek(),
-            'biweekly' => $date->copy()->addWeeks(2),
-            'monthly' => $date->copy()->addMonth(),
-            'quarterly' => $date->copy()->addMonths(3),
-            'yearly' => $date->copy()->addYear(),
-            default => $date->copy()->addMonth(),
-        };
+        return Recurrence::next($date, $frequency, $anchorDay);
     }
 
     public function user(): BelongsTo

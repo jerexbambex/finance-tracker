@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Models\RecurringTransaction;
 use App\Models\Transaction;
 use App\Services\BudgetAlerts;
-use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -41,10 +40,7 @@ class ProcessRecurringTransactions extends Command
                     'is_recurring' => true,
                 ]);
 
-                $recurring->next_due_date = $this->calculateNextDueDate(
-                    $recurring->next_due_date,
-                    $recurring->frequency
-                );
+                $recurring->advanceSchedule();
                 $recurring->save();
             });
 
@@ -59,18 +55,5 @@ class ProcessRecurringTransactions extends Command
         $this->info("Processed {$processed} recurring transactions.");
 
         return 0;
-    }
-
-    private function calculateNextDueDate(Carbon $currentDate, string $frequency): Carbon
-    {
-        return match ($frequency) {
-            'daily' => $currentDate->addDay(),
-            'weekly' => $currentDate->addWeek(),
-            'biweekly' => $currentDate->addWeeks(2),
-            'monthly' => $currentDate->addMonth(),
-            'quarterly' => $currentDate->addMonths(3),
-            'yearly' => $currentDate->addYear(),
-            default => $currentDate->addMonth(),
-        };
     }
 }

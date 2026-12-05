@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\RecurringTransaction;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
@@ -92,7 +93,7 @@ class SafeToSpend
             $date = $item->next_due_date->copy()->startOfDay();
             for ($i = 0; $i < self::MAX_OCCURRENCES && $date->lte($periodEnd); $i++) {
                 $bills[] = ['name' => $item->description, 'amount' => (float) $item->amount, 'due_date' => $date->toDateString()];
-                $date = $this->advance($date, $item->frequency);
+                $date = RecurringTransaction::advance($date, $item->frequency, $item->anchorDay());
             }
         }
 
@@ -130,18 +131,5 @@ class SafeToSpend
         }
 
         return $bills;
-    }
-
-    /** Mirrors ProcessRecurringTransactions::calculateNextDueDate. */
-    private function advance(Carbon $date, ?string $frequency): Carbon
-    {
-        return match ($frequency) {
-            'daily' => $date->copy()->addDay(),
-            'weekly' => $date->copy()->addWeek(),
-            'biweekly' => $date->copy()->addWeeks(2),
-            'quarterly' => $date->copy()->addMonths(3),
-            'yearly' => $date->copy()->addYear(),
-            default => $date->copy()->addMonth(),
-        };
     }
 }
