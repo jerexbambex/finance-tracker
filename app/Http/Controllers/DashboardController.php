@@ -149,7 +149,7 @@ class DashboardController extends Controller
             ->groupBy(fn ($r) => $r->account->currency)
             ->map(fn ($items) => round($items->sum(fn ($r) => $r->monthlyEquivalent()), 2));
 
-        $today = now()->startOfDay();
+        $today = $user->localToday();
         $subscriptions = $subscriptions->take(5)->map(fn ($r) => [
             'id' => $r->id,
             'description' => $r->description,
@@ -211,7 +211,7 @@ class DashboardController extends Controller
         $upcomingReminders = $user->reminders()
             ->with('category')
             ->where('is_completed', false)
-            ->where('due_date', '<=', now()->addDays(7))
+            ->where('due_date', '<', $user->localToday()->addDays(8)->toDateString())
             ->orderBy('due_date')
             ->take(5)
             ->get();

@@ -36,6 +36,14 @@ createInertiaApp({
 // This will set light / dark mode on load...
 initializeTheme();
 
+// Report the browser's timezone so due dates follow the user's own day.
+try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz) document.cookie = `tz=${encodeURIComponent(tz)};path=/;max-age=31536000;SameSite=Lax`;
+} catch {
+    // Older browsers without Intl time zones keep the UTC default.
+}
+
 // Register the service worker for installability + faster repeat asset
 // loads. Production only — in dev it would fight Vite's own HMR/asset
 // serving. It never caches page/API data (see public/sw.js), so this is

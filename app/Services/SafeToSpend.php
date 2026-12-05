@@ -35,7 +35,7 @@ class SafeToSpend
      */
     public function for(User $user, ?Carbon $today = null): ?array
     {
-        $today = ($today ?? now())->copy()->startOfDay();
+        $today = ($today ?? $user->localToday())->copy()->startOfDay();
         $periodEnd = $today->copy()->endOfMonth()->startOfDay();
         $currency = $user->base_currency ?: 'USD';
 

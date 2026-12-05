@@ -15,18 +15,20 @@ class ReminderController extends Controller
 
     public function index()
     {
+        $today = auth()->user()->localToday();
+
         $reminders = auth()->user()->reminders()
             ->with('category')
             ->orderBy('due_date')
             ->get()
-            ->groupBy(function ($reminder) {
-                if ($reminder->isOverdue()) {
+            ->groupBy(function ($reminder) use ($today) {
+                if ($reminder->isOverdue($today)) {
                     return 'overdue';
                 }
-                if ($reminder->isDueToday()) {
+                if ($reminder->isDueToday($today)) {
                     return 'today';
                 }
-                if ($reminder->isDueSoon()) {
+                if ($reminder->isDueSoon($today)) {
                     return 'soon';
                 }
                 if ($reminder->is_completed) {

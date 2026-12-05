@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -32,6 +33,7 @@ class User extends Authenticatable implements FilamentUser
         'password',
         'email_verified_at',
         'base_currency',
+        'timezone',
     ];
 
     /**
@@ -94,6 +96,16 @@ class User extends Authenticatable implements FilamentUser
     public function recurringTransactions()
     {
         return $this->hasMany(RecurringTransaction::class);
+    }
+
+    /**
+     * Midnight of the user's current calendar day, expressed in the app's
+     * timezone so it compares directly with stored DATE columns. Falls back
+     * to the app timezone until the browser has reported one.
+     */
+    public function localToday(): Carbon
+    {
+        return Carbon::parse(now($this->timezone ?: config('app.timezone'))->toDateString());
     }
 
     public function reminders()

@@ -78,24 +78,32 @@ class Reminder extends Model
     // Due dates are whole days: compare against today's date, not "now".
     // (isPast() is true all of the due day, and Carbon 3's diffInDays() is
     // signed, which made every future reminder count as "soon".)
-    public function isOverdue()
+    // "Today" is the owner's calendar day (see User::localToday()); pass it in
+    // when checking many reminders of one user.
+    public function isOverdue(?CarbonInterface $today = null)
     {
-        return ! $this->is_completed && $this->due_date->copy()->startOfDay()->lt(today());
+        return ! $this->is_completed && $this->due_date->copy()->startOfDay()->lt($this->today($today));
     }
 
-    public function isDueToday()
+    public function isDueToday(?CarbonInterface $today = null)
     {
-        return ! $this->is_completed && $this->due_date->isSameDay(today());
+        return ! $this->is_completed && $this->due_date->isSameDay($this->today($today));
     }
 
-    public function isDueSoon()
+    public function isDueSoon(?CarbonInterface $today = null)
     {
         if ($this->is_completed) {
             return false;
         }
 
+        $today = $this->today($today);
         $due = $this->due_date->copy()->startOfDay();
 
-        return $due->gt(today()) && $due->lte(today()->addDays(7));
+        return $due->gt($today) && $due->lte($today->copy()->addDays(7));
+    }
+
+    private function today(?CarbonInterface $today): CarbonInterface
+    {
+        return $today ?? $this->user?->localToday() ?? today();
     }
 }
