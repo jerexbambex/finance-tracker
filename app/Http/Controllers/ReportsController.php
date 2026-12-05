@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Currency;
 use App\Models\Transaction;
+use App\Support\Percentages;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Spatie\LaravelPdf\Facades\Pdf;
@@ -81,19 +82,19 @@ class ReportsController extends Controller
 
         // Category spending — split-aware (split parents expanded into their parts)
         $spendRows = Transaction::spendByCategory($user->id, $startDate, $endDate);
-        $currencyTotals = $spendRows->groupBy('currency')->map(fn ($rows) => $rows->sum('amount'));
+        // Shares of each currency's spending, adding up to exactly 100%.
+        $percentages = [];
+        foreach ($spendRows->groupBy('currency', preserveKeys: true) as $rows) {
+            $percentages += Percentages::of($rows->map(fn ($row) => (float) $row->amount)->all());
+        }
 
-        $categorySpending = $spendRows->map(function ($row) use ($currencyTotals) {
-            $currencyTotal = $currencyTotals[$row->currency] ?? 0;
-
-            return [
-                'category' => $row->name,
-                'amount' => $row->amount,
-                'count' => $row->count,
-                'percentage' => $currencyTotal > 0 ? round(($row->amount / $currencyTotal) * 100, 1) : 0,
-                'currency' => $row->currency,
-            ];
-        })->sortByDesc('amount')->values();
+        $categorySpending = $spendRows->map(fn ($row, $index) => [
+            'category' => $row->name,
+            'amount' => $row->amount,
+            'count' => $row->count,
+            'percentage' => $percentages[$index],
+            'currency' => $row->currency,
+        ])->sortByDesc('amount')->values();
 
         // Monthly trends (last 12 months) — one query instead of 12
         $monthlyRaw = $user->transactions()
