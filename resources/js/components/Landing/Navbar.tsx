@@ -1,5 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, Menu, ShieldCheck, X } from 'lucide-react';
+import {
+    ArrowRight,
+    ChevronRight,
+    Menu,
+    ShieldCheck,
+    Smartphone,
+    X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -197,6 +204,35 @@ export default function Navbar() {
                             </div>
                         </div>
                     )}
+                </div>
+
+                {/* Tray hanging under the bar; tucks away on scroll. */}
+                <div
+                    className={`mx-auto hidden w-fit transition-[opacity,transform] duration-300 motion-reduce:transition-none md:block ${
+                        scrolled || open
+                            ? 'pointer-events-none -translate-y-2 opacity-0'
+                            : 'opacity-100'
+                    }`}
+                >
+                    <a
+                        href="/#faq"
+                        tabIndex={scrolled ? -1 : 0}
+                        className="group -mt-px flex h-8 items-center gap-2 rounded-b-xl border border-t-0 border-border/70 bg-muted/80 px-3.5 text-xs text-muted-foreground backdrop-blur-md hover:text-foreground"
+                    >
+                        <Smartphone
+                            className="h-3.5 w-3.5 text-primary"
+                            aria-hidden="true"
+                        />
+                        Installs on your phone, straight from the browser
+                        <span className="h-3 w-px bg-border" />
+                        <span className="inline-flex items-center gap-0.5 font-medium text-foreground">
+                            How
+                            <ChevronRight
+                                className="h-3 w-3 transition-transform group-hover:translate-x-0.5"
+                                aria-hidden="true"
+                            />
+                        </span>
+                    </a>
                 </div>
             </div>
         </header>

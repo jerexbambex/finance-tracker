@@ -346,3 +346,21 @@ html:not(.dark) .fin-theme {
         transform: scaleX(1);
     }
 }
+
+/* Landing page: light travelling down the guide rails in the dark panel. */
+@keyframes rail-beam {
+    from {
+        top: -10rem;
+        opacity: 0;
+    }
+    15% {
+        opacity: 1;
+    }
+    85% {
+        opacity: 1;
+    }
+    to {
+        top: 100%;
+        opacity: 0;
+    }
+}

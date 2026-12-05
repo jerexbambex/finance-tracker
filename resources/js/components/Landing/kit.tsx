@@ -1,4 +1,4 @@
-import { type LucideIcon, Lock } from 'lucide-react';
+import { Copy, Lock, Plus, Share, type LucideIcon } from 'lucide-react';
 import { type ReactNode } from 'react';
 
 /** Small labelled pill that sits above every section heading. */
@@ -110,6 +110,14 @@ export function Window({
                     <Lock className="h-3 w-3" aria-hidden="true" />
                     {url}
                 </span>
+                <span
+                    aria-hidden="true"
+                    className="ml-auto hidden items-center gap-3 text-muted-foreground/50 sm:flex"
+                >
+                    <Share className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5" />
+                    <Copy className="h-3.5 w-3.5" />
+                </span>
             </div>
             {toolbar && (
                 <div className="flex h-9 items-center gap-1 overflow-x-auto px-2 text-xs">
@@ -119,6 +127,56 @@ export function Window({
             <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
                 {children}
             </div>
+        </div>
+    );
+}
+
+/** Full-bleed hairline with square nodes where it meets the content edges. */
+export function GuideLine({ className = '' }: { className?: string }) {
+    return (
+        <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-0 ${className}`}
+        >
+            <span className="absolute top-0 left-1/2 h-px w-screen -translate-x-1/2 bg-border/80" />
+            <span className="absolute -top-[3px] -left-[3px] h-[7px] w-[7px] rounded-[2px] border border-border bg-background" />
+            <span className="absolute -top-[3px] -right-[3px] h-[7px] w-[7px] rounded-[2px] border border-border bg-background" />
+        </div>
+    );
+}
+
+const RULER_MARKS = Array.from({ length: 15 }, (_, index) => index * 50);
+
+/** Pixel rulers along the page's guide rails, as on a design canvas. */
+export function Ruler() {
+    return (
+        <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-28 hidden h-[750px] [mask-image:linear-gradient(to_bottom,black_60%,transparent)] lg:block"
+        >
+            {(['left', 'right'] as const).map((side) => (
+                <div
+                    key={side}
+                    className={`absolute inset-y-0 w-8 ${side === 'left' ? 'left-[calc(50%-36rem-2rem)]' : 'left-[calc(50%+36rem)]'}`}
+                >
+                    {RULER_MARKS.map((mark) => (
+                        <span
+                            key={mark}
+                            className={`absolute flex items-center gap-1 font-mono text-[9px] text-muted-foreground/40 ${
+                                side === 'left'
+                                    ? 'right-0 flex-row'
+                                    : 'left-0 flex-row-reverse'
+                            }`}
+                            style={{ top: mark }}
+                        >
+                            <span className="-rotate-90 tabular-nums">
+                                {mark}
+                            </span>
+                            <span className="h-px w-1.5 bg-border" />
+                        </span>
+                    ))}
+                </div>
+            ))}
         </div>
     );
 }

@@ -3,12 +3,12 @@ import {
     ArrowRight,
     Check,
     ChevronRight,
-    Coins,
     Globe2,
+    KeyRound,
+    Landmark,
     type LucideIcon,
     Repeat,
     RotateCcw,
-    ShieldCheck,
     TrendingUp,
     Wallet,
 } from 'lucide-react';
@@ -25,7 +25,7 @@ import {
 import { formatCurrency } from '@/lib/formatCurrency';
 import { type SharedData } from '@/types';
 
-import { Window } from './kit';
+import { GuideLine, Ruler, Window } from './kit';
 import { useAnimatedNumber } from './motion';
 import { CurrencyVisual, ForecastVisual, RolloverVisual } from './Visuals';
 
@@ -72,17 +72,12 @@ const STARTING_ENTRIES: Entry[] = [
     { id: 1, when: 'Oct 1', label: 'Salary', category: 'Income', amount: 3200 },
 ];
 
+// A sample of the ten supported currencies, stacked in the hero pill.
 const CURRENCIES = [
     ['$', 'USD'],
     ['€', 'EUR'],
     ['£', 'GBP'],
     ['₦', 'NGN'],
-    ['C$', 'CAD'],
-    ['A$', 'AUD'],
-    ['₹', 'INR'],
-    ['¥', 'JPY'],
-    ['¥', 'CNY'],
-    ['Fr', 'CHF'],
 ];
 
 const QUICK_ADDS: { label: string; category: CategoryKey; amount: number }[] = [
@@ -382,7 +377,8 @@ interface Tab {
     icon: LucideIcon;
     label: string;
     hint: string;
-    file: string;
+    page: string;
+    tag?: string;
     title?: string;
     body?: string;
     visual?: ReactNode;
@@ -394,14 +390,15 @@ const TABS: Tab[] = [
         icon: Wallet,
         label: 'Live ledger',
         hint: 'Add an expense, right here',
-        file: 'dashboard',
+        page: 'Dashboard',
+        tag: 'Try it',
     },
     {
         id: 'currencies',
         icon: Globe2,
         label: 'Every currency',
         hint: 'Ten currencies, one total',
-        file: 'accounts',
+        page: 'Accounts',
         title: 'Every account, in its own currency',
         body: 'Keep naira, dollars, pounds and seven more side by side. Each account stays in its own currency, and your total converts with rates refreshed daily.',
         visual: <CurrencyVisual />,
@@ -411,7 +408,7 @@ const TABS: Tab[] = [
         icon: Repeat,
         label: 'Rollover budgets',
         hint: 'Unspent money carries over',
-        file: 'budgets',
+        page: 'Budgets',
         title: 'Budgets that carry over',
         body: 'Set a monthly limit per category. Turn on rollover and whatever you leave unspent is added to next month, so a quiet month pays for a busy one.',
         visual: <RolloverVisual />,
@@ -421,7 +418,7 @@ const TABS: Tab[] = [
         icon: TrendingUp,
         label: '90-day forecast',
         hint: 'See a tight week coming',
-        file: 'cash-flow',
+        page: 'Cash flow',
         title: 'The next 90 days, before they happen',
         body: 'Recurring income and bills are projected forward day by day, so you can see a tight week coming while there is still time to move money.',
         visual: <ForecastVisual />,
@@ -445,80 +442,93 @@ function ShowcaseTabs() {
 
     return (
         <div className="animate-in delay-300 duration-700 fill-mode-both fade-in slide-in-from-bottom-3 motion-reduce:animate-none">
-            <div
-                role="tablist"
-                aria-label="Product tour"
-                onKeyDown={handleKey}
-                className="grid grid-cols-2 border-y border-border md:grid-cols-4"
-            >
-                {TABS.map((item, index) => {
-                    const selected = index === active;
-                    const Icon = item.icon;
-                    return (
-                        <button
-                            key={item.id}
-                            ref={(node) => {
-                                tabRefs.current[index] = node;
-                            }}
-                            type="button"
-                            role="tab"
-                            id={`tour-tab-${item.id}`}
-                            aria-selected={selected}
-                            aria-controls={`tour-panel-${item.id}`}
-                            tabIndex={selected ? 0 : -1}
-                            onClick={() => setActive(index)}
-                            className={`group relative flex flex-col items-center gap-1.5 px-3 py-5 text-center transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${
-                                index % 2 === 1
-                                    ? 'border-l border-border'
-                                    : 'md:border-l md:first:border-l-0'
-                            } ${index > 1 ? 'border-t border-border md:border-t-0' : ''} ${selected ? 'bg-card' : 'hover:bg-card/60'}`}
-                        >
-                            <span
-                                aria-hidden="true"
-                                className={`absolute inset-x-6 -top-px h-0.5 rounded-full bg-primary transition-transform duration-300 ${selected ? 'scale-x-100' : 'scale-x-0'}`}
-                            />
-                            <span
-                                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                                    selected
-                                        ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/30'
-                                        : 'bg-muted text-muted-foreground group-hover:text-foreground'
+            <div className="relative">
+                <GuideLine className="top-0" />
+                <GuideLine className="bottom-0" />
+                <div
+                    role="tablist"
+                    aria-label="Product tour"
+                    onKeyDown={handleKey}
+                    className="grid grid-cols-2 md:grid-cols-4"
+                >
+                    {TABS.map((item, index) => {
+                        const selected = index === active;
+                        const Icon = item.icon;
+                        return (
+                            <button
+                                key={item.id}
+                                ref={(node) => {
+                                    tabRefs.current[index] = node;
+                                }}
+                                type="button"
+                                role="tab"
+                                id={`tour-tab-${item.id}`}
+                                aria-selected={selected}
+                                aria-controls={`tour-panel-${item.id}`}
+                                tabIndex={selected ? 0 : -1}
+                                onClick={() => setActive(index)}
+                                className={`group relative flex flex-col items-center gap-2 px-3 py-6 text-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${
+                                    index % 2 === 1
+                                        ? 'before:absolute before:inset-y-5 before:left-0 before:w-px before:bg-border'
+                                        : 'md:before:absolute md:before:inset-y-5 md:before:left-0 md:before:w-px md:before:bg-border md:first:before:hidden'
                                 }`}
                             >
-                                <Icon className="h-4 w-4" aria-hidden="true" />
-                            </span>
-                            <span className="text-sm font-medium text-foreground">
-                                {item.label}
-                            </span>
-                            <span className="hidden text-xs text-muted-foreground sm:block">
-                                {item.hint}
-                            </span>
-                        </button>
-                    );
-                })}
+                                <span
+                                    aria-hidden="true"
+                                    className={`absolute -top-px left-1/2 h-px w-14 -translate-x-1/2 bg-primary transition-[opacity,transform] duration-300 ${
+                                        selected
+                                            ? 'scale-x-100 opacity-100'
+                                            : 'scale-x-0 opacity-0'
+                                    }`}
+                                />
+                                <span
+                                    className={`flex h-9 w-9 items-center justify-center rounded-[0.625rem] transition duration-200 ${
+                                        selected
+                                            ? 'bg-gradient-to-b from-primary to-[color-mix(in_oklch,var(--primary)_80%,black)] text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_14px_-6px_var(--primary)]'
+                                            : 'bg-card text-muted-foreground shadow-xs ring-1 ring-border group-hover:text-foreground'
+                                    }`}
+                                >
+                                    <Icon
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                                <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                                    {item.label}
+                                    {item.tag && (
+                                        <span className="rounded-md bg-primary/10 px-1.5 py-px text-[10px] font-semibold tracking-wide text-primary uppercase">
+                                            {item.tag}
+                                        </span>
+                                    )}
+                                </span>
+                                <span className="hidden text-xs text-muted-foreground sm:block">
+                                    {item.hint}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
 
             <Window
-                className="mt-10"
-                toolbar={
-                    <>
-                        {TABS.map((item, index) => (
-                            <span
-                                key={item.id}
-                                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 font-mono ${
-                                    index === active
-                                        ? 'bg-card text-foreground shadow-xs'
-                                        : 'text-muted-foreground/70'
-                                }`}
-                            >
-                                <item.icon
-                                    className="h-3 w-3"
-                                    aria-hidden="true"
-                                />
-                                {item.file}.tsx
-                            </span>
-                        ))}
-                    </>
-                }
+                className="mt-8"
+                toolbar={TABS.map((item, index) => (
+                    <button
+                        key={item.id}
+                        type="button"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        onClick={() => setActive(index)}
+                        className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 transition-colors ${
+                            index === active
+                                ? 'bg-card text-foreground shadow-xs ring-1 ring-border/70'
+                                : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                    >
+                        <item.icon className="h-3 w-3" />
+                        {item.page}
+                    </button>
+                ))}
             >
                 <div
                     role="tabpanel"
@@ -552,6 +562,9 @@ function ShowcaseTabs() {
     );
 }
 
+const primaryButton =
+    'group inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-b from-foreground/90 to-foreground pr-3 pl-5 text-sm font-medium text-background shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_0_0_1px_var(--foreground),0_10px_24px_-10px_rgba(0,0,0,0.55)] transition hover:to-foreground/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98]';
+
 export default function Hero() {
     const { auth, canRegister = true } = usePage<
         SharedData & { canRegister?: boolean }
@@ -560,74 +573,72 @@ export default function Hero() {
 
     return (
         <section className="relative">
-            <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-[36rem] bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,color-mix(in_oklch,var(--primary)_14%,transparent),transparent)]"
-            />
+            <Ruler />
 
-            <div className="relative mx-auto max-w-5xl px-5 pt-40 pb-10 sm:px-8 sm:pt-48">
+            <div className="relative mx-auto max-w-5xl px-5 pt-36 pb-6 sm:px-8 sm:pt-44">
                 <div className="flex flex-col items-center text-center">
-                    <span className="inline-flex h-8 animate-in items-center gap-2 rounded-full border border-border bg-card pr-3 pl-1 text-xs text-muted-foreground shadow-xs duration-500 fill-mode-both fade-in slide-in-from-bottom-2 motion-reduce:animate-none">
-                        <span className="inline-flex h-6 items-center gap-1 rounded-full bg-primary/10 px-2 font-medium text-primary">
-                            <ShieldCheck
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                            />
-                            Free
+                    <span className="inline-flex h-8 animate-in items-center gap-2.5 rounded-full border border-border bg-card pr-3 pl-1 text-xs text-muted-foreground shadow-xs duration-500 fill-mode-both fade-in slide-in-from-bottom-2 motion-reduce:animate-none">
+                        <span aria-hidden="true" className="flex -space-x-1.5">
+                            {CURRENCIES.slice(0, 4).map(([symbol, code]) => (
+                                <span
+                                    key={code}
+                                    className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground ring-2 ring-card"
+                                >
+                                    {symbol}
+                                </span>
+                            ))}
                         </span>
-                        No card, no bank login, nothing to connect
+                        <span className="h-3.5 w-px bg-border" />
+                        <span>
+                            One ledger for{' '}
+                            <span className="font-medium text-foreground">
+                                ten currencies
+                            </span>
+                        </span>
                     </span>
 
                     <h1 className="mt-7 max-w-5xl animate-in text-[2.6rem] leading-[1.05] font-semibold tracking-[-0.04em] text-balance text-foreground delay-75 duration-500 fill-mode-both fade-in slide-in-from-bottom-2 motion-reduce:animate-none sm:text-6xl sm:leading-[1.05] lg:text-[4.5rem]">
                         See where your money went.{' '}
                         <br className="hidden sm:block" />
-                        <span className="text-muted-foreground/80">
+                        <span className="text-muted-foreground/70">
                             Decide where it goes next.
                         </span>
                     </h1>
 
                     <p className="mt-6 max-w-xl animate-in text-lg leading-relaxed text-muted-foreground delay-150 duration-500 fill-mode-both fade-in slide-in-from-bottom-2 motion-reduce:animate-none">
-                        Penniepal keeps your{' '}
-                        <span className="font-medium text-foreground">
-                            accounts
-                        </span>
-                        ,{' '}
-                        <span className="font-medium text-foreground">
-                            budgets
-                        </span>
-                        , savings goals and bills in one ledger, in every
-                        currency you earn or spend in.
+                        Accounts, budgets, savings goals and bills, kept in one
+                        ledger you can actually read.
                     </p>
 
-                    <ul className="mt-6 flex animate-in flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-muted-foreground delay-200 duration-500 fill-mode-both fade-in motion-reduce:animate-none">
+                    <ul className="mt-5 flex animate-in flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-muted-foreground delay-200 duration-500 fill-mode-both fade-in motion-reduce:animate-none">
                         <li className="inline-flex items-center gap-1.5">
-                            <Coins
+                            <Landmark
                                 className="h-4 w-4 text-primary"
                                 aria-hidden="true"
                             />
-                            Built for{' '}
                             <span className="font-medium text-foreground">
-                                10 currencies
-                            </span>
+                                No bank login
+                            </span>{' '}
+                            needed
+                        </li>
+                        <li aria-hidden="true" className="text-border">
+                            •
                         </li>
                         <li className="inline-flex items-center gap-1.5">
-                            <ShieldCheck
+                            <KeyRound
                                 className="h-4 w-4 text-primary"
                                 aria-hidden="true"
                             />
                             Secured with{' '}
                             <span className="font-medium text-foreground">
-                                two-factor sign-in
+                                two-factor
                             </span>
                         </li>
                     </ul>
 
                     <div className="mt-9 flex animate-in flex-wrap items-center justify-center gap-3 delay-300 duration-500 fill-mode-both fade-in slide-in-from-bottom-2 motion-reduce:animate-none">
                         {user ? (
-                            <Link
-                                href="/dashboard"
-                                className="group inline-flex h-11 items-center gap-2 rounded-xl bg-foreground pr-3 pl-5 text-sm font-medium text-background shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_8px_20px_-8px_rgba(0,0,0,0.5)] transition hover:bg-foreground/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98]"
-                            >
+                            <Link href="/dashboard" className={primaryButton}>
                                 Open dashboard
                                 <ChevronRight
                                     className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
@@ -639,14 +650,11 @@ export default function Hero() {
                                 {canRegister && (
                                     <Link
                                         href="/register"
-                                        className="group inline-flex h-11 items-center gap-2 rounded-xl bg-foreground pr-3 pl-5 text-sm font-medium text-background shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_8px_20px_-8px_rgba(0,0,0,0.5)] transition hover:bg-foreground/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98]"
+                                        className={primaryButton}
                                     >
                                         Get started
-                                        <span className="text-background/55">
-                                            ·
-                                        </span>
-                                        <span className="text-background/55">
-                                            It's free
+                                        <span className="text-background/50">
+                                            · It's free
                                         </span>
                                         <ChevronRight
                                             className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
@@ -671,27 +679,6 @@ export default function Hero() {
 
                 <div className="mt-16 sm:mt-20">
                     <ShowcaseTabs />
-                </div>
-
-                <div className="mt-10 flex flex-col items-center gap-3">
-                    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                        Ten currencies, one total
-                    </p>
-                    <ul className="flex flex-wrap justify-center gap-2">
-                        {CURRENCIES.map(([symbol, code]) => (
-                            <li
-                                key={code}
-                                className="group inline-flex h-7 cursor-default items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs shadow-xs transition hover:-translate-y-px hover:border-primary/40 motion-reduce:transform-none"
-                            >
-                                <span className="font-semibold text-foreground transition-colors group-hover:text-primary">
-                                    {symbol}
-                                </span>
-                                <span className="text-muted-foreground">
-                                    {code}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
                 </div>
             </div>
         </section>

@@ -64,21 +64,32 @@ const features: { icon: LucideIcon; title: string; body: string }[] = [
 
 const TICKS = Array.from({ length: 12 }, (_, index) => index * 50);
 
-function Ruler({ side }: { side: 'left' | 'right' }) {
+/** The page's guide rails, carried through the dark panel with a ruler and a travelling beam. */
+function Rail({ side }: { side: 'left' | 'right' }) {
     return (
         <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-y-16 hidden flex-col justify-between font-mono text-[9px] text-white/15 lg:flex ${
+            className={`pointer-events-none absolute inset-y-0 hidden w-px bg-white/[0.08] lg:block ${
                 side === 'left'
-                    ? 'left-[calc(50%-36rem-1.75rem)]'
-                    : 'right-[calc(50%-36rem-1.75rem)]'
+                    ? 'left-[calc(50%-36rem)]'
+                    : 'left-[calc(50%+36rem)]'
             }`}
         >
-            {TICKS.map((tick) => (
-                <span key={tick} className="[writing-mode:vertical-rl]">
-                    {tick}
-                </span>
-            ))}
+            <div
+                className={`absolute inset-y-16 flex flex-col justify-between font-mono text-[9px] text-white/20 ${
+                    side === 'left' ? 'right-3' : 'left-3'
+                }`}
+            >
+                {TICKS.map((tick) => (
+                    <span key={tick} className="-rotate-90 tabular-nums">
+                        {tick}
+                    </span>
+                ))}
+            </div>
+            <span
+                className="absolute -left-px h-40 w-[3px] animate-[rail-beam_7s_cubic-bezier(0.4,0,0.2,1)_infinite] bg-gradient-to-b from-transparent via-primary to-transparent blur-[1px] motion-reduce:hidden"
+                style={{ animationDelay: side === 'left' ? '0s' : '3.5s' }}
+            />
         </div>
     );
 }
@@ -92,8 +103,8 @@ export default function Features() {
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.04)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_top,black,transparent_70%)] bg-[size:48px_48px]"
                 />
-                <Ruler side="left" />
-                <Ruler side="right" />
+                <Rail side="left" />
+                <Rail side="right" />
 
                 <div className="relative mx-auto max-w-5xl px-5 sm:px-8">
                     <SectionHeader

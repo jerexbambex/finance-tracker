@@ -45,7 +45,7 @@ const steps: Step[] = [
         chip: 'Add your accounts',
         title: 'Add your accounts',
         body: 'Bank, cash, savings, cards. Give each one a name, a currency and its current balance.',
-        file: 'new-account',
+        file: 'Accounts / New account',
         preview: (
             <div className="space-y-3">
                 <Field label="Name" value="Main checking" />
@@ -74,7 +74,7 @@ const steps: Step[] = [
         chip: 'Record what moves',
         title: 'Record what moves',
         body: 'Type transactions in as they happen, import a CSV from your bank, or set recurring ones to post on their own.',
-        file: 'transactions',
+        file: 'Transactions',
         preview: (
             <ul className="divide-y divide-border/70">
                 {[
@@ -106,7 +106,7 @@ const steps: Step[] = [
         chip: 'Set limits and targets',
         title: 'Set limits and targets',
         body: 'Give each category a monthly budget and each goal an amount. Penniepal tracks both against what you actually spend.',
-        file: 'budgets',
+        file: 'Budgets',
         preview: (
             <div className="space-y-4">
                 {[
@@ -253,12 +253,18 @@ export default function HowItWorks() {
                     <Window
                         className="mx-auto mt-6 max-w-4xl"
                         toolbar={
-                            <span className="inline-flex h-7 items-center gap-1.5 rounded-md bg-card px-2.5 font-mono text-foreground shadow-xs">
+                            <span className="inline-flex h-7 items-center gap-1.5 px-1 text-muted-foreground">
                                 <Wallet
                                     className="h-3 w-3 text-primary"
                                     aria-hidden="true"
                                 />
-                                {step.file}.tsx
+                                Penniepal
+                                <span className="text-muted-foreground/40">
+                                    /
+                                </span>
+                                <span className="text-foreground">
+                                    {step.file}
+                                </span>
                             </span>
                         }
                     >
