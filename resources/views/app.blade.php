@@ -30,7 +30,30 @@
             }
         </style>
 
-        <title inertia>{{ config('app.name', 'Laravel') }}</title>
+        @php
+            $siteName = config('app.name', 'Penniepal');
+            $isHome = ($page['component'] ?? null) === 'welcome';
+            $metaTitle = $isHome ? "{$siteName} - Budgets, goals and bills in one ledger" : $siteName;
+            $metaDescription = 'Penniepal keeps your accounts, budgets, savings goals and bills in one ledger, in every currency you earn or spend in. Free, with no bank login.';
+        @endphp
+
+        <title inertia>{{ $metaTitle }}</title>
+
+        {{-- Link previews. Rendered here, not via Inertia <Head>, because crawlers do not run JavaScript. --}}
+        <meta name="description" content="{{ $metaDescription }}">
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="{{ $siteName }}">
+        <meta property="og:title" content="{{ $metaTitle }}">
+        <meta property="og:description" content="{{ $metaDescription }}">
+        <meta property="og:url" content="{{ url()->current() }}">
+        <meta property="og:image" content="{{ asset('og-image.png') }}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="Penniepal: see where your money went, decide where it goes next.">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="{{ $metaTitle }}">
+        <meta name="twitter:description" content="{{ $metaDescription }}">
+        <meta name="twitter:image" content="{{ asset('og-image.png') }}">
 
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="icon" href="/favicon.ico" sizes="any">
