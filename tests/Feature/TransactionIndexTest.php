@@ -59,3 +59,25 @@ test('the type tab filters transactions', function () {
             ->where('transactions.data.0.description', 'Salary')
         );
 });
+
+test('duplicate prefills the create form from your own transaction only', function () {
+    $account = Account::factory()->create();
+    $source = Transaction::factory()->create([
+        'account_id' => $account->id,
+        'user_id' => $account->user_id,
+        'type' => 'expense',
+        'amount' => 42.5,
+        'description' => 'Weekly shop',
+    ]);
+
+    $this->actingAs($account->user)->get("/transactions/create?duplicate_id={$source->id}")
+        ->assertInertia(fn ($page) => $page
+            ->where('duplicate.description', 'Weekly shop')
+            ->where('duplicate.amount', 42.5)
+            ->where('duplicate.account_id', $account->id)
+        );
+
+    $stranger = Account::factory()->create();
+    $this->actingAs($stranger->user)->get("/transactions/create?duplicate_id={$source->id}")
+        ->assertInertia(fn ($page) => $page->where('duplicate', null));
+});

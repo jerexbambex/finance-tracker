@@ -92,16 +92,44 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
         $accounts = auth()->user()->accounts()->where('is_active', true)->get();
         $categories = Category::where(function ($q) {
             $q->whereNull('user_id')->orWhere('user_id', auth()->id());
         })->where('is_active', true)->get();
 
+        // ?duplicate_id= prefills the form from one of the user's own
+        // income/expense transactions (transfers have their own form).
+        $duplicate = null;
+        if ($request->filled('duplicate_id')) {
+            $source = auth()->user()->transactions()
+                ->whereIn('type', ['income', 'expense'])
+                ->with(['tags', 'splits'])
+                ->find($request->input('duplicate_id'));
+
+            if ($source) {
+                $duplicate = [
+                    'account_id' => $source->account_id,
+                    'category_id' => $source->category_id,
+                    'type' => $source->type,
+                    'amount' => $source->amount,
+                    'description' => $source->description,
+                    'notes' => $source->notes,
+                    'tags' => $source->tags->pluck('name')->implode(', '),
+                    'splits' => $source->splits->map(fn ($split) => [
+                        'category_id' => $split->category_id,
+                        'amount' => $split->amount,
+                        'description' => $split->description ?? '',
+                    ])->values(),
+                ];
+            }
+        }
+
         return Inertia::render('transactions/Create', [
             'accounts' => $accounts,
             'categories' => $categories,
+            'duplicate' => $duplicate,
         ]);
     }
 

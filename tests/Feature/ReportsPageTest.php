@@ -44,3 +44,36 @@ test('budget recommendations average the last three months per category', functi
 
     $this->actingAs($account->user)->get(route('budgets.recommendations'))->assertOk();
 });
+
+test('recommendations use the last three complete months in the main currency', function () {
+    $this->travelTo('2026-12-04 12:00:00');
+    $account = Account::factory()->create(['currency' => 'USD']);
+    $category = Category::factory()->create(['user_id' => $account->user_id, 'type' => 'expense', 'is_active' => true, 'name' => 'Groceries']);
+
+    $spend = fn (float $amount, string $date, string $currency = 'USD') => Transaction::factory()->create([
+        'account_id' => $account->id,
+        'user_id' => $account->user_id,
+        'category_id' => $category->id,
+        'type' => 'expense',
+        'amount' => $amount,
+        'currency' => $currency,
+        'transaction_date' => $date,
+    ]);
+
+    $spend(300, '2026-09-10');
+    $spend(600, '2026-10-10');
+    $spend(900, '2026-11-10');
+    $spend(5, '2026-11-12', 'EUR');   // other currency: not mixed in
+    $spend(1, '2026-12-02');          // current, partial month: ignored
+    $spend(9999, '2026-08-20');       // older than three months: ignored
+
+    $this->actingAs($account->user)->get(route('budgets.recommendations'))
+        ->assertInertia(fn ($page) => $page
+            ->where('recommendations.0.category_name', 'Groceries')
+            ->where('recommendations.0.currency', 'USD')
+            ->where('recommendations.0.avg_spending', 600)
+            ->where('recommendations.0.recommended_amount', 660)
+            ->where('recommendations.0.monthly.0.month', 'Sep')
+            ->where('recommendations.0.monthly.2.amount', 900)
+        );
+});

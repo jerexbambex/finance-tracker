@@ -1,7 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { TrendingUp, Lightbulb, Sparkles, Check, ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Check, Lightbulb } from 'lucide-react';
+import { useState } from 'react';
 
-import { KravioCard } from '@/components/dashboard/KravioCard';
 import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
@@ -10,10 +10,11 @@ import { formatCurrency } from '@/lib/formatCurrency';
 interface Recommendation {
   category_id: string;
   category_name: string;
-  category_color?: string;
+  category_color?: string | null;
   avg_spending: number;
   recommended_amount: number;
   currency: string;
+  monthly?: Array<{ month: string; amount: number }>;
   has_budget: boolean;
 }
 
@@ -22,125 +23,113 @@ interface Props {
 }
 
 export default function Recommendations({ recommendations }: Props) {
-  const handleApply = (categoryId: string, amount: number, currency: string) => {
-    router.post('/budgets/recommendations/apply', {
-      category_id: categoryId,
-      amount: amount,
-      currency: currency,
-    });
+  const [applying, setApplying] = useState<string | null>(null);
+
+  const handleApply = (rec: Recommendation) => {
+    setApplying(rec.category_id);
+    router.post(
+      '/budgets/recommendations/apply',
+      { category_id: rec.category_id, amount: rec.recommended_amount, currency: rec.currency },
+      { preserveScroll: true, onFinish: () => setApplying(null) },
+    );
   };
 
   return (
-    <AppLayout>
-      <Head title="Budget Recommendations" />
+    <AppLayout breadcrumbs={[{ title: 'Budgets', href: '/budgets' }, { title: 'Suggestions', href: '/budgets/recommendations' }]}>
+      <Head title="Budget suggestions" />
 
-      <div className="py-6 sm:py-8 space-y-6">
-        <div className="mx-auto max-w-[1360px] space-y-6 px-4 sm:px-6 lg:px-8">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/budgets"
-                  className="p-1.5 rounded-lg border border-border/70 hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                </Link>
-                <PageTitle title="AI Budget Recommendations" />
-                <span className="text-xs px-2.5 py-0.5 rounded-full font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                  <Sparkles className="h-3 w-3" />
-                  Smart Suggestions
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                Personalized monthly targets generated from your spending history over the last 3 months.
-              </p>
-            </div>
-
-            <Link href="/budgets">
-              <Button variant="outline" size="sm" className="rounded-xl text-xs h-9 border-border/70">
-                Back to Budgets
-              </Button>
-            </Link>
+      <div className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 p-4 sm:p-6 lg:px-8">
+        <div>
+          <Link
+            href="/budgets"
+            className="inline-flex items-center gap-1.5 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Budgets
+          </Link>
+          <div className="mt-3 border-b border-border pb-5">
+            <PageTitle icon={Lightbulb} title="Budget suggestions">
+              For categories without a budget this month: your average over the last three full months, plus 10% headroom.
+            </PageTitle>
           </div>
+        </div>
 
-          {recommendations.length === 0 ? (
-            <KravioCard pattern innerClassName="p-12 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-muted/80 border border-border/70 flex items-center justify-center mx-auto mb-3 text-muted-foreground">
-                <Lightbulb className="h-6 w-6" />
-              </div>
-              <h3 className="text-base font-semibold tracking-tight">No recommendations available yet</h3>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto mt-1 mb-4">
-                Keep logging your expenses for a couple more weeks and our engine will calculate automated budgeting targets.
-              </p>
-              <Link href="/transactions/create">
-                <Button size="sm" className="rounded-xl text-xs">
-                  Record an Expense
-                </Button>
-              </Link>
-            </KravioCard>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {recommendations.map((rec, index) => (
-                <KravioCard
-                  key={rec.category_id}
-                  innerClassName="p-5 flex flex-col justify-between"
-                  pattern
-                  style={{ animationDelay: `${index * 60}ms` }}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-4">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className="w-3.5 h-3.5 rounded-full ring-2 ring-offset-2 ring-border/50"
-                          style={{ backgroundColor: rec.category_color || '#6b7280' }}
-                        />
-                        <h3 className="font-semibold text-sm tracking-tight text-foreground">{rec.category_name}</h3>
-                      </div>
-                      {rec.has_budget && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-secondary text-muted-foreground border border-border/50">
-                          Active Target
-                        </span>
-                      )}
+        {recommendations.length === 0 ? (
+          <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full border border-border text-muted-foreground">
+              <Lightbulb className="h-6 w-6" />
+            </span>
+            <h3 className="mt-3 text-sm font-medium text-foreground">Nothing to suggest right now</h3>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+              Either every category you spend in already has a budget this month, or there isn&rsquo;t a full month of spending yet.
+            </p>
+            <Button asChild variant="outline" className="mt-4 h-9 rounded-[10px]">
+              <Link href="/budgets">See your budgets</Link>
+            </Button>
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {recommendations.map((rec) => {
+              const months = rec.monthly ?? [];
+              const peak = Math.max(rec.recommended_amount, ...months.map((m) => m.amount));
+              const color = rec.category_color || 'var(--color-primary)';
+              return (
+                <div key={rec.category_id} className="flex flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border" aria-hidden>
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
+                    </span>
+                    <h3 className="truncate text-sm font-medium text-foreground">{rec.category_name}</h3>
+                  </div>
+
+                  <div className="mt-5">
+                    <div className="text-xs text-muted-foreground">Suggested monthly budget</div>
+                    <div className="mt-0.5 text-2xl font-medium tracking-tight text-foreground tabular-nums">
+                      {formatCurrency(rec.recommended_amount, rec.currency)}
                     </div>
-
-                    <div className="space-y-3 mb-5">
-                      <div className="p-3 rounded-xl bg-muted/30 border border-border/40">
-                        <p className="text-[11px] text-muted-foreground uppercase font-mono tracking-wider">3-Mo Avg Spending</p>
-                        <p className="text-lg font-bold font-mono tabular-nums text-foreground mt-0.5">
-                          {formatCurrency(rec.avg_spending, rec.currency)}
-                        </p>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-950 dark:text-emerald-100">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                          <TrendingUp className="h-3.5 w-3.5" />
-                          <span>Suggested Allocation</span>
-                        </div>
-                        <p className="text-xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
-                          {formatCurrency(rec.recommended_amount, rec.currency)}
-                        </p>
-                        <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-0.5">
-                          Includes a +10% flexible safety buffer
-                        </p>
-                      </div>
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      Average {formatCurrency(rec.avg_spending, rec.currency)} + 10%
                     </div>
                   </div>
 
-                  <Button
-                    className="w-full text-xs h-9 rounded-xl gap-1.5 shadow-sm"
-                    onClick={() => handleApply(rec.category_id, rec.recommended_amount, rec.currency)}
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    Apply This Budget
+                  {months.length > 0 && (
+                    <div className="mt-4">
+                      {/* Last three months against the suggestion line */}
+                      <div className="relative flex h-20 items-end gap-3 border-b border-border">
+                        <span
+                          className="absolute inset-x-0 border-t border-dashed border-primary"
+                          style={{ bottom: `${(rec.recommended_amount / peak) * 100}%` }}
+                          aria-hidden
+                        />
+                        {months.map((m) => (
+                          <div key={m.month} className="flex h-full flex-1 items-end" title={`${m.month}: ${formatCurrency(m.amount, rec.currency)}`}>
+                            <span
+                              className={`w-full rounded-t-md ${m.amount > rec.recommended_amount ? 'bg-rose-400/70' : 'bg-muted-foreground/25'}`}
+                              style={{ height: `${Math.max((m.amount / peak) * 100, 2)}%` }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-1.5 flex gap-3 text-center text-[11px] text-muted-foreground">
+                        {months.map((m) => (
+                          <span key={m.month} className="flex-1">
+                            {m.month}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <Button className="mt-4 h-9 w-full gap-1.5 rounded-[10px]" disabled={applying !== null} onClick={() => handleApply(rec)}>
+                    <Check className="h-4 w-4" />
+                    {applying === rec.category_id ? 'Creating…' : 'Create this budget'}
                   </Button>
-                </KravioCard>
-              ))}
-            </div>
-          )}
-        </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </AppLayout>
   );
 }
-

@@ -82,27 +82,23 @@ function InsightSection({
     count,
 }: InsightSectionProps) {
     return (
-        <KravioCard pattern className={className} innerClassName="p-4 sm:p-5">
-            <div className="flex items-start justify-between gap-4 pb-3 border-b border-border/40">
+        <section className={`overflow-hidden rounded-2xl border border-border bg-card ${className}`}>
+            <div className="flex items-start justify-between gap-4 px-4 pt-4 pb-3 sm:px-5">
                 <div className="flex min-w-0 items-start gap-3">
-                    <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconClassName}`}
-                    >
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${iconClassName}`}>
                         <Icon className="h-4 w-4" />
-                    </div>
+                    </span>
                     <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+                        <h3 className="text-base font-medium text-foreground">{title}</h3>
                         <p className="text-xs text-muted-foreground">{description}</p>
                     </div>
                 </div>
                 {typeof count === 'number' && (
-                    <Badge variant="outline" className="shrink-0 text-[11px] font-mono">
-                        {count}
-                    </Badge>
+                    <span className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums">{count}</span>
                 )}
             </div>
-            <div className="pt-3">{children}</div>
-        </KravioCard>
+            <div className="border-t border-border px-4 py-3 sm:px-5">{children}</div>
+        </section>
     );
 }
 
@@ -202,10 +198,17 @@ export default function Index({ insights, primaryCurrency }: Props) {
     const largestUnusualSpend = insights.unusual_spending
         .filter((item) => item.current && item.current > 0)
         .sort((a, b) => (b.current ?? 0) - (a.current ?? 0))[0];
-    const recurringTotal = insights.recurring_expenses.reduce(
-        (total, item) => total + (item.amount ?? 0),
-        0,
-    );
+    // Per currency: adding amounts across currencies gives a meaningless sum.
+    const recurringByCurrency = insights.recurring_expenses.reduce<Record<string, number>>((acc, item) => {
+        const c = item.currency ?? primaryCurrency;
+        acc[c] = (acc[c] ?? 0) + (item.amount ?? 0);
+        return acc;
+    }, {});
+    const recurringTotal =
+        Object.entries(recurringByCurrency)
+            .sort((x, y) => y[1] - x[1])
+            .map(([c, v]) => formatCurrency(v, c))
+            .join(' · ') || formatCurrency(0);
 
     return (
         <AppLayout>
@@ -257,7 +260,7 @@ export default function Index({ insights, primaryCurrency }: Props) {
                             />
                             <MetricCard
                                 label="Recurring total"
-                                value={formatCurrency(recurringTotal)}
+                                value={recurringTotal}
                                 detail={`${insights.recurring_expenses.length} repeated transaction${insights.recurring_expenses.length === 1 ? '' : 's'} detected`}
                                 icon={Repeat}
                                 iconClassName="bg-sky-500/10 text-sky-600 dark:text-sky-400"

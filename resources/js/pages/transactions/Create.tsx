@@ -33,9 +33,22 @@ interface Category {
   type: string;
 }
 
+interface Duplicate {
+  account_id: string;
+  category_id: string | null;
+  type: 'income' | 'expense';
+  amount: number;
+  description: string;
+  notes: string | null;
+  tags: string;
+  splits: Array<{ category_id: string; amount: number; description: string }>;
+}
+
 interface Props {
   accounts: Account[];
   categories: Category[];
+  /** Set when opened from "Duplicate": the source transaction's fields. */
+  duplicate?: Duplicate | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -43,20 +56,25 @@ const breadcrumbs: BreadcrumbItem[] = [
   { title: 'Add Transaction', href: '/transactions/create' },
 ];
 
-export default function Create({ accounts, categories }: Props) {
+export default function Create({ accounts, categories, duplicate = null }: Props) {
+  const dupAccount = duplicate && accounts.some((a) => a.id === duplicate.account_id) ? duplicate.account_id : undefined;
   const { data, setData, post, processing, errors } = useForm({
     // ?account_id= from an account page; ignored unless it's one of yours.
-    account_id: prefillAccount(accounts, 'account_id') ?? accounts[0]?.id ?? '',
-    category_id: '',
-    type: 'expense',
-    amount: '',
-    description: '',
+    account_id: dupAccount ?? prefillAccount(accounts, 'account_id') ?? accounts[0]?.id ?? '',
+    category_id: duplicate?.category_id ?? '',
+    type: duplicate?.type ?? 'expense',
+    amount: duplicate ? String(duplicate.amount) : '',
+    description: duplicate?.description ?? '',
     transaction_date: todayLocal(),
-    notes: '',
+    notes: duplicate?.notes ?? '',
     receipt: null as File | null,
-    tags: '',
-    is_split: false,
-    splits: [] as Array<{ category_id: string; amount: string; description: string }>,
+    tags: duplicate?.tags ?? '',
+    is_split: (duplicate?.splits.length ?? 0) > 0,
+    splits: (duplicate?.splits ?? []).map((sp) => ({ category_id: sp.category_id, amount: String(sp.amount), description: sp.description })) as Array<{
+      category_id: string;
+      amount: string;
+      description: string;
+    }>,
   });
 
   const selectedAccount = accounts.find((a) => a.id === data.account_id) ?? accounts[0] ?? null;
@@ -103,7 +121,7 @@ export default function Create({ accounts, categories }: Props) {
     <AppLayout breadcrumbs={breadcrumbs}>
       <Head title="Add Transaction" />
 
-      <FormShell icon={Receipt} title="Add Transaction" description="Record a new income, expense, or category split in your ledger." backHref="/transactions" backLabel="Back to Transactions">
+      <FormShell icon={Receipt} title={duplicate ? 'Duplicate transaction' : 'Add Transaction'} description={duplicate ? `Copy of “${duplicate.description}”, dated today. Change anything before saving.` : 'Record a new income, expense, or category split in your ledger.'} backHref="/transactions" backLabel="Back to Transactions">
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Type selector pill group */}
             <div>

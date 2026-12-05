@@ -15,10 +15,16 @@ class BudgetRecommendationController extends Controller
     {
         $user = auth()->user();
 
-        // One query: 3-month spending per category (with currency)
+        // The last three complete months. The current month is left out: it
+        // is partial, and counting it dragged every average down.
+        $thisMonth = now()->startOfMonth();
+        $months = collect([3, 2, 1])->map(fn ($i) => $thisMonth->copy()->subMonths($i));
+
+        // One query: spending per category, currency and month
         $spendingRows = $user->transactions()
             ->where('type', 'expense')
-            ->where('transaction_date', '>=', now()->subMonths(2)->startOfMonth())
+            ->where('transaction_date', '>=', $months->first()->toDateString())
+            ->where('transaction_date', '<', $thisMonth->toDateString())
             // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
             ->selectRaw('category_id, currency, SUBSTR(transaction_date, 1, 7) as ym, SUM(amount) as total')
             ->groupBy('category_id', 'currency', 'ym')
@@ -39,7 +45,7 @@ class BudgetRecommendationController extends Controller
             ->where('is_active', true)
             ->where('type', 'expense')
             ->get()
-            ->map(function ($category) use ($spendingRows, $budgetedIds) {
+            ->map(function ($category) use ($spendingRows, $budgetedIds, $months) {
                 if ($budgetedIds->has($category->id)) {
                     return null;
                 }
@@ -49,21 +55,26 @@ class BudgetRecommendationController extends Controller
                     return null;
                 }
 
-                $last3Months = collect();
-                for ($i = 0; $i < 3; $i++) {
-                    $date = now()->subMonths($i);
-                    $monthTotal = $categoryRows
-                        ->filter(fn ($r) => $r->ym === $date->format('Y-m'))
-                        ->sum('total');
-                    $last3Months->push($monthTotal / 100);
-                }
+                // Budgets are single-currency: use the currency this category
+                // is mostly spent in, and only its amounts.
+                $currency = $categoryRows->groupBy('currency')
+                    ->map(fn ($rows) => $rows->sum('total'))
+                    ->sortDesc()
+                    ->keys()
+                    ->first() ?? 'USD';
 
-                $avgSpending = $last3Months->avg();
+                $monthly = $months->map(fn ($month) => [
+                    'month' => $month->format('M'),
+                    'amount' => $categoryRows
+                        ->where('currency', $currency)
+                        ->filter(fn ($r) => $r->ym === $month->format('Y-m'))
+                        ->sum('total') / 100,
+                ])->values();
+
+                $avgSpending = round($monthly->avg('amount'), 2);
                 if ($avgSpending <= 0) {
                     return null;
                 }
-
-                $currency = $categoryRows->sortByDesc('ym')->first()->currency ?? 'USD';
 
                 return [
                     'category_id' => $category->id,
@@ -72,6 +83,7 @@ class BudgetRecommendationController extends Controller
                     'avg_spending' => $avgSpending,
                     'recommended_amount' => round($avgSpending * 1.1, 2),
                     'currency' => $currency,
+                    'monthly' => $monthly,
                     'has_budget' => false,
                 ];
             })
