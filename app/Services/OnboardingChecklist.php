@@ -44,12 +44,12 @@ class OnboardingChecklist
             [
                 'id' => 'transaction',
                 'title' => 'Record your spending',
-                'description' => 'Add a transaction, or import a CSV statement from your bank.',
+                'description' => 'Add a transaction, or upload a statement from your bank (PDF, Excel or CSV).',
                 // Opening balances are created with the account, so they don't count.
                 'done' => $user->transactions()->where('type', '!=', 'opening')->exists(),
                 'href' => '/transactions/create',
                 'action' => 'Add transaction',
-                'secondary' => ['href' => '/import/transactions', 'action' => 'Import CSV'],
+                'secondary' => ['href' => '/import/transactions', 'action' => 'Upload statement'],
             ],
             [
                 'id' => 'budget',

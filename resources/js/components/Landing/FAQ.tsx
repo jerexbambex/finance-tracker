@@ -8,7 +8,7 @@ const questions = [
     ],
     [
         'How do my transactions get in?',
-        'Type them in as they happen, import a CSV statement from your bank, or set up recurring ones such as salary and rent to post on schedule.',
+        'Type them in as they happen, upload a statement from your bank (PDF, Excel or CSV), or set up recurring ones such as salary and rent to post on schedule.',
     ],
     [
         'Which currencies are supported?',

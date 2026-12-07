@@ -76,7 +76,7 @@ const steps: Step[] = [
         chip: 'Record what moves',
         short: 'Transactions',
         title: 'Record what moves',
-        body: 'Type transactions in as they happen, import a CSV from your bank, or set recurring ones to post on their own.',
+        body: 'Type transactions in as they happen, upload a statement from your bank, or set recurring ones to post on their own.',
         file: 'Transactions',
         preview: (
             <ul className="divide-y divide-border/70">
