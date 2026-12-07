@@ -2,6 +2,7 @@
 
 namespace App\Services\Statements;
 
+use App\Models\ChatTurn;
 use App\Models\Plan;
 use App\Models\StatementRead;
 use App\Models\User;
@@ -92,8 +93,64 @@ class AiUsage
         $read->delete();
     }
 
+    /** Input tokens one assistant message is assumed to use before it runs. */
+    private const CHAT_ESTIMATE_INPUT_TOKENS = 20000;
+
+    private const CHAT_ESTIMATE_OUTPUT_TOKENS = 1000;
+
     /**
-     * @return array{plan: string, reads_used: int, reads_limit: ?int, max_pages: ?int, spend_left_ratio: ?float}
+     * Why the user can't send the assistant another message, or null if they can.
+     * Counted per message; tokens are added by recordChatStep as it's answered.
+     */
+    public function chatRefusal(User $user): ?string
+    {
+        $plan = $user->plan();
+        $upgrade = $plan->isFree() ? ' Upgrade for more, or come back next month.' : ' It resets next month.';
+
+        if ($plan->chat_messages_per_month !== null && $this->chatMessagesThisMonth($user) >= $plan->chat_messages_per_month) {
+            return "You’ve used the {$plan->chat_messages_per_month} assistant messages in your {$plan->name} plan this month.{$upgrade}";
+        }
+
+        $estimate = $this->costMicros((string) config('services.anthropic.chat_model'), self::CHAT_ESTIMATE_INPUT_TOKENS, self::CHAT_ESTIMATE_OUTPUT_TOKENS);
+
+        if ($plan->monthly_ai_budget_cents !== null
+            && $this->spentThisMonth($user) + $estimate > $plan->monthly_ai_budget_cents * self::MICROS_PER_CENT) {
+            return "You’ve reached this month’s AI allowance on the {$plan->name} plan.{$upgrade}";
+        }
+
+        $appBudget = config('services.anthropic.monthly_budget_usd');
+        if (is_numeric($appBudget) && $this->appSpentThisMonth() + $estimate > (float) $appBudget * 1_000_000) {
+            return 'The assistant is paused until next month. Everything else in Penniepal still works.';
+        }
+
+        return null;
+    }
+
+    public function startChatTurn(User $user): ChatTurn
+    {
+        return ChatTurn::create(['user_id' => $user->id]);
+    }
+
+    /** Adds one model call's usage to the user's latest message. */
+    public function recordChatStep(User $user, string $model, int $inputTokens, int $outputTokens): void
+    {
+        $turn = ChatTurn::where('user_id', $user->id)->where('created_at', '>=', now()->subHour())->latest()->first()
+            ?? $this->startChatTurn($user);
+
+        $turn->model = $model;
+        $turn->input_tokens += $inputTokens;
+        $turn->output_tokens += $outputTokens;
+        $turn->cost_micros += $this->costMicros($model, $inputTokens, $outputTokens);
+        $turn->save();
+    }
+
+    public function chatMessagesThisMonth(User $user): int
+    {
+        return ChatTurn::where('user_id', $user->id)->where('created_at', '>=', $this->monthStart($user))->count();
+    }
+
+    /**
+     * @return array{plan: string, reads_used: int, reads_limit: ?int, max_pages: ?int, chat_used: int, chat_limit: ?int, spend_left_ratio: ?float}
      */
     public function summary(User $user): array
     {
@@ -105,6 +162,8 @@ class AiUsage
             'reads_used' => $this->readsThisMonth($user),
             'reads_limit' => $plan->pdf_reads_per_month,
             'max_pages' => $plan->max_pages_per_statement,
+            'chat_used' => $this->chatMessagesThisMonth($user),
+            'chat_limit' => $plan->chat_messages_per_month,
             'spend_left_ratio' => $budget ? max(0, 1 - $this->spentThisMonth($user) / ($budget * self::MICROS_PER_CENT)) : null,
         ];
     }
@@ -117,16 +176,21 @@ class AiUsage
             ->count();
     }
 
+    /** Statement reads and assistant messages together. */
     public function spentThisMonth(User $user): int
     {
-        return (int) StatementRead::where('user_id', $user->id)
-            ->where('created_at', '>=', $this->monthStart($user))
-            ->sum('cost_micros');
+        $since = $this->monthStart($user);
+
+        return (int) StatementRead::where('user_id', $user->id)->where('created_at', '>=', $since)->sum('cost_micros')
+            + (int) ChatTurn::where('user_id', $user->id)->where('created_at', '>=', $since)->sum('cost_micros');
     }
 
     public function appSpentThisMonth(): int
     {
-        return (int) StatementRead::where('created_at', '>=', now()->startOfMonth())->sum('cost_micros');
+        $since = now()->startOfMonth();
+
+        return (int) StatementRead::where('created_at', '>=', $since)->sum('cost_micros')
+            + (int) ChatTurn::where('created_at', '>=', $since)->sum('cost_micros');
     }
 
     /** Millionths of a US dollar. */

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Filament\Resources\ActivityLogs\ActivityResource;
+use App\Listeners\RecordAssistantUsage;
 use App\Models\GoalContribution;
 use App\Models\Transaction;
 use App\Observers\GoalContributionObserver;
@@ -17,6 +18,7 @@ use Illuminate\Notifications\Events\NotificationFailed;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Ai\Events\StepCompleted;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 
 class AppServiceProvider extends ServiceProvider
@@ -40,6 +42,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, LoginActivityLogger::class);
         Event::listen(NotificationSent::class, NotificationActivityLogger::class);
         Event::listen(NotificationFailed::class, NotificationActivityLogger::class);
+        Event::listen(StepCompleted::class, RecordAssistantUsage::class);
 
         // Panels finish registering their resources during boot, so wait for it.
         $this->app->booted(function () {

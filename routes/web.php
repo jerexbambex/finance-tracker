@@ -23,8 +23,10 @@ use App\Http\Controllers\TestimonialController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\TransferController;
 use App\Models\Testimonial;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+use Laravel\Converse\Facades\Converse;
 use Laravel\Fortify\Features;
 
 Route::get('/', function () {
@@ -112,3 +114,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 require __DIR__.'/settings.php';
+
+Route::get('chat', function (Request $request) {
+    return Inertia::render('chat', [
+        'chat' => Converse::chat('assistant', new: $request->session()->has('new_conversation')),
+    ]);
+})->middleware(['auth', 'verified'])->name('chat');
+
+Route::post('chat/new', function () {
+    return to_route('chat')->with('new_conversation', true);
+})->middleware(['auth', 'verified'])->name('chat.new');

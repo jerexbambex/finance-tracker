@@ -27,6 +27,8 @@ interface Usage {
     reads_used: number;
     reads_limit: number | null;
     max_pages: number | null;
+    chat_used: number;
+    chat_limit: number | null;
     /** Share of the plan's monthly AI allowance still left; null when uncapped. */
     spend_left_ratio: number | null;
 }
@@ -73,7 +75,7 @@ export default function Billing({ currency, plans, usage, subscription, billingA
                     </div>
                 )}
 
-                <SettingsRow title="This month" description="PDF statements are read by AI, so each plan includes a number of them. CSV and Excel imports are always unlimited.">
+                <SettingsRow title="This month" description="PDF statements and the assistant use AI, so each plan includes a number of them. CSV and Excel imports are always unlimited.">
                     <div className="space-y-3 text-sm">
                         <p>
                             You&rsquo;re on the <span className="font-semibold">{usage.plan}</span> plan.
@@ -92,6 +94,22 @@ export default function Billing({ currency, plans, usage, subscription, billingA
                                     <div
                                         className={cn('h-full rounded-full', readsLeft === 0 ? 'bg-amber-500' : 'bg-primary')}
                                         style={{ width: `${Math.min(100, (usage.reads_used / Math.max(1, usage.reads_limit)) * 100)}%` }}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                        {usage.chat_limit !== null && (
+                            <div>
+                                <div className="flex justify-between text-xs text-muted-foreground">
+                                    <span>Assistant messages</span>
+                                    <span>
+                                        {usage.chat_used} of {usage.chat_limit} used
+                                    </span>
+                                </div>
+                                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                                    <div
+                                        className={cn('h-full rounded-full', usage.chat_used >= usage.chat_limit ? 'bg-amber-500' : 'bg-primary')}
+                                        style={{ width: `${Math.min(100, (usage.chat_used / Math.max(1, usage.chat_limit)) * 100)}%` }}
                                     />
                                 </div>
                             </div>

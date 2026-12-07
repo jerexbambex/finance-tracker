@@ -6,6 +6,8 @@ use App\Models\StatusCheck;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Laravel\Converse\Models\Thread;
+use Laravel\Converse\Models\ThreadEvent;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -43,3 +45,5 @@ Schedule::call(function () {
 // Transactions read from PDF statements are kept only long enough to make
 // re-uploads free (StatementExtraction::RETENTION_DAYS).
 Schedule::command('model:prune', ['--model' => [StatementExtraction::class]])->dailyAt('03:00');
+// Assistant chats with no activity for CONVERSE_STORAGE_RETENTION days (default 60).
+Schedule::command('model:prune', ['--model' => [ThreadEvent::class, Thread::class]])->dailyAt('03:15');

@@ -14,6 +14,7 @@ import {
     LineChart,
     Landmark,
     CalendarClock,
+    MessageCircle,
 } from 'lucide-react';
 
 import AppearanceToggleDropdown from '@/components/appearance-dropdown';
@@ -44,6 +45,7 @@ export function AppSidebar() {
     // the main list between Transactions and Notifications.
     const overviewItems: NavItem[] = [
         { title: 'Dashboard', href: dashboard(), icon: LayoutGrid },
+        { title: 'Assistant', href: '/chat', icon: MessageCircle },
         { title: 'Transactions', href: '/transactions', icon: ArrowUpDown },
         { title: 'Accounts', href: '/accounts', icon: Wallet },
         {
