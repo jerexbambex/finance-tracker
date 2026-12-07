@@ -8,9 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 /**
- * Logs create/update/delete on every model behind an admin panel resource,
- * under the "Resource" log. Hidden attributes (passwords, tokens, 2FA
- * secrets) are never written to the log.
+ * Logs create/update/delete made through the admin panel on models behind a
+ * panel resource, under the "Resource" log. Writes from the user-facing app,
+ * the scheduler and queue jobs are not admin actions and are skipped. Hidden
+ * attributes (passwords, tokens, 2FA secrets) are never written to the log.
+ *
+ * All values are raw database values, so Old and New compare like for like.
  */
 class ResourceActivityObserver
 {
@@ -18,28 +21,36 @@ class ResourceActivityObserver
 
     public function created(Model $model): void
     {
+        if (! Filament::isServing()) {
+            return;
+        }
+
         $this->log($model, 'Created', ['attributes' => $this->loggable($model, $model->getAttributes())]);
     }
 
     public function updated(Model $model): void
     {
-        $changes = $model->getChanges();
-
-        // A remember-token refresh on login isn't an edit anyone made.
-        if (array_keys($changes) === ['remember_token']) {
+        if (! Filament::isServing()) {
             return;
         }
 
+        $changes = $model->getChanges();
+
         $this->log($model, 'Updated', [
-            // getOriginal() still holds the pre-save values during "updated".
-            'old' => $this->loggable($model, array_intersect_key($model->getOriginal(), $changes)),
+            // The original still holds the pre-save values during "updated".
+            'old' => $this->loggable($model, array_intersect_key($model->getRawOriginal(), $changes)),
             'attributes' => $this->loggable($model, $changes),
         ]);
     }
 
     public function deleted(Model $model): void
     {
-        $this->log($model, 'Deleted');
+        if (! Filament::isServing()) {
+            return;
+        }
+
+        // Keep what was deleted: the subject id alone no longer resolves.
+        $this->log($model, 'Deleted', ['old' => $this->loggable($model, $model->getRawOriginal())]);
     }
 
     /**

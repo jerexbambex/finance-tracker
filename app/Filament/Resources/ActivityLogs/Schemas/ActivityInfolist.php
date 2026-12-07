@@ -39,7 +39,7 @@ class ActivityInfolist
                     ->schema([
                         TextEntry::make('log_name')
                             ->label('Type')
-                            ->formatStateUsing(fn (?string $state): string => $state ? ucwords($state) : '-'),
+                            ->formatStateUsing(fn (?string $state): string => $state ? ActivitiesTable::logLabel($state) : '-'),
 
                         TextEntry::make('event')
                             ->placeholder('-')

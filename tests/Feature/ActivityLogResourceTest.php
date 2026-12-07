@@ -1,7 +1,9 @@
 <?php
 
 use App\Filament\Resources\ActivityLogs\Pages\ListActivities;
+use App\Models\Category;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Events\NotificationSent;
@@ -52,26 +54,59 @@ it('shows an activity with its properties and tracked changes', function () {
         ->assertSee('Housing');
 });
 
-it('logs admin resource changes with old values and without hidden attributes', function () {
-    $user = User::factory()->create(['name' => 'Before']);
-    $user->update(['name' => 'After']);
+it('logs admin panel changes with raw old values, without hidden attributes', function () {
+    Filament::setServingStatus();
 
-    $created = Activity::where('log_name', 'Resource')->where('event', 'Created')->where('subject_id', $user->id)->sole();
+    $category = Category::factory()->make(['name' => 'Before']);
+    $category->setHidden(['color'])->save();
+    $category->update(['name' => 'After']);
+
+    $created = Activity::where('log_name', 'Resource')->where('event', 'Created')->where('subject_id', $category->id)->sole();
     expect($created->attribute_changes['attributes'])->toHaveKey('name', 'Before')
-        ->not->toHaveKey('password')
-        ->not->toHaveKey('remember_token');
+        ->not->toHaveKey('color');
 
-    $updated = Activity::where('log_name', 'Resource')->where('event', 'Updated')->where('subject_id', $user->id)->sole();
-    expect($updated->attribute_changes['old'])->toMatchArray(['name' => 'Before'])
-        ->and($updated->attribute_changes['attributes'])->toMatchArray(['name' => 'After'])
-        ->and($updated->description)->toContain('User Updated by');
+    $updated = Activity::where('log_name', 'Resource')->where('event', 'Updated')->where('subject_id', $category->id)->sole();
+    expect($updated->attribute_changes['old'])->toBe(['name' => 'Before'])
+        ->and($updated->attribute_changes['attributes'])->toHaveKey('name', 'After')
+        ->and($updated->description)->toContain('Category Updated by');
 });
 
-it('does not log a remember-token-only update', function () {
-    $user = User::factory()->create();
-    $user->forceFill(['remember_token' => 'new-token'])->save();
+it('records what was deleted through the admin panel', function () {
+    Filament::setServingStatus();
 
-    expect(Activity::where('log_name', 'Resource')->where('event', 'Updated')->where('subject_id', $user->id)->exists())->toBeFalse();
+    $category = Category::factory()->create(['name' => 'Groceries']);
+    $category->delete();
+
+    $deleted = Activity::where('log_name', 'Resource')->where('event', 'Deleted')->where('subject_id', $category->id)->sole();
+    expect($deleted->attribute_changes['old'])->toHaveKey('name', 'Groceries');
+});
+
+it('does not log writes made outside the admin panel', function () {
+    $category = Category::factory()->create();
+    $category->update(['name' => 'Renamed']);
+    $category->delete();
+
+    expect(Activity::where('log_name', 'Resource')->exists())->toBeFalse();
+});
+
+it('does not double-log models that already log themselves', function () {
+    Filament::setServingStatus();
+
+    $user = User::factory()->create();
+    $user->update(['name' => 'Renamed']);
+
+    expect(Activity::where('log_name', 'Resource')->where('subject_id', $user->id)->exists())->toBeFalse()
+        ->and(Activity::where('log_name', 'default')->where('subject_id', $user->id)->exists())->toBeTrue();
+});
+
+it('filters the activity log to entries models record about themselves', function () {
+    $model = activity()->log('updated');
+    $access = activity('Access')->log('logged in');
+
+    Livewire::test(ListActivities::class)
+        ->filterTable('log_name', 'default')
+        ->assertCanSeeTableRecords([$model])
+        ->assertCanNotSeeTableRecords([$access]);
 });
 
 it('logs logins under the Access log', function () {

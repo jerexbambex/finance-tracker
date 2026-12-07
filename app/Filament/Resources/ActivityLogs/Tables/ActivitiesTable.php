@@ -20,11 +20,26 @@ use Spatie\Activitylog\Models\Activity;
 
 class ActivitiesTable
 {
-    public const LOG_COLORS = [
-        ResourceActivityObserver::LOG_NAME => 'success',
-        LoginActivityLogger::LOG_NAME => 'danger',
-        NotificationActivityLogger::LOG_NAME => 'gray',
-    ];
+    /**
+     * Badge colour per log name. The default log holds what models using
+     * LogsActivity (User, Account, Transaction) record about themselves.
+     *
+     * @return array<string, string>
+     */
+    public static function logColors(): array
+    {
+        return [
+            ResourceActivityObserver::LOG_NAME => 'success',
+            config('activitylog.default_log_name') => 'warning',
+            LoginActivityLogger::LOG_NAME => 'danger',
+            NotificationActivityLogger::LOG_NAME => 'gray',
+        ];
+    }
+
+    public static function logLabel(?string $logName): string
+    {
+        return $logName === config('activitylog.default_log_name') ? 'Model' : ucwords((string) $logName);
+    }
 
     public static function configure(Table $table): Table
     {
@@ -33,8 +48,8 @@ class ActivitiesTable
                 TextColumn::make('log_name')
                     ->label('Type')
                     ->badge()
-                    ->color(fn (?string $state): string => self::LOG_COLORS[$state] ?? 'warning')
-                    ->formatStateUsing(fn (?string $state): string => ucwords((string) $state))
+                    ->color(fn (?string $state): string => self::logColors()[$state] ?? 'primary')
+                    ->formatStateUsing(fn (?string $state): string => self::logLabel($state))
                     ->sortable(),
 
                 TextColumn::make('event')
@@ -62,7 +77,10 @@ class ActivitiesTable
             ->filters([
                 SelectFilter::make('log_name')
                     ->label('Type')
-                    ->options(array_combine(array_keys(self::LOG_COLORS), array_keys(self::LOG_COLORS))),
+                    ->options(fn (): array => collect(self::logColors())
+                        ->keys()
+                        ->mapWithKeys(fn (string $logName) => [$logName => self::logLabel($logName)])
+                        ->all()),
 
                 SelectFilter::make('subject_type')
                     ->label('Subject type')

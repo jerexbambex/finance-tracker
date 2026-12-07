@@ -8,8 +8,10 @@ return [
 
     /*
      * If set to false, no activities will be saved to the database.
+     * ACTIVITY_LOGGER_ENABLED is the v4 name, still honoured so an
+     * environment that turned logging off keeps it off.
      */
-    'enabled' => env('ACTIVITYLOG_ENABLED', true),
+    'enabled' => env('ACTIVITYLOG_ENABLED', env('ACTIVITY_LOGGER_ENABLED', true)),
 
     /*
      * When the clean command is executed, all recording activities older than

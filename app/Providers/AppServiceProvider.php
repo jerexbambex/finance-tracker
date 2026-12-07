@@ -17,6 +17,7 @@ use Illuminate\Notifications\Events\NotificationFailed;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -47,6 +48,9 @@ class AppServiceProvider extends ServiceProvider
                 ->reject(fn (string $resource) => $resource === ActivityResource::class)
                 ->map(fn (string $resource) => $resource::getModel())
                 ->unique()
+                // These log their own changes through LogsActivity; observing
+                // them too would write every change twice.
+                ->reject(fn (string $model) => in_array(LogsActivity::class, class_uses_recursive($model), true))
                 ->each(fn (string $model) => $model::observe(ResourceActivityObserver::class));
         });
     }
