@@ -135,7 +135,7 @@ export default function Features() {
                                 <h3 className="mt-4 text-sm font-medium text-white">
                                     {title}
                                 </h3>
-                                <p className="mt-1.5 max-w-56 text-xs leading-relaxed text-white/45 sm:text-[0.8125rem]">
+                                <p className="mt-1.5 max-w-56 text-xs leading-relaxed text-white/60 sm:text-[0.8125rem]">
                                     {body}
                                 </p>
                             </li>
