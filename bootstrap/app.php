@@ -18,6 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
 
+        // Stripe's webhook (registered by Cashier) is verified by its signature instead.
+        $middleware->validateCsrfTokens(except: ['stripe/*']);
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'tz']);
 
         $middleware->web(append: [

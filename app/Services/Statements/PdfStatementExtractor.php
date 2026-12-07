@@ -7,6 +7,7 @@ use Anthropic\Beta\Messages\BetaMessage;
 use Anthropic\Client;
 use Anthropic\Lib\Streaming\MessageAccumulator;
 use Anthropic\Messages\Message;
+use Throwable;
 
 /**
  * Reads the transactions out of a PDF bank statement with Claude.
@@ -45,6 +46,31 @@ class PdfStatementExtractor
      * drift over a long statement before calling the totals a mismatch.
      */
     private const RECONCILE_TOLERANCE = 0.05;
+
+    /**
+     * Input tokens the PDF will take, from Anthropic's token counting endpoint,
+     * which is free. Null when it can't be counted (Bedrock, or the API is
+     * unavailable): the caller then estimates from the page count.
+     */
+    public function countTokens(string $pdf): ?int
+    {
+        if (config('services.anthropic.driver') === 'bedrock') {
+            return null;
+        }
+
+        try {
+            return (new Client(apiKey: config('services.anthropic.key') ?: null))->messages->countTokens(
+                model: (string) config('services.anthropic.statement_model'),
+                system: self::SYSTEM,
+                messages: [['role' => 'user', 'content' => [
+                    ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => base64_encode($pdf)]],
+                    ['type' => 'text', 'text' => 'List the transactions in this statement.'],
+                ]]],
+            )->inputTokens;
+        } catch (Throwable) {
+            return null;
+        }
+    }
 
     /**
      * @param  array{expense?: list<string>, income?: list<string>}  $categories  the user's category names, to suggest one per row

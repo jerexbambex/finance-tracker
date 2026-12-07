@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Laravel\Cashier\Billable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -20,7 +21,9 @@ use STS\FilamentImpersonate\Facades\Impersonation;
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, HasUuids, LogsActivity, MustVerifyEmail, Notifiable, TwoFactorAuthenticatable;
+    use Billable, HasFactory, HasRoles, HasUuids, LogsActivity, MustVerifyEmail, Notifiable, TwoFactorAuthenticatable;
+
+    private ?Plan $resolvedPlan = null;
 
     /**
      * The attributes that are mass assignable.
@@ -139,5 +142,21 @@ class User extends Authenticatable implements FilamentUser
             ->logOnly(['name', 'email', 'email_verified_at'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
+    }
+
+    /**
+     * The plan whose limits apply: the one behind an active (or cancelled but
+     * still paid-up) subscription, otherwise the default free plan.
+     */
+    public function plan(): Plan
+    {
+        if ($this->resolvedPlan) {
+            return $this->resolvedPlan;
+        }
+
+        $subscription = $this->subscription('default');
+        $plan = $subscription?->valid() ? Plan::forStripePrice($subscription->stripe_price) : null;
+
+        return $this->resolvedPlan = $plan ?? Plan::defaultPlan();
     }
 }

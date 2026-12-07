@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ChevronRight, Database, Lock, Palette, ShieldCheck, User, type LucideIcon } from 'lucide-react';
+import { ChevronRight, CreditCard, Database, Lock, Palette, ShieldCheck, User, type LucideIcon } from 'lucide-react';
 import { type PropsWithChildren, type ReactNode } from 'react';
 
 import { PageTitle } from '@/components/page-title';
@@ -35,6 +35,12 @@ const sidebarNavItems: Array<{ title: string; description: string; href: NavItem
         description: 'Choose how Penniepal looks on this device.',
         href: editAppearance(),
         icon: Palette,
+    },
+    {
+        title: 'Plan & billing',
+        description: 'Your plan, what you’ve used this month, and payments.',
+        href: '/settings/billing',
+        icon: CreditCard,
     },
     {
         title: 'Data Management',
