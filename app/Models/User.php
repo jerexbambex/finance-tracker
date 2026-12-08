@@ -66,6 +66,11 @@ class User extends Authenticatable implements FilamentUser
         ];
     }
 
+    public function aiUsageRecords()
+    {
+        return $this->hasMany(AiUsageRecord::class);
+    }
+
     public function accounts()
     {
         return $this->hasMany(Account::class);

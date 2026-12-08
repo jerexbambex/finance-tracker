@@ -34,9 +34,7 @@ export function ApprovalCard({
                     Approve this change?
                 </p>
                 {approval.reason && (
-                    <p className="text-foreground">
-                        {approval.reason}
-                    </p>
+                    <p className="text-foreground">{approval.reason}</p>
                 )}
             </div>
 

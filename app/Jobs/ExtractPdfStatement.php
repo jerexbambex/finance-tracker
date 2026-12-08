@@ -5,7 +5,7 @@ namespace App\Jobs;
 use App\Models\Category;
 use App\Models\StatementRead;
 use App\Models\User;
-use App\Services\Statements\AiUsage;
+use App\Services\AiUsage;
 use App\Services\Statements\PdfStatementExtractor;
 use App\Services\Statements\PdfStatementImports;
 use App\Services\Statements\UnreadableStatement;
@@ -53,7 +53,11 @@ class ExtractPdfStatement implements ShouldQueue
 
             $result = $extractor->extract($pdf, $this->categoryNames($user));
             if ($read) {
-                $usage->settle($read, $result['model'] ?? $read->model, $result['input_tokens'] ?? $read->input_tokens, $result['output_tokens'] ?? $read->output_tokens);
+                $usage->settle($read, $result['reads'] ?? [[
+                    'model' => $result['model'] ?? $read->model,
+                    'input_tokens' => $result['input_tokens'] ?? $read->input_tokens,
+                    'output_tokens' => $result['output_tokens'] ?? $read->output_tokens,
+                ]]);
             }
             Log::info('Statement PDF read', [
                 'user_id' => $this->userId,

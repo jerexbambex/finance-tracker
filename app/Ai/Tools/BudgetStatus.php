@@ -38,7 +38,6 @@ class BudgetStatus extends FinanceTool
                 $spent = (float) $b->getSpentAmount();
 
                 return [
-                    'id' => $b->id,
                     'category' => $b->category?->name,
                     'period' => $b->period_type,
                     'currency' => $b->currency,

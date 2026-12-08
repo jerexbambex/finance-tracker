@@ -6,12 +6,12 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * One message to the finance assistant and what answering it cost.
- * See App\Services\Statements\AiUsage.
+ * One message to the finance assistant, counted for the plan's message
+ * allowance. Its cost is in AiUsageRecord.
  */
 class ChatTurn extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['user_id', 'model', 'input_tokens', 'output_tokens', 'cost_micros'];
+    protected $fillable = ['user_id'];
 }

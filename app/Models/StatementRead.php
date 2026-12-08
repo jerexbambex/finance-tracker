@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One paid PDF statement read: what plan limits and spending caps count.
- * See App\Services\Statements\AiUsage.
+ * See App\Services\AiUsage.
  */
 class StatementRead extends Model
 {

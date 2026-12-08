@@ -173,4 +173,18 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Conversation titles
+    |--------------------------------------------------------------------------
+    |
+    | Titling a chat with a model is an extra, unmetered call for every new
+    | chat. The first question, shortened, names it well enough.
+    |
+    */
+
+    'conversations' => [
+        'generate_title' => false,
+    ],
+
 ];

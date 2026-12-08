@@ -111,7 +111,9 @@ export function MessagePart({ part, calls, streaming }: MessagePartProps) {
                 />
                 {toolTitle(part.toolName)}
                 {calls.length > 1 && (
-                    <span className="text-muted-foreground">×{calls.length}</span>
+                    <span className="text-muted-foreground">
+                        ×{calls.length}
+                    </span>
                 )}
                 {toolNotes[part.state] && (
                     <span className="text-muted-foreground">

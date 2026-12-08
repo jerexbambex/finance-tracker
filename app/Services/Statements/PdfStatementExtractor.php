@@ -80,6 +80,34 @@ class PdfStatementExtractor
      */
     public function extract(string $pdf, array $categories = []): array
     {
+        // A cheap, fast model reads the statement. If its transactions don't
+        // add up to the statement's own balances, a stronger model reads it
+        // again; both reads are listed in 'reads' so each is costed.
+        $result = $this->readWith((string) config('services.anthropic.statement_model'), $pdf, $categories);
+        $fallback = (string) config('services.anthropic.statement_fallback_model');
+
+        if ($result['reconciles'] === false && $fallback !== '' && $fallback !== $result['model']) {
+            try {
+                $second = $this->readWith($fallback, $pdf, $categories);
+            } catch (UnreadableStatement) {
+                return $result;
+            }
+            $second['reads'] = [...$result['reads'], ...$second['reads']];
+            $second['input_tokens'] += $result['input_tokens'];
+            $second['output_tokens'] += $result['output_tokens'];
+
+            return $second;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array{expense?: list<string>, income?: list<string>}  $categories
+     * @return array{rows: list<list<string>>, reconciles: ?bool, currency: ?string, model: string, input_tokens: int, output_tokens: int, reads: list<array{model: string, input_tokens: int, output_tokens: int}>}
+     */
+    protected function readWith(string $model, string $pdf, array $categories): array
+    {
         $expense = array_values(array_unique($categories['expense'] ?? []));
         $income = array_values(array_unique($categories['income'] ?? []));
         $instruction = 'List the transactions in this statement.';
@@ -89,7 +117,7 @@ class PdfStatementExtractor
         }
 
         $message = $this->request([
-            'model' => (string) config('services.anthropic.statement_model'),
+            'model' => $model,
             'maxTokens' => 64000,
             'system' => self::SYSTEM,
             'messages' => [[
@@ -134,6 +162,7 @@ class PdfStatementExtractor
             'model' => (string) $message->model,
             'input_tokens' => $message->usage->inputTokens,
             'output_tokens' => $message->usage->outputTokens,
+            'reads' => [['model' => (string) $message->model, 'input_tokens' => $message->usage->inputTokens, 'output_tokens' => $message->usage->outputTokens]],
         ];
     }
 

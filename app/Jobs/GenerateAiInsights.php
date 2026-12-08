@@ -2,8 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Ai\Agents\SpendingInsights;
 use App\Models\User;
-use Aws\BedrockRuntime\BedrockRuntimeClient;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -33,7 +33,7 @@ class GenerateAiInsights implements ShouldQueue
     public function handle(): void
     {
         $summary = $this->prepareSpendingSummary();
-        $text = $this->callBedrock($summary);
+        $text = $this->writeInsights($summary);
 
         Cache::put(self::cacheKey($this->user->id), [
             'status' => 'completed',
@@ -82,33 +82,19 @@ class GenerateAiInsights implements ShouldQueue
         ];
     }
 
-    private function callBedrock(array $summary): string
+    private function writeInsights(array $summary): string
     {
-        $prompt = "Analyze this spending data and provide 3-5 personalized insights and recommendations:\n\n".
-            'Monthly Income: $'.number_format($summary['monthly_income'], 2)."\n".
-            'Monthly Expenses: $'.number_format($summary['monthly_expenses'], 2)."\n\n".
-            "Category Breakdown:\n".
-            $summary['category_breakdown']->map(fn ($c) => "- {$c['category']}: $".number_format($c['amount'], 2))->join("\n")."\n\n".
-            'Provide actionable, specific advice in a friendly tone.';
+        $currency = $this->user->base_currency ?: 'USD';
+        $money = fn (float $amount) => $currency.' '.number_format($amount, 2);
 
-        $result = BedrockRuntimeClient::factory([
-            'region' => config('services.aws.region', 'us-east-1'),
-            'version' => 'latest',
-        ])->invokeModel([
-            'modelId' => 'anthropic.claude-3-haiku-20240307-v1:0',
-            'contentType' => 'application/json',
-            'accept' => 'application/json',
-            'body' => json_encode([
-                'anthropic_version' => 'bedrock-2023-05-31',
-                'max_tokens' => 1000,
-                'messages' => [
-                    ['role' => 'user', 'content' => $prompt],
-                ],
-            ]),
-        ]);
+        $prompt = "This month so far:\n"
+            .'Income: '.$money($summary['monthly_income'])."\n"
+            .'Spending: '.$money($summary['monthly_expenses'])."\n\n"
+            ."Spending by category:\n"
+            .$summary['category_breakdown']->map(fn ($c) => "- {$c['category']}: ".$money($c['amount']))->join("\n");
 
-        $response = json_decode($result['body'], true);
+        $text = (string) (new SpendingInsights($this->user))->prompt($prompt);
 
-        return $response['content'][0]['text'] ?? 'Unable to generate AI insights at this time.';
+        return $text !== '' ? $text : 'Unable to generate AI insights at this time.';
     }
 }

@@ -5,6 +5,8 @@ import {
     type ApprovalDecision,
     type ChatMessage as Message,
 } from '@laravel/converse-react';
+import { Check, Copy } from 'lucide-react';
+import { useState } from 'react';
 
 import { ApprovalCard } from './approval-card';
 import { MessagePart } from './message-part';
@@ -46,7 +48,7 @@ export function ChatMessage({
                             part.type === 'text' ? (
                                 <div
                                     key={index}
-                                    className="rounded-2xl bg-muted px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-foreground"
+                                    className="rounded-2xl rounded-br-md bg-foreground px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-background"
                                 >
                                     {part.text}
                                 </div>
@@ -80,20 +82,29 @@ export function ChatMessage({
     }
 
     const groups = foldToolCalls(message.parts);
+    const text = message.parts
+        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+        .join('\n\n')
+        .trim();
+    const done = message.status !== 'streaming' && text !== '';
 
     return (
-        <article className="flex min-w-0 flex-col gap-3 text-sm">
-            {groups.map((group, index) => (
-                <MessagePart
-                    key={index}
-                    part={group.part}
-                    calls={group.parts}
-                    streaming={
-                        message.status === 'streaming' &&
-                        index === groups.length - 1
-                    }
-                />
-            ))}
+        <article className="group flex min-w-0 flex-col gap-2 text-sm">
+            <div className="flex w-fit max-w-full min-w-0 flex-col gap-3 rounded-2xl rounded-tl-md bg-muted/60 px-4 py-3 empty:hidden">
+                {groups.map((group, index) => (
+                    <MessagePart
+                        key={index}
+                        part={group.part}
+                        calls={group.parts}
+                        streaming={
+                            message.status === 'streaming' &&
+                            index === groups.length - 1
+                        }
+                    />
+                ))}
+            </div>
+
+            {done && <CopyButton text={text} />}
 
             {message.citations.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
@@ -157,5 +168,30 @@ export function ChatMessage({
                 </div>
             )}
         </article>
+    );
+}
+
+function CopyButton({ text }: { text: string }) {
+    const [copied, setCopied] = useState(false);
+
+    return (
+        <button
+            type="button"
+            aria-label={copied ? 'Copied' : 'Copy reply'}
+            title={copied ? 'Copied' : 'Copy'}
+            onClick={() => {
+                void navigator.clipboard.writeText(text).then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                });
+            }}
+            className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-70 outline-none group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+            {copied ? (
+                <Check className="size-3.5" />
+            ) : (
+                <Copy className="size-3.5" />
+            )}
+        </button>
     );
 }

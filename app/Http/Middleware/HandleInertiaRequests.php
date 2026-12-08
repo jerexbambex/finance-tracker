@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Category;
+use App\Services\AiUsage;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 use STS\FilamentImpersonate\Facades\Impersonation;
@@ -56,6 +57,8 @@ class HandleInertiaRequests extends Middleware
                     $q->whereNull('user_id')->orWhere('user_id', $request->user()->id);
                 })->where('is_active', true)->get(['id', 'name', 'type']),
             ] : null,
+            // The sidebar's AI allowance card. A closure, so partial reloads that don't ask for it skip the queries.
+            'aiUsage' => fn () => $request->user() ? app(AiUsage::class)->meter($request->user()) : null,
             'impersonating' => $request->user() && Impersonation::isImpersonating()
                 ? ['name' => $request->user()->name, 'email' => $request->user()->email]
                 : null,

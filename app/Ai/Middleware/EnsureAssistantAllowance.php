@@ -3,7 +3,7 @@
 namespace App\Ai\Middleware;
 
 use App\Models\User;
-use App\Services\Statements\AiUsage;
+use App\Services\AiUsage;
 use Closure;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\BotEvent;

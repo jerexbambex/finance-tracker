@@ -52,8 +52,8 @@ class FindTransactions extends FinanceTool
             ->orderByDesc('transaction_date')->orderByDesc('created_at')
             ->limit($data['limit'] ?? 20)
             ->get()
-            ->map(fn (Transaction $t) => [
-                'id' => $t->id,
+            // Only what an answer needs: every key is paid for on each later call in the turn.
+            ->map(fn (Transaction $t) => array_filter([
                 'date' => $t->transaction_date->toDateString(),
                 'description' => $t->description,
                 'type' => $t->type,
@@ -61,8 +61,8 @@ class FindTransactions extends FinanceTool
                 'currency' => $t->currency,
                 'account' => $t->account?->name,
                 'category' => $t->category?->name,
-                'transfer' => $t->transfer_group_id !== null,
-            ]);
+                'transfer' => $t->transfer_group_id !== null ?: null,
+            ], fn ($v) => $v !== null));
 
         return $this->json(['transactions' => $transactions, 'totals' => $totals]);
     }

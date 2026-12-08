@@ -27,7 +27,8 @@ class RecordPageVisit
      * (tracked separately, if ever — an operator browsing their own admin
      * isn't "site traffic"), the health check, and the search API.
      */
-    private const EXCLUDED_PREFIXES = ['admin', 'up', 'search'];
+    // converse: the assistant's message streams and transcripts, fetched by the chat page, not visited.
+    private const EXCLUDED_PREFIXES = ['admin', 'up', 'search', 'converse'];
 
     /**
      * Extensions of files the browser/OS fetches on its own (favicons,

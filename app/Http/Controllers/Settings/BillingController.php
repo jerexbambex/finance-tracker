@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
+use App\Services\AiUsage;
 use App\Services\Billing\PlanStripeSync;
-use App\Services\Statements\AiUsage;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;

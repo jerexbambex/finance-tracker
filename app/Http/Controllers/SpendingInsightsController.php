@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\GenerateAiInsights;
+use App\Services\AiUsage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -29,7 +30,7 @@ class SpendingInsightsController extends Controller
         ]);
     }
 
-    public function generateAiInsights(Request $request)
+    public function generateAiInsights(Request $request, AiUsage $usage)
     {
         $user = $request->user();
         $key = 'ai-insights:'.$user->id;
@@ -41,6 +42,11 @@ class SpendingInsightsController extends Controller
                 'message' => 'Daily AI insight limit reached. Try again tomorrow.',
                 'retry_after' => RateLimiter::availableIn($key),
             ], 429);
+        }
+
+        // Insights share the plan's monthly AI allowance with statements and the assistant.
+        if ($refusal = $usage->insightsRefusal($user)) {
+            return response()->json(['status' => 'limit_reached', 'message' => $refusal], 429);
         }
 
         RateLimiter::increment($key, decaySeconds: 86400);

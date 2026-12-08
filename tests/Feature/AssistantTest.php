@@ -8,19 +8,32 @@ use App\Ai\Tools\CreateBudget;
 use App\Ai\Tools\FindTransactions;
 use App\Ai\Tools\ListAccounts;
 use App\Ai\Tools\SpendingSummary;
+use App\Ai\Web\AssistantChats;
+use App\Http\Controllers\AssistantController;
 use App\Models\Account;
+use App\Models\AiUsageRecord;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Models\ChatTurn;
 use App\Models\Plan;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\AiUsage;
 use App\Services\BudgetAlerts;
-use App\Services\Statements\AiUsage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Laravel\Ai\Contracts\Providers\TextProvider;
+use Laravel\Ai\Events\StepCompleted;
+use Laravel\Ai\Gateway\StepResponse;
+use Laravel\Ai\Responses\Data\FinishReason;
+use Laravel\Ai\Responses\Data\Meta;
+use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Events\WebTurnFinished;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Thread;
 
 beforeEach(function () {
     $this->user = User::factory()->create(['base_currency' => 'NGN', 'timezone' => 'Africa/Lagos']);
@@ -193,18 +206,103 @@ test('files cannot be sent to the assistant', function () {
         ->assertUnprocessable();
 });
 
-test('assistant usage counts toward the plan’s shared AI spending cap', function () {
+test('every model call the assistant makes is recorded and counts toward the shared AI allowance', function () {
     $usage = app(AiUsage::class);
-    ChatTurn::create(['user_id' => $this->user->id]);
 
-    $usage->recordChatStep($this->user, 'claude-haiku-5-5', 20000, 1000);
+    event(new StepCompleted(
+        'invocation-1', 0, new Assistant($this->user), Mockery::mock(TextProvider::class), 'claude-haiku-5-5', false,
+        new StepResponse('', [], FinishReason::Stop, new TextUsage(20000, 1000, cacheReadInputTokens: 15000), new Meta('anthropic', 'claude-haiku-5-5')),
+        12.0,
+    ));
 
-    $turn = ChatTurn::sole();
-    expect($turn->input_tokens)->toBe(20000)
-        // 20k × $0.10/M + 1k × $0.50/M = $0.0025
-        ->and($turn->cost_micros)->toBe(2500)
-        ->and($usage->spentThisMonth($this->user))->toBe(2500);
+    $record = AiUsageRecord::sole();
+    expect($record->feature)->toBe('assistant')
+        ->and($record->user_id)->toBe($this->user->id)
+        ->and($record->cache_read_tokens)->toBe(15000)
+        // 5,000 uncached + 15,000 × 0.1 = 6,500 input-equivalents × $0.10/M, + 1,000 × $0.50/M = $0.00115
+        ->and($record->cost_micros)->toBe(1150)
+        ->and($usage->spentThisMonth($this->user))->toBe(1150)
+        ->and($usage->summary($this->user)['tokens']['assistant']['input_tokens'])->toBe(20000);
 
     Plan::where('slug', 'free')->update(['monthly_ai_budget_cents' => 0]);
-    expect($usage->chatRefusal($this->user->fresh()))->toContain('AI allowance');
+    expect($usage->chatRefusal($this->user->fresh()))->toContain('AI allowance')
+        ->and($usage->insightsRefusal($this->user->fresh()))->toContain('AI allowance');
+});
+
+test('a chat is continued after a short break but starts fresh after a long one', function () {
+    Assistant::fake(['Hi Ada.', 'Hello again.']);
+    $this->actingAs($this->user)
+        ->postJson('/converse/assistant/web', ['messages' => [['id' => 'message-1', 'role' => 'user', 'content' => 'Hello']]])
+        ->assertAccepted();
+
+    $messagesOnPage = fn () => $this->actingAs($this->user)->get('/chat')->assertOk()->inertiaProps('chat.messages.data');
+
+    $this->travel(2)->hours();
+    expect($messagesOnPage())->not->toBeEmpty();
+
+    $this->travel(AssistantController::FRESH_AFTER_HOURS)->hours();
+    expect($messagesOnPage())->toBeEmpty();
+});
+
+test('the user can start a new chat at any time', function () {
+    Assistant::fake(['Hi Ada.']);
+    $this->actingAs($this->user)
+        ->postJson('/converse/assistant/web', ['messages' => [['id' => 'message-1', 'role' => 'user', 'content' => 'Hello']]])
+        ->assertAccepted();
+
+    // The flag is flashed for the page the redirect lands on.
+    expect($this->actingAs($this->user)->followingRedirects()->post('/chat/new')->assertOk()->inertiaProps('chat.messages.data'))->toBeEmpty();
+});
+
+test('past chats are listed, titled by their first question, and can be reopened', function () {
+    Assistant::fake(['Hi Ada.', 'You spent ₦4,500.']);
+    $send = fn (string $text) => $this->actingAs($this->user)
+        ->postJson('/converse/assistant/web', ['messages' => [['id' => (string) Str::uuid(), 'role' => 'user', 'content' => $text]]])
+        ->assertAccepted();
+
+    $send('Hello');
+    $first = $this->actingAs($this->user)->get('/chat')->inertiaProps('chat.threadId');
+
+    $second = $this->actingAs($this->user)->withSession(['new_conversation' => true])->get('/chat')->inertiaProps('chat.threadId');
+    expect($second)->not->toBe($first);
+    $send('What did I spend?');
+
+    $chats = $this->actingAs($this->user)->get('/chat')->inertiaProps('chats');
+    expect(collect($chats)->pluck('id'))->toContain($first)
+        ->and(collect($chats)->firstWhere('id', $first)['title'])->toBe('Hello')
+        ->and($chats)->toHaveCount(2);
+
+    // Reopening shows that chat's messages.
+    $page = $this->actingAs($this->user)->get("/chat/{$first}")->assertOk();
+    expect($page->inertiaProps('chat.threadId'))->toBe($first)
+        ->and($page->inertiaProps('chat.messages.data'))->not->toBeEmpty();
+});
+
+test('a chat belonging to someone else cannot be opened', function () {
+    Assistant::fake(['Hi Ada.']);
+    $this->actingAs($this->user)
+        ->postJson('/converse/assistant/web', ['messages' => [['id' => 'message-1', 'role' => 'user', 'content' => 'Hello']]])
+        ->assertAccepted();
+    $thread = $this->actingAs($this->user)->get('/chat')->inertiaProps('chat.threadId');
+
+    $this->actingAs(User::factory()->create())->get("/chat/{$thread}")->assertNotFound();
+    $this->actingAs($this->user)->get('/chat/'.Str::uuid())->assertNotFound();
+});
+
+test('new chats are titled without an extra model call', function () {
+    expect(config('ai.conversations.generate_title'))->toBeFalse();
+});
+
+test('a message that fails is given back, but what it cost still counts', function () {
+    $usage = app(AiUsage::class);
+    $usage->startChatTurn($this->user);
+    $usage->record($this->user, 'assistant', 'claude-haiku-5-5', 1000, 100);
+    $thread = new Thread('web', AssistantChats::channel($this->user), (string) Str::uuid7(), directMessage: true, bot: 'assistant');
+
+    event(new WebTurnFinished($thread, 'run-1', RunStatus::Completed));
+    expect($usage->chatMessagesThisMonth($this->user))->toBe(1);
+
+    event(new WebTurnFinished($thread, 'run-1', RunStatus::Failed));
+    expect($usage->chatMessagesThisMonth($this->user))->toBe(0)
+        ->and($usage->spentThisMonth($this->user))->toBeGreaterThan(0);
 });

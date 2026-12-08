@@ -179,7 +179,13 @@ export default function Index({ insights, primaryCurrency }: Props) {
                 setLoadingAi(false);
             }, 90000);
         } catch (error) {
-            console.error('Failed to generate AI insights:', error);
+            // Daily cap or monthly AI allowance (429): show the server's message.
+            const message = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+            if (message) {
+                setAiInsights(message);
+            } else {
+                console.error('Failed to generate AI insights:', error);
+            }
             setLoadingAi(false);
         }
     };
