@@ -130,6 +130,10 @@ test('two-factor sign-in is set up, confirmed, and then asked for at login', fun
     expect($codes)->toHaveCount(8)
         ->and($this->user->fresh()->two_factor_confirmed_at)->not->toBeNull();
 
+    // Once on, confirming again can't be used to read the recovery codes without the password.
+    $this->postJson('/api/v1/auth/two-factor/confirm', ['code' => app(Google2FA::class)->getCurrentOtp($setup['secret'])], settingsAs($session))
+        ->assertStatus(409)->assertJsonMissingPath('data.recoveryCodes');
+
     $this->postJson('/api/v1/auth/two-factor/recovery-codes', ['password' => 'password'], settingsAs($session))
         ->assertOk()->assertJsonPath('data.recoveryCodes', $codes);
     $fresh = $this->postJson('/api/v1/auth/two-factor/recovery-codes/regenerate', ['password' => 'password'], settingsAs($session))
@@ -144,4 +148,8 @@ test('two-factor sign-in is set up, confirmed, and then asked for at login', fun
 
     $this->deleteJson('/api/v1/auth/two-factor', ['password' => 'password'], settingsAs($session))->assertOk();
     expect($this->user->fresh()->two_factor_secret)->toBeNull();
+
+    $this->travel(61)->seconds(); // past the 10-a-minute limit on password checks
+    $this->postJson('/api/v1/auth/two-factor/recovery-codes', ['password' => 'password'], settingsAs($session))->assertStatus(409);
+    $this->postJson('/api/v1/auth/two-factor/recovery-codes/regenerate', ['password' => 'password'], settingsAs($session))->assertStatus(409);
 });

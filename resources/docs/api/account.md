@@ -90,7 +90,7 @@ On a phone, open `otpauthUrl` to hand the secret straight to an authenticator ap
 { "code": "123456" }
 ```
 
-Turns two-factor on and returns 8 recovery codes. Ask the user to keep them somewhere safe: each one signs in once if the phone is lost. A wrong code answers `422` on `code`.
+Turns two-factor on and returns 8 recovery codes. Ask the user to keep them somewhere safe: each one signs in once if the phone is lost. A wrong code answers `422` on `code`. Answers `409` if setup wasn't started or two-factor is already on.
 
 ### POST /auth/two-factor/recovery-codes
 
@@ -98,7 +98,7 @@ Turns two-factor on and returns 8 recovery codes. Ask the user to keep them some
 { "password": "…" }
 ```
 
-Shows the current recovery codes again.
+Shows the current recovery codes again. Answers `409` if two-factor is off.
 
 ### POST /auth/two-factor/recovery-codes/regenerate
 
@@ -106,7 +106,7 @@ Shows the current recovery codes again.
 { "password": "…" }
 ```
 
-Replaces the recovery codes; the old ones stop working.
+Replaces the recovery codes; the old ones stop working. Answers `409` if two-factor is off.
 
 ### DELETE /auth/two-factor
 
