@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BudgetAlerts;
 use App\Services\CsvTransactionParser;
+use App\Services\Statements\AiUsage;
 use App\Services\Statements\ImportCategorizer;
 use App\Services\Statements\StatementReader;
 use App\Services\Statements\UnreadableStatement;
@@ -34,13 +35,15 @@ class ImportController extends Controller
 
     public function __construct(private CsvTransactionParser $parser, private StatementReader $reader) {}
 
-    public function index(Request $request)
+    public function index(Request $request, AiUsage $usage)
     {
         return Inertia::render('import/Index', [
             'accounts' => $request->user()->accounts()->where('is_active', true)->get(['id', 'name', 'currency']),
             'importErrors' => $request->session()->get('importErrors', []),
             // Preselects the account when arriving from an account's page.
             'selectedAccountId' => $request->query('account_id'),
+            // PDF statements included in the user's plan this month.
+            'pdfUsage' => $usage->summary($request->user()),
         ]);
     }
 
@@ -220,6 +223,8 @@ class ImportController extends Controller
                 'file' => $e->getMessage(),
                 // Lets the page ask for the PDF's password instead of just showing an error.
                 'password' => in_array($e->reason, ['password_required', 'password_incorrect'], true) ? $e->reason : null,
+                // A plan limit: the page links to the plans.
+                'plan' => in_array($e->reason, ['plan_pages', 'plan_reads', 'plan_budget'], true) ? $e->reason : null,
             ]));
         }
 

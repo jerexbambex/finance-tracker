@@ -43,6 +43,16 @@ return [
         'key' => env('ANTHROPIC_API_KEY'),
         'statement_model' => env('STATEMENT_AI_MODEL', 'claude-opus-5-5'),
         'aws_region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        // US dollars per million tokens [input, output], for spending caps.
+        // A model not listed is costed at the most expensive rate.
+        'prices' => [
+            'claude-opus-5-5' => [4.00, 20.00],
+            'claude-sonnet-5-5' => [2.00, 10.00],
+            'claude-haiku-5-5' => [0.10, 0.50],
+        ],
+        // Ceiling on what PDF reading can cost across all users per calendar
+        // month, in US dollars; reads pause when it's reached. Empty = no ceiling.
+        'monthly_budget_usd' => env('STATEMENT_AI_MONTHLY_BUDGET_USD'),
     ],
 
     'exchange_rates' => [

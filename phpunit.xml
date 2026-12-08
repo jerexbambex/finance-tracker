@@ -27,6 +27,11 @@
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <!-- No test may reach Anthropic or Stripe: point them at a closed port. -->
+        <env name="ANTHROPIC_API_KEY" value="test-key"/>
+        <env name="ANTHROPIC_BASE_URL" value="http://127.0.0.1:9"/>
+        <env name="STRIPE_SECRET" value=""/>
+        <env name="STATEMENT_AI_MONTHLY_BUDGET_USD" value=""/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>

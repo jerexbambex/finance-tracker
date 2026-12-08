@@ -31,6 +31,12 @@ use Symfony\Component\Process\Process;
  */
 class PdfStatementImports
 {
+    public function __construct(
+        private AiUsage $usage,
+        private PageCounter $pages,
+        private PdfStatementExtractor $extractor,
+    ) {}
+
     /** New PDFs a user can have read per day. Each read is a paid API call. */
     public const DAILY_LIMIT = 20;
 
@@ -80,10 +86,20 @@ class PdfStatementImports
             return Cache::get($key) ?? ['status' => 'processing'];
         }
 
+        // Plan limits: pages are counted locally and tokens with Anthropic's free
+        // counting endpoint, so a refused read costs nothing.
+        try {
+            $read = $this->usage->reserve($user, $this->pages->count($pdf), $this->extractor->countTokens($pdf));
+        } catch (UnreadableStatement $e) {
+            Cache::forget($key);
+
+            return ['status' => 'failed', 'error' => $e->getMessage(), 'reason' => $e->reason];
+        }
+
         RateLimiter::hit($limiter, 86400);
         $path = 'statement-imports/'.Str::uuid().'.pdf';
         Storage::disk('local')->put($path, $pdf);
-        ExtractPdfStatement::dispatch($user->id, $fileHash, $contentHash, $path);
+        ExtractPdfStatement::dispatch($user->id, $fileHash, $contentHash, $path, $read->id);
 
         return ['status' => 'processing'];
     }

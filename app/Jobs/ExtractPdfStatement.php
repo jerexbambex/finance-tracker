@@ -3,7 +3,9 @@
 namespace App\Jobs;
 
 use App\Models\Category;
+use App\Models\StatementRead;
 use App\Models\User;
+use App\Services\Statements\AiUsage;
 use App\Services\Statements\PdfStatementExtractor;
 use App\Services\Statements\PdfStatementImports;
 use App\Services\Statements\UnreadableStatement;
@@ -32,20 +34,27 @@ class ExtractPdfStatement implements ShouldQueue
         public string $fileHash,
         public string $contentHash,
         public string $path,
+        public ?string $readId = null,
     ) {}
 
-    public function handle(PdfStatementExtractor $extractor): void
+    public function handle(PdfStatementExtractor $extractor, AiUsage $usage): void
     {
+        $read = $this->readId ? StatementRead::find($this->readId) : null;
+
         try {
             $pdf = Storage::disk('local')->get($this->path);
             $user = User::find($this->userId);
             if ($pdf === null || $user === null) {
+                $read && $usage->release($read);
                 PdfStatementImports::fail($this->userId, $this->fileHash, 'The upload expired before it could be read. Please upload it again.');
 
                 return;
             }
 
             $result = $extractor->extract($pdf, $this->categoryNames($user));
+            if ($read) {
+                $usage->settle($read, $result['model'] ?? $read->model, $result['input_tokens'] ?? $read->input_tokens, $result['output_tokens'] ?? $read->output_tokens);
+            }
             Log::info('Statement PDF read', [
                 'user_id' => $this->userId,
                 'model' => $result['model'] ?? null,
@@ -55,6 +64,8 @@ class ExtractPdfStatement implements ShouldQueue
             ]);
             PdfStatementImports::complete($this->userId, $this->fileHash, $this->contentHash, $result);
         } catch (UnreadableStatement $e) {
+            // Claude answered, so the read was paid for even though it gave no rows.
+            $read && $usage->charge($read);
             PdfStatementImports::fail($this->userId, $this->fileHash, $e->getMessage());
         } finally {
             Storage::disk('local')->delete($this->path);
@@ -64,6 +75,10 @@ class ExtractPdfStatement implements ShouldQueue
     public function failed(Throwable $e): void
     {
         Log::error('ExtractPdfStatement failed: '.$e->getMessage());
+        // API and connection errors aren't billed: give the read back.
+        if ($this->readId && ($read = StatementRead::find($this->readId))) {
+            app(AiUsage::class)->release($read);
+        }
         Storage::disk('local')->delete($this->path);
         PdfStatementImports::fail($this->userId, $this->fileHash, 'We couldn’t read this PDF just now. Please try again in a few minutes.');
     }

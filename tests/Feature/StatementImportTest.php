@@ -3,6 +3,7 @@
 use App\Jobs\ExtractPdfStatement;
 use App\Models\Account;
 use App\Models\Category;
+use App\Models\Plan;
 use App\Models\StatementExtraction;
 use App\Models\Transaction;
 use App\Services\CsvTransactionParser;
@@ -14,12 +15,31 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Mockery\MockInterface;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 // Uploaded PDFs are written to the local disk; keep test runs from leaving them behind.
-beforeEach(fn () => Storage::fake('local'));
+beforeEach(function () {
+    Storage::fake('local');
+    fakeExtractor();
+    // Plan limits are tested in PlanLimitsTest; here they'd only get in the way.
+    Plan::query()->update(['pdf_reads_per_month' => null, 'max_pages_per_statement' => null, 'monthly_ai_budget_cents' => null]);
+});
+
+/**
+ * The extractor with its free token count stubbed; tests add expectations
+ * for extract() where a read should happen.
+ */
+function fakeExtractor(): MockInterface
+{
+    $mock = Mockery::mock(PdfStatementExtractor::class);
+    $mock->shouldReceive('countTokens')->andReturn(null)->byDefault();
+    app()->instance(PdfStatementExtractor::class, $mock);
+
+    return $mock;
+}
 
 function statementAccount(): Account
 {
@@ -138,7 +158,7 @@ test('rejects unsupported file types', function () {
 function mockExtractor(array $transactions, ?bool $reconciles = true, int $times = 1): void
 {
     $rows = [PdfStatementExtractor::HEADERS, ...$transactions];
-    test()->mock(PdfStatementExtractor::class)
+    fakeExtractor()
         ->shouldReceive('extract')->times($times)
         ->andReturn(['rows' => $rows, 'reconciles' => $reconciles, 'currency' => 'NGN']);
 }
@@ -200,7 +220,7 @@ test('two quick previews of a new PDF start only one read', function () {
 
 test('a PDF Claude cannot read shows its error, and a retry later reads it again', function () {
     $account = statementAccount();
-    $this->mock(PdfStatementExtractor::class)
+    fakeExtractor()
         ->shouldReceive('extract')->once()
         ->andThrow(new UnreadableStatement('No transactions were found in this PDF. Is it a bank statement?'));
     $pdf = fakePdf();
@@ -225,7 +245,7 @@ test('a PDF Claude cannot read shows its error, and a retry later reads it again
 
 test('a failed PDF read is forgotten after a few minutes', function () {
     $account = statementAccount();
-    $this->mock(PdfStatementExtractor::class)
+    fakeExtractor()
         ->shouldReceive('extract')->once()
         ->andThrow(new UnreadableStatement('No transactions were found in this PDF. Is it a bank statement?'));
     $pdf = fakePdf();
@@ -341,7 +361,7 @@ test('a different statement is read even when it looks alike', function () {
 
 test('stored reads are encrypted, record their token usage and expire after the retention period', function () {
     $account = statementAccount();
-    test()->mock(PdfStatementExtractor::class)->shouldReceive('extract')->once()->andReturn([
+    fakeExtractor()->shouldReceive('extract')->once()->andReturn([
         'rows' => [PdfStatementExtractor::HEADERS, ['2026-10-03', 'POS Shoprite', '4500.00', '', '']],
         'reconciles' => null, 'currency' => 'NGN', 'model' => 'claude-opus-5-5', 'input_tokens' => 4200, 'output_tokens' => 900,
     ]);
@@ -364,7 +384,7 @@ test('the PDF read is given the user\'s active categories to choose from', funct
     Category::create(['user_id' => $account->user_id, 'name' => 'Side Hustle', 'type' => 'income', 'is_active' => true]);
     Category::create(['user_id' => $account->user_id, 'name' => 'Old Stuff', 'type' => 'expense', 'is_active' => false]);
 
-    test()->mock(PdfStatementExtractor::class)->shouldReceive('extract')->once()
+    fakeExtractor()->shouldReceive('extract')->once()
         ->withArgs(fn ($pdf, $categories) => in_array('Side Hustle', $categories['income'], true)
             && ! in_array('Old Stuff', $categories['expense'], true))
         ->andReturn(['rows' => [PdfStatementExtractor::HEADERS, ['2026-10-03', 'X', '1.00', '', '']], 'reconciles' => null, 'currency' => null]);

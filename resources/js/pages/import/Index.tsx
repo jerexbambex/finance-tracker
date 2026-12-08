@@ -24,6 +24,7 @@ interface Props {
   accounts: Account[];
   importErrors: string[];
   selectedAccountId: string | null;
+  pdfUsage: { plan: string; reads_used: number; reads_limit: number | null; max_pages: number | null };
 }
 
 type Field = 'date' | 'description' | 'amount' | 'debit' | 'credit' | 'type' | 'category';
@@ -140,7 +141,7 @@ function toFormData(file: File, accountId: string, settings: Settings | null, pa
   return form;
 }
 
-export default function Index({ accounts, importErrors, selectedAccountId }: Props) {
+export default function Index({ accounts, importErrors, selectedAccountId, pdfUsage }: Props) {
   const [accountId, setAccountId] = useState(
     accounts.find((a) => a.id === selectedAccountId)?.id ?? accounts[0]?.id ?? '',
   );
@@ -158,6 +159,8 @@ export default function Index({ accounts, importErrors, selectedAccountId }: Pro
   const [password, setPassword] = useState('');
   const [passwordDraft, setPasswordDraft] = useState('');
   const [needsPassword, setNeedsPassword] = useState(false);
+  /** The last error was a plan limit, so offer the plans page. */
+  const [hitPlanLimit, setHitPlanLimit] = useState(false);
   const requestId = useRef(0);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Set by "Try again": the next preview asks the server to forget a failed PDF read. */
@@ -209,6 +212,7 @@ export default function Index({ accounts, importErrors, selectedAccountId }: Pro
           setReading(false);
           // The server names a PDF password problem separately so the page can ask for it.
           setNeedsPassword(!!errors?.password);
+          setHitPlanLimit(!!errors?.plan);
           setError(errors?.file?.[0] ?? (errors ? Object.values(errors).flat()[0] : 'Could not read this file. Is it a bank statement?'));
         })
         .finally(() => id === requestId.current && setLoading(false));
@@ -227,6 +231,7 @@ export default function Index({ accounts, importErrors, selectedAccountId }: Pro
     setError(null);
     setReading(false);
     setNeedsPassword(false);
+    setHitPlanLimit(false);
     setPassword('');
     setPasswordDraft('');
   };
@@ -397,12 +402,30 @@ export default function Index({ accounts, importErrors, selectedAccountId }: Pro
               PDF statements are read by our AI provider, Anthropic, to pull out the transactions. The file is deleted from our
               servers once it has been read; the transactions read from it are kept, encrypted, for 30 days so uploading it
               again is instant.
+              {pdfUsage.reads_limit !== null && (
+                <>
+                  {' '}
+                  <span className="font-medium text-foreground">
+                    {Math.max(0, pdfUsage.reads_limit - pdfUsage.reads_used)} of {pdfUsage.reads_limit} PDF statements left this month
+                  </span>{' '}
+                  on the {pdfUsage.plan} plan
+                  {pdfUsage.max_pages !== null && <> (up to {pdfUsage.max_pages} pages each)</>}.{' '}
+                  <Link href="/settings/billing" className="text-primary hover:underline">
+                    Plans
+                  </Link>
+                </>
+              )}
             </p>
           )}
           {error && (
             <p className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-destructive">
               <XCircle className="h-3.5 w-3.5" /> {error}
-              {isPdf(file) && !needsPassword && (
+              {hitPlanLimit && (
+                <Link href="/settings/billing" className="ml-1 font-semibold text-primary hover:underline">
+                  See plans
+                </Link>
+              )}
+              {isPdf(file) && !needsPassword && !hitPlanLimit && (
                 <button
                   type="button"
                   disabled={loading}
