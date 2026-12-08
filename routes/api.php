@@ -4,7 +4,11 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\GoalController;
+use App\Http\Controllers\Api\InsightsController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\RecurringTransactionController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\TransferController;
@@ -59,4 +63,14 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::post('/recurring-transactions/{recurring_transaction}/toggle', [RecurringTransactionController::class, 'toggle'])
         ->name('recurring-transactions.toggle');
     Route::apiResource('recurring-transactions', RecurringTransactionController::class);
+
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/insights', [InsightsController::class, 'index'])->name('insights.index');
+    Route::post('/insights/ai', [InsightsController::class, 'generateAi'])->name('insights.ai.generate');
+    Route::get('/insights/ai', [InsightsController::class, 'aiStatus'])->name('insights.ai.status');
+    Route::get('/plan', [PlanController::class, 'show'])->name('plan.show');
+
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
+    Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
 });

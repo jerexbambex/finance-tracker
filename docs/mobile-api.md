@@ -44,6 +44,11 @@ Everything below needs a **verified email**; until then it answers 403.
 | Goals | `GET/POST /goals` (`startingAmount` on create), `GET/PUT/DELETE /goals/{id}`, `POST /goals/{id}/contributions {amount, date, note?}` |
 | Recurring | `GET/POST /recurring-transactions`, `GET/PUT/DELETE /recurring-transactions/{id}`, `POST /recurring-transactions/{id}/toggle` |
 
+| Dashboard | `GET /dashboard?range=this-month\|last-30\|6-months`. Money maps keyed by currency code; `income`/`expenses` have `current` and `previous` |
+| Insights | `GET /insights`; `POST /insights/ai` (202, then poll) and `GET /insights/ai` (`idle\|processing\|completed\|failed`). 429 at 5/day or when the plan's AI allowance is used |
+| Plan | `GET /plan`: current plan, this month's usage, plans on offer. Read-only; purchases happen on the web |
+| Notifications | `GET /notifications` (`?unreadOnly=1`, `pagination.unreadCount`), `POST /notifications/{id}/read`, `POST /notifications/read-all` |
+
 ### Transactions
 
 Filters on `GET /transactions`: `accountId, categoryId, type (income|expense|transfer|opening), currency, dateFrom, dateTo, search, amountMin, amountMax, sort (date_desc|date_asc|amount_desc|amount_asc)`.
