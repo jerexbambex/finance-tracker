@@ -38,6 +38,7 @@ class ApiDocs
         'Overview' => [
             'dashboard' => 'Dashboard',
             'net-worth' => 'Net worth & cash flow',
+            'assistant' => 'AI assistant',
             'insights' => 'Insights',
             'plan' => 'Plan & usage',
             'notifications' => 'Notifications',
