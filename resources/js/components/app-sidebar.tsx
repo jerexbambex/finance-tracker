@@ -94,7 +94,8 @@ export function AppSidebar() {
             variant="sidebar"
             className="border-r border-sidebar-border"
         >
-            <SidebarHeader className="p-3">
+            {/* Same height as the page header (h-14, h-12 collapsed) so the line under it runs straight across. */}
+            <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-3 py-0 group-data-[collapsible=icon]:h-12 group-data-[collapsible=icon]:px-2">
                 <SidebarMenu>
                     <SidebarMenuItem className="flex items-center gap-1">
                         <SidebarMenuButton size="lg" asChild className="flex-1">
@@ -106,8 +107,6 @@ export function AppSidebar() {
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarHeader>
-
-            <SidebarSeparator className="mx-4 group-data-[collapsible=icon]:mx-2" />
 
             <SidebarContent className="gap-0 px-1 py-2">
                 {groups.map((group) => (
