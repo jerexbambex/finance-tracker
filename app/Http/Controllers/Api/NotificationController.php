@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Api\CamelKeys;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
@@ -20,7 +21,7 @@ class NotificationController extends ApiController
             $page->getCollection()->map(fn (DatabaseNotification $notification) => [
                 'id' => $notification->id,
                 'type' => class_basename($notification->type),
-                'data' => $notification->data,
+                'data' => CamelKeys::apply($notification->data),
                 'readAt' => $notification->read_at?->toIso8601String(),
                 'createdAt' => $notification->created_at?->toIso8601String(),
             ])->values(),

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\ApiDocsController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BudgetRecommendationController;
@@ -54,6 +55,9 @@ Route::get('/privacy-policy', function () {
 Route::get('/status', [StatusController::class, 'index'])->name('status');
 Route::get('/status/history', [StatusController::class, 'history'])->name('status.history');
 Route::get('/status.json', [StatusController::class, 'check'])->name('status.check');
+
+// Mobile API reference (public, like the API's own error messages: nothing here is secret).
+Route::get('docs/api/{page?}', ApiDocsController::class)->where('page', '[a-z0-9-]+')->name('docs.api');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');

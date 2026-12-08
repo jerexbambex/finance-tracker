@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Support\Docs;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use League\CommonMark\GithubFlavoredMarkdownConverter;
+
+/**
+ * The mobile API reference served at /docs/api: one markdown file per page
+ * in resources/docs/api, grouped in the sidebar by NAV.
+ *
+ * Writing conventions the renderer understands:
+ * - "## " and "### " headings get anchors and appear under "On this page".
+ * - A "### GET /path" style heading becomes an endpoint title with a method badge.
+ * - A blockquote starting with **Note** or **Warning** becomes a callout.
+ */
+class ApiDocs
+{
+    public const NAV = [
+        'Getting started' => [
+            'introduction' => 'Introduction',
+            'authentication' => 'Authentication',
+            'responses' => 'Responses & errors',
+        ],
+        'Money' => [
+            'accounts' => 'Accounts',
+            'categories' => 'Categories',
+            'transactions' => 'Transactions',
+            'transfers' => 'Transfers',
+        ],
+        'Planning' => [
+            'budgets' => 'Budgets',
+            'goals' => 'Goals',
+            'recurring-transactions' => 'Recurring transactions',
+        ],
+        'Overview' => [
+            'dashboard' => 'Dashboard',
+            'insights' => 'Insights',
+            'plan' => 'Plan & usage',
+            'notifications' => 'Notifications',
+        ],
+    ];
+
+    private const METHODS = 'GET|POST|PUT|PATCH|DELETE';
+
+    public static function exists(string $slug): bool
+    {
+        return self::title($slug) !== null && is_file(self::path($slug));
+    }
+
+    public static function title(string $slug): ?string
+    {
+        foreach (self::NAV as $pages) {
+            if (isset($pages[$slug])) {
+                return $pages[$slug];
+            }
+        }
+
+        return null;
+    }
+
+    public static function section(string $slug): ?string
+    {
+        foreach (self::NAV as $section => $pages) {
+            if (isset($pages[$slug])) {
+                return $section;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The pages in reading order, for previous/next links.
+     *
+     * @return list<string>
+     */
+    public static function order(): array
+    {
+        return array_merge(...array_map('array_keys', array_values(self::NAV)));
+    }
+
+    /**
+     * @return array{html: string, toc: list<array{id: string, text: string, level: int}>}
+     */
+    public static function render(string $slug): array
+    {
+        $file = self::path($slug);
+
+        return Cache::remember('api-docs:'.$slug.':'.filemtime($file), now()->addDay(), function () use ($file) {
+            $html = (new GithubFlavoredMarkdownConverter)->convert(file_get_contents($file))->getContent();
+
+            $toc = [];
+            $used = [];
+            $html = preg_replace_callback('#<h([23])>(.*?)</h\1>#s', function (array $match) use (&$toc, &$used) {
+                $text = trim(strip_tags(html_entity_decode($match[2])));
+                $id = Str::slug(str_replace('/', ' ', $text));
+                $id = isset($used[$id]) ? $id.'-'.(++$used[$id]) : $id;
+                $used[$id] ??= 1;
+                $toc[] = ['id' => $id, 'text' => $text, 'level' => (int) $match[1]];
+
+                $inner = preg_replace('#^('.self::METHODS.')\s+(?:<code>)?(/\S*?)(?:</code>)?$#', '<span class="method method-$1">$1</span><span class="endpoint-path">$2</span>', trim($match[2]), 1, $isEndpoint);
+                $class = $isEndpoint ? ' class="endpoint"' : '';
+
+                return "<h{$match[1]} id=\"{$id}\"{$class}><a class=\"anchor\" href=\"#{$id}\" aria-hidden=\"true\">#</a>{$inner}</h{$match[1]}>";
+            }, $html);
+
+            $html = preg_replace('#<blockquote>\s*<p><strong>(Note|Warning|Tip)</strong>:?\s*#', '<blockquote class="callout callout-$1"><p><strong>$1</strong> ', $html);
+
+            return ['html' => $html, 'toc' => $toc];
+        });
+    }
+
+    /**
+     * Every page and heading, for the search box.
+     *
+     * @return list<array{title: string, page: string, section: string, url: string}>
+     */
+    public static function searchIndex(): array
+    {
+        $index = [];
+
+        foreach (self::order() as $slug) {
+            if (! self::exists($slug)) {
+                continue;
+            }
+
+            $url = route('docs.api', $slug);
+            $index[] = ['title' => self::title($slug), 'page' => self::title($slug), 'section' => self::section($slug), 'url' => $url];
+
+            foreach (self::render($slug)['toc'] as $heading) {
+                $index[] = ['title' => $heading['text'], 'page' => self::title($slug), 'section' => self::section($slug), 'url' => $url.'#'.$heading['id']];
+            }
+        }
+
+        return $index;
+    }
+
+    private static function path(string $slug): string
+    {
+        return resource_path('docs/api/'.$slug.'.md');
+    }
+}
