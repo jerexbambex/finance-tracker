@@ -5,6 +5,7 @@ namespace App\Services\Statements;
 use App\Jobs\ExtractPdfStatement;
 use App\Models\StatementExtraction;
 use App\Models\User;
+use App\Services\AiUsage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;

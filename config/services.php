@@ -41,8 +41,14 @@ return [
         // goes through Amazon Bedrock with the server's AWS credentials.
         'driver' => env('STATEMENT_AI_DRIVER', 'anthropic'),
         'key' => env('ANTHROPIC_API_KEY'),
-        'statement_model' => env('STATEMENT_AI_MODEL', 'claude-opus-5-5'),
+        // Reads PDF statements. Haiku matched Opus to the cent on a real statement
+        // at about a fortieth of the cost; when a read's transactions don't add
+        // up to the statement's balances, the fallback model reads it again.
+        'statement_model' => env('STATEMENT_AI_MODEL', 'claude-haiku-5-5'),
+        'statement_fallback_model' => env('STATEMENT_AI_FALLBACK_MODEL', 'claude-sonnet-5-5'),
         'aws_region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        // The finance assistant in /chat. Haiku keeps a message well under a cent.
+        'chat_model' => env('CHAT_AI_MODEL', 'claude-haiku-5-5'),
         // US dollars per million tokens [input, output], for spending caps.
         // A model not listed is costed at the most expensive rate.
         'prices' => [

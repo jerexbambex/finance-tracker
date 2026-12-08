@@ -42,16 +42,17 @@ class PlanForm
                     self::money('price_usd_yearly', 'Dollars per year', '$'),
                 ]),
 
-            Section::make('PDF statement limits')
+            Section::make('AI limits')
                 ->description('Per calendar month. Leave empty for unlimited. CSV and Excel imports are always unlimited.')
                 ->columns(3)
                 ->schema([
                     TextInput::make('pdf_reads_per_month')->label('Statements per month')->numeric()->integer()->minValue(0),
                     TextInput::make('max_pages_per_statement')->label('Max pages per statement')->numeric()->integer()->minValue(1),
-                    self::money('monthly_ai_budget_cents', 'AI spending cap per user (US$)', '$')
+                    TextInput::make('chat_messages_per_month')->label('Assistant messages per month')->numeric()->integer()->minValue(0),
+                    self::money('monthly_ai_budget_cents', 'Monthly AI allowance per user (US$)', '$')
                         ->required(false)
                         ->default(null)
-                        ->helperText('What one user’s PDF reads may cost per month, at our API prices. Stops a merged, oversized PDF costing more than the plan earns.'),
+                        ->helperText('What one user’s AI use (PDF statements, assistant, insights) may cost us per month, at API prices. Users see it as “AI usage” in their plan; see Billing → AI usage for actual tokens and cost.'),
                 ]),
         ]);
     }

@@ -24,7 +24,7 @@ class Plan extends Model
     protected $fillable = [
         'name', 'slug', 'description', 'features',
         'price_ngn_monthly', 'price_ngn_yearly', 'price_usd_monthly', 'price_usd_yearly',
-        'pdf_reads_per_month', 'max_pages_per_statement', 'monthly_ai_budget_cents',
+        'pdf_reads_per_month', 'max_pages_per_statement', 'chat_messages_per_month', 'monthly_ai_budget_cents',
         'is_default', 'is_active', 'sort_order',
     ];
 

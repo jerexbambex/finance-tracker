@@ -2,6 +2,7 @@
 
 use App\Models\PageVisit;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 it('records a page visit for a normal GET request', function () {
     $this->get('/privacy-policy');
@@ -84,4 +85,10 @@ it('never stores the raw ip address anywhere on the row', function () {
 
     $visit = PageVisit::first();
     expect(collect($visit->getAttributes())->flatten()->implode(' '))->not->toContain('203.0.113.99');
+});
+
+it('does not record the assistant’s message streams', function () {
+    $this->actingAs(User::factory()->create())->get('/converse/assistant/web/'.Str::uuid().'/stream');
+
+    expect(PageVisit::count())->toBe(0);
 });

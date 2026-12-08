@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BudgetRecommendationController;
 use App\Http\Controllers\CashFlowProjectionController;
@@ -112,3 +113,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 require __DIR__.'/settings.php';
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('chat', [AssistantController::class, 'show'])->name('chat');
+    Route::post('chat/new', [AssistantController::class, 'new'])->name('chat.new');
+    Route::get('chat/{thread}', [AssistantController::class, 'show'])->whereUuid('thread')->name('chat.show');
+});

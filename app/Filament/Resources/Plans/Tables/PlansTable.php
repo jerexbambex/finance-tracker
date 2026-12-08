@@ -23,6 +23,7 @@ class PlansTable
                 TextColumn::make('price_ngn_monthly')->label('₦ / month')->formatStateUsing($money('₦')),
                 TextColumn::make('price_usd_monthly')->label('$ / month')->formatStateUsing($money('$')),
                 TextColumn::make('pdf_reads_per_month')->label('Statements / month')->formatStateUsing($limit)->placeholder('Unlimited'),
+                TextColumn::make('chat_messages_per_month')->label('Assistant / month')->formatStateUsing($limit)->placeholder('Unlimited'),
                 TextColumn::make('max_pages_per_statement')->label('Max pages')->formatStateUsing($limit)->placeholder('Unlimited'),
                 TextColumn::make('monthly_ai_budget_cents')->label('AI cap / user')->formatStateUsing($money('$'))->placeholder('None'),
                 IconColumn::make('is_default')->label('Default')->boolean(),

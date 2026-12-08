@@ -1,21 +1,23 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
-    LayoutGrid,
-    Wallet,
     ArrowUpDown,
-    PieChart,
-    Target,
-    Folder,
-    Settings,
-    TrendingUp,
     BarChart3,
     Bell,
-    Repeat,
-    LineChart,
-    Landmark,
     CalendarClock,
+    Folder,
+    Landmark,
+    LayoutGrid,
+    LineChart,
+    MessageCircle,
+    PieChart,
+    Repeat,
+    Settings,
+    Target,
+    TrendingUp,
+    Wallet,
 } from 'lucide-react';
 
+import { AiUsageCard } from '@/components/ai-usage-card';
 import AppearanceToggleDropdown from '@/components/appearance-dropdown';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -23,12 +25,12 @@ import {
     Sidebar,
     SidebarContent,
     SidebarFooter,
+    SidebarGroup,
+    SidebarGroupLabel,
     SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-    SidebarGroup,
-    SidebarGroupLabel,
     SidebarSeparator,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
@@ -37,20 +39,26 @@ import { type NavItem } from '@/types';
 import AppLogo from './app-logo';
 
 export function AppSidebar() {
-    const { unreadNotifications } = usePage().props as { unreadNotifications?: number };
+    const { unreadNotifications } = usePage().props as {
+        unreadNotifications?: number;
+    };
 
     // Grouped by what people come to do: day-to-day money, planning ahead,
     // and looking back. Reports/Insights/Cash Flow/Net Worth used to sit in
     // the main list between Transactions and Notifications.
     const overviewItems: NavItem[] = [
         { title: 'Dashboard', href: dashboard(), icon: LayoutGrid },
+        { title: 'Assistant', href: '/chat', icon: MessageCircle },
         { title: 'Transactions', href: '/transactions', icon: ArrowUpDown },
         { title: 'Accounts', href: '/accounts', icon: Wallet },
         {
             title: 'Notifications',
             href: '/notifications',
             icon: Bell,
-            badge: (unreadNotifications ?? 0) > 0 ? unreadNotifications : undefined,
+            badge:
+                (unreadNotifications ?? 0) > 0
+                    ? unreadNotifications
+                    : undefined,
         },
     ];
 
@@ -69,7 +77,9 @@ export function AppSidebar() {
         { title: 'Net Worth', href: '/net-worth', icon: Landmark },
     ];
 
-    const otherItems: NavItem[] = [{ title: 'Settings', href: '/settings', icon: Settings }];
+    const otherItems: NavItem[] = [
+        { title: 'Settings', href: '/settings', icon: Settings },
+    ];
 
     const groups: { label: string; items: NavItem[] }[] = [
         { label: 'Overview', items: overviewItems },
@@ -79,7 +89,11 @@ export function AppSidebar() {
     ];
 
     return (
-        <Sidebar collapsible="icon" variant="sidebar" className="border-r border-sidebar-border">
+        <Sidebar
+            collapsible="icon"
+            variant="sidebar"
+            className="border-r border-sidebar-border"
+        >
             <SidebarHeader className="p-3">
                 <SidebarMenu>
                     <SidebarMenuItem className="flex items-center gap-1">
@@ -98,7 +112,7 @@ export function AppSidebar() {
             <SidebarContent className="gap-0 px-1 py-2">
                 {groups.map((group) => (
                     <SidebarGroup key={group.label} className="py-1.5">
-                        <SidebarGroupLabel className="h-6 px-3 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground/70">
+                        <SidebarGroupLabel className="h-6 px-3 text-[11px] font-medium tracking-[0.06em] text-muted-foreground/70 uppercase">
                             {group.label}
                         </SidebarGroupLabel>
                         <NavMain items={group.items} />
@@ -108,7 +122,8 @@ export function AppSidebar() {
 
             <SidebarSeparator className="mx-4 group-data-[collapsible=icon]:mx-2" />
 
-            <SidebarFooter className="p-3">
+            <SidebarFooter className="gap-3 p-3">
+                <AiUsageCard />
                 <NavUser />
             </SidebarFooter>
         </Sidebar>
