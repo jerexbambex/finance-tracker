@@ -46,7 +46,7 @@ describe('two-factor accounts', function () {
         ]);
     });
 
-    function challenge(): string
+    function apiTwoFactorChallenge(): string
     {
         return test()->postJson('/api/v1/auth/login', ['email' => test()->user->email, 'password' => 'password'])
             ->assertOk()
@@ -56,14 +56,14 @@ describe('two-factor accounts', function () {
     }
 
     test('the password alone gives no tokens', function () {
-        challenge();
+        apiTwoFactorChallenge();
 
         expect($this->user->tokens()->count())->toBe(0);
     });
 
     test('a valid code completes the sign-in', function () {
         $this->postJson('/api/v1/auth/two-factor-challenge', [
-            'challengeToken' => challenge(),
+            'challengeToken' => apiTwoFactorChallenge(),
             'code' => app(Google2FA::class)->getCurrentOtp($this->secret),
         ])
             ->assertOk()
@@ -72,7 +72,7 @@ describe('two-factor accounts', function () {
     });
 
     test('a wrong code is refused and the challenge can be retried', function () {
-        $token = challenge();
+        $token = apiTwoFactorChallenge();
 
         $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => $token, 'code' => '000000'])
             ->assertUnprocessable()
@@ -85,17 +85,17 @@ describe('two-factor accounts', function () {
     });
 
     test('a recovery code works once', function () {
-        $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => challenge(), 'recoveryCode' => 'recovery-one'])
+        $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => apiTwoFactorChallenge(), 'recoveryCode' => 'recovery-one'])
             ->assertOk();
 
         expect($this->user->fresh()->recoveryCodes())->not->toContain('recovery-one');
 
-        $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => challenge(), 'recoveryCode' => 'recovery-one'])
+        $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => apiTwoFactorChallenge(), 'recoveryCode' => 'recovery-one'])
             ->assertUnprocessable();
     });
 
     test('a used or unknown challenge token is refused', function () {
-        $token = challenge();
+        $token = apiTwoFactorChallenge();
         $code = app(Google2FA::class)->getCurrentOtp($this->secret);
 
         $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => $token, 'recoveryCode' => 'recovery-two'])->assertOk();

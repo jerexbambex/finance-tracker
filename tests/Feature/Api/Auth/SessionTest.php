@@ -5,7 +5,7 @@ use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
 
-function signIn(User $user, string $device = 'phone'): array
+function apiSignIn(User $user, string $device = 'phone'): array
 {
     $data = test()->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password', 'deviceName' => $device])
         ->assertOk()
@@ -18,7 +18,7 @@ function signIn(User $user, string $device = 'phone'): array
 
 test('a refresh token is traded for a new pair and the old access token stops working', function () {
     $user = User::factory()->create();
-    $first = signIn($user);
+    $first = apiSignIn($user);
 
     $second = $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $first['refreshToken']])
         ->assertOk()
@@ -33,7 +33,7 @@ test('a refresh token is traded for a new pair and the old access token stops wo
 
 test('replaying a used refresh token ends that sign-in', function () {
     $user = User::factory()->create();
-    $first = signIn($user);
+    $first = apiSignIn($user);
     $second = $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $first['refreshToken']])->json('data');
 
     $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $first['refreshToken']])->assertUnauthorized();
@@ -44,7 +44,7 @@ test('replaying a used refresh token ends that sign-in', function () {
 
 test('expired or malformed refresh tokens are refused', function () {
     $user = User::factory()->create();
-    $session = signIn($user);
+    $session = apiSignIn($user);
     RefreshToken::query()->update(['expires_at' => now()->subMinute()]);
 
     $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $session['refreshToken']])->assertUnauthorized();
@@ -53,7 +53,7 @@ test('expired or malformed refresh tokens are refused', function () {
 });
 
 test('an access token expires after fifteen minutes', function () {
-    $session = signIn(User::factory()->create());
+    $session = apiSignIn(User::factory()->create());
 
     $this->travel(16)->minutes();
 
@@ -62,8 +62,8 @@ test('an access token expires after fifteen minutes', function () {
 
 test('signing out ends this device only', function () {
     $user = User::factory()->create();
-    $phone = signIn($user, 'phone');
-    $tablet = signIn($user, 'tablet');
+    $phone = apiSignIn($user, 'phone');
+    $tablet = apiSignIn($user, 'tablet');
 
     $this->withToken($phone['accessToken'])->postJson('/api/v1/auth/logout')->assertOk();
     app('auth')->forgetGuards();
@@ -79,7 +79,7 @@ test('signing out ends this device only', function () {
 test('an unverified user can ask for a new verification email', function () {
     Notification::fake();
     $user = User::factory()->unverified()->create();
-    $session = signIn($user);
+    $session = apiSignIn($user);
 
     $this->withToken($session['accessToken'])
         ->postJson('/api/v1/auth/email/verification-notification')
@@ -90,8 +90,8 @@ test('an unverified user can ask for a new verification email', function () {
 
 test('old refresh tokens are pruned a week after they expire', function () {
     $user = User::factory()->create();
-    signIn($user);
-    signIn($user);
+    apiSignIn($user);
+    apiSignIn($user);
     RefreshToken::query()->first()->update(['expires_at' => now()->subDays(8)]);
 
     $this->artisan('model:prune', ['--model' => [RefreshToken::class]]);

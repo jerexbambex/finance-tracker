@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\TransactionController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -32,6 +35,13 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
 });
 
 // Finance data: signed in, with a verified email, as on the web.
-Route::middleware(['auth:sanctum', 'verified'])->group(function () {
-    //
+Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function () {
+    Route::apiResource('accounts', AccountController::class);
+    Route::apiResource('categories', CategoryController::class)->except('show');
+
+    Route::get('/transactions/suggest-category', [TransactionController::class, 'suggestCategory'])
+        ->name('transactions.suggest-category');
+    Route::post('/transactions/bulk-delete', [TransactionController::class, 'bulkDestroy'])
+        ->name('transactions.bulk-delete');
+    Route::apiResource('transactions', TransactionController::class);
 });
