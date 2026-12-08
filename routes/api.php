@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\InsightsController;
 use App\Http\Controllers\Api\NotificationController;
@@ -71,6 +72,8 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::delete('/statements/{statement}', [StatementController::class, 'destroy'])->name('statements.destroy');
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/net-worth', [ForecastController::class, 'netWorth'])->name('net-worth');
+    Route::get('/cash-flow', [ForecastController::class, 'cashFlow'])->name('cash-flow');
     Route::get('/insights', [InsightsController::class, 'index'])->name('insights.index');
     Route::post('/insights/ai', [InsightsController::class, 'generateAi'])->name('insights.ai.generate');
     Route::get('/insights/ai', [InsightsController::class, 'aiStatus'])->name('insights.ai.status');
