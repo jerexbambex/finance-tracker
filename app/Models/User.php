@@ -8,6 +8,7 @@ use Filament\Panel;
 use Illuminate\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -63,7 +64,19 @@ class User extends Authenticatable implements FilamentUser
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'onboarding' => 'array',
+            'plan_assigned_at' => 'datetime',
         ];
+    }
+
+    /** A plan given from the admin panel; see App\Services\Billing\PlanAssignment. */
+    public function assignedPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'assigned_plan_id');
+    }
+
+    public function planAssignedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'plan_assigned_by');
     }
 
     public function aiUsageRecords()
@@ -150,8 +163,9 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
-     * The plan whose limits apply: the one behind an active (or cancelled but
-     * still paid-up) subscription, otherwise the default free plan.
+     * The plan whose limits apply: one assigned by an admin, else the one
+     * behind an active (or cancelled but still paid-up) subscription, else the
+     * default free plan.
      */
     public function plan(): Plan
     {
@@ -159,9 +173,28 @@ class User extends Authenticatable implements FilamentUser
             return $this->resolvedPlan;
         }
 
+        if ($this->assigned_plan_id && $this->assignedPlan) {
+            return $this->resolvedPlan = $this->assignedPlan;
+        }
+
         $subscription = $this->subscription('default');
         $plan = $subscription?->valid() ? Plan::forStripePrice($subscription->stripe_price) : null;
 
         return $this->resolvedPlan = $plan ?? Plan::defaultPlan();
+    }
+
+    /** Reloading the user must not keep serving the plan cached before it. */
+    public function refresh()
+    {
+        $this->forgetPlan();
+
+        return parent::refresh();
+    }
+
+    /** Drops the plan cached by plan(), after the assignment or subscription changes. */
+    public function forgetPlan(): void
+    {
+        $this->resolvedPlan = null;
+        $this->unsetRelation('assignedPlan');
     }
 }

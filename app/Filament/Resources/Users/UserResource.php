@@ -85,6 +85,8 @@ class UserResource extends Resource
             RelationManagers\TransactionsRelationManager::class,
             RelationManagers\BudgetsRelationManager::class,
             RelationManagers\GoalsRelationManager::class,
+            RelationManagers\SubscriptionsRelationManager::class,
+            RelationManagers\AiUsageRecordsRelationManager::class,
         ];
     }
 

@@ -55,6 +55,9 @@ interface Props {
     usage: Usage;
     subscription: { cancelled: boolean; ends_at: string | null } | null;
     billingAvailable: boolean;
+    // Set by Penniepal from the admin panel; overrides any subscription, so
+    // buying a plan meanwhile would change nothing.
+    assignedPlan: boolean;
 }
 
 type Interval = 'month' | 'year';
@@ -69,6 +72,7 @@ export default function Billing({
     usage,
     subscription,
     billingAvailable,
+    assignedPlan,
 }: Props) {
     const [interval, setInterval] = useState<Interval>('month');
     const [busy, setBusy] = useState<string | null>(null);
@@ -267,9 +271,11 @@ export default function Billing({
                 <SettingsRow
                     title="Plans"
                     description={
-                        billingAvailable
-                            ? `Prices in ${currency}. Pay by card through Stripe; cancel any time.`
-                            : 'Paid plans are coming soon.'
+                        assignedPlan
+                            ? 'Your plan was set by Penniepal, so there’s nothing to pay. Contact support to change it.'
+                            : billingAvailable
+                              ? `Prices in ${currency}. Pay by card through Stripe; cancel any time.`
+                              : 'Paid plans are coming soon.'
                     }
                 >
                     <div className="space-y-4">
@@ -381,6 +387,7 @@ export default function Billing({
                                                 size="sm"
                                                 className="rounded-lg text-xs"
                                                 disabled={
+                                                    assignedPlan ||
                                                     !billingAvailable ||
                                                     !plan.purchasable ||
                                                     price(plan) === 0 ||

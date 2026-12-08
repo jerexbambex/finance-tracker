@@ -43,6 +43,7 @@ class BillingController extends Controller
                 'ends_at' => $subscription->ends_at?->toDateString(),
             ] : null,
             'billingAvailable' => PlanStripeSync::configured(),
+            'assignedPlan' => $user->assigned_plan_id !== null,
         ]);
     }
 
@@ -53,6 +54,12 @@ class BillingController extends Controller
             'interval' => ['required', Rule::in(Plan::INTERVALS)],
         ]);
         $user = $request->user();
+
+        // An admin-assigned plan overrides any subscription, so a purchase would change nothing.
+        if ($user->assigned_plan_id !== null) {
+            return back()->with('error', 'Your plan was set by Penniepal. Contact support to change it.');
+        }
+
         $plan = Plan::findOrFail($validated['plan_id']);
         $priceId = $plan->stripePriceId(Plan::currencyFor($user), $validated['interval']);
 

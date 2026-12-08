@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ActivityLogs\Tables;
 
 use App\Filament\Resources\ActivityLogs\ActivityResource;
+use App\Services\Billing\PlanAssignment;
 use App\Support\ActivityLog\LoginActivityLogger;
 use App\Support\ActivityLog\NotificationActivityLogger;
 use App\Support\ActivityLog\ResourceActivityObserver;
@@ -33,6 +34,7 @@ class ActivitiesTable
             config('activitylog.default_log_name') => 'warning',
             LoginActivityLogger::LOG_NAME => 'danger',
             NotificationActivityLogger::LOG_NAME => 'gray',
+            PlanAssignment::LOG_NAME => 'info',
         ];
     }
 
