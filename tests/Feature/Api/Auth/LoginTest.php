@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Sleep;
 use Laravel\Fortify\Fortify;
 use PragmaRX\Google2FA\Google2FA;
 
@@ -104,5 +106,52 @@ describe('two-factor accounts', function () {
             ->assertUnauthorized();
         $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => 'made-up', 'code' => $code])
             ->assertUnauthorized();
+    });
+    test('a challenge is thrown away after 5 wrong codes', function () {
+        $token = apiTwoFactorChallenge();
+
+        foreach (range(1, 5) as $attempt) {
+            $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => $token, 'code' => '000000'])
+                ->assertUnprocessable();
+        }
+
+        $this->travel(61)->seconds(); // past the per-token request limit
+
+        $this->postJson('/api/v1/auth/two-factor-challenge', [
+            'challengeToken' => $token,
+            'code' => app(Google2FA::class)->getCurrentOtp($this->secret),
+        ])->assertUnauthorized();
+    });
+
+    test('wrong codes are limited per account, whichever challenge they come through', function () {
+        foreach (range(1, 2) as $challenge) {
+            $token = apiTwoFactorChallenge();
+
+            foreach (range(1, 5) as $attempt) {
+                $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => $token, 'recoveryCode' => 'guess'])
+                    ->assertUnprocessable();
+            }
+        }
+
+        $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => apiTwoFactorChallenge(), 'recoveryCode' => 'recovery-one'])
+            ->assertTooManyRequests()
+            ->assertHeader('Retry-After');
+
+        expect($this->user->tokens()->count())->toBe(0)
+            ->and($this->user->fresh()->recoveryCodes())->toContain('recovery-one');
+    });
+
+    test('a challenge is checked one request at a time per account', function () {
+        Sleep::fake(syncWithCarbon: true);
+        $token = apiTwoFactorChallenge();
+        $inFlight = Cache::lock('api-2fa-lock:'.$this->user->id, 10);
+        $inFlight->get();
+
+        $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => $token, 'recoveryCode' => 'recovery-one'])
+            ->assertTooManyRequests();
+
+        $inFlight->forceRelease();
+        $this->postJson('/api/v1/auth/two-factor-challenge', ['challengeToken' => $token, 'recoveryCode' => 'recovery-one'])
+            ->assertOk();
     });
 });

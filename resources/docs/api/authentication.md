@@ -86,7 +86,9 @@ Finishes a sign-in for an account with two-factor authentication. Send the `chal
 }
 ```
 
-Answers with a [token response](#token-response). A wrong code answers `422` and the challenge can be tried again; a recovery code works only once. After 5 minutes the challenge expires and answers `401`: start again from `/auth/login`.
+Answers with a [token response](#token-response). A wrong code answers `422` and the challenge can be tried again, up to 5 wrong codes; after that, or after 5 minutes, it answers `401`: start again from `/auth/login`. A recovery code works only once.
+
+An account takes at most 10 wrong codes an hour, across all its sign-ins. Past that the challenge answers `429` with a `Retry-After` header, even for a right code. If two requests for the same account arrive at once, the second waits for the first and may answer `429`: try again.
 
 ### POST /auth/refresh
 
@@ -114,4 +116,4 @@ Sends a new verification email. Limited to 6 a minute.
 
 ## Rate limits
 
-Register, login, two-factor and refresh allow 5 attempts a minute per email (or token) and IP address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds.
+Register, login, two-factor and refresh allow 5 attempts a minute per email (or token) and IP address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).

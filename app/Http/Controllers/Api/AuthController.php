@@ -13,10 +13,12 @@ use App\Models\RefreshToken;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
@@ -32,6 +34,12 @@ class AuthController extends Controller
 {
     /** Minutes a user has to answer the two-factor challenge after their password. */
     private const CHALLENGE_TTL_MINUTES = 5;
+
+    /** Wrong codes one challenge takes before it is thrown away. */
+    private const MAX_CODE_FAILURES_PER_CHALLENGE = 5;
+
+    /** Wrong codes one account takes in an hour, across all its challenges. */
+    private const MAX_CODE_FAILURES_PER_HOUR = 10;
 
     public function register(RegisterRequest $request, CreateNewUser $creator): JsonResponse
     {
@@ -62,6 +70,7 @@ class AuthController extends Controller
             Cache::put($this->challengeKey($challengeToken), [
                 'user_id' => $user->id,
                 'device_name' => $request->validated('deviceName'),
+                'expires_at' => now()->addMinutes(self::CHALLENGE_TTL_MINUTES)->getTimestamp(),
             ], now()->addMinutes(self::CHALLENGE_TTL_MINUTES));
 
             return response()->apiSuccess([
@@ -80,32 +89,73 @@ class AuthController extends Controller
         $challenge = Cache::get($key);
         $user = $challenge === null ? null : User::find($challenge['user_id']);
 
-        if ($user === null || $user->two_factor_secret === null) {
-            return response()->apiError('This sign-in has expired. Please sign in again.', 401);
+        if ($user === null) {
+            return $this->challengeExpired();
         }
 
-        $code = $request->validated('code');
-        $recoveryCode = $request->validated('recoveryCode');
+        // Wrong codes count against the account, not just the token or IP, so signing in
+        // again from other addresses can't buy more guesses at the 6-digit code.
+        $limiterKey = 'api-2fa-user:'.$user->id;
 
-        if ($code !== null) {
-            $valid = $provider->verify(Fortify::currentEncrypter()->decrypt($user->two_factor_secret), $code);
-        } else {
-            $valid = collect($user->recoveryCodes())->contains(fn (string $stored) => hash_equals($stored, $recoveryCode));
-
-            if ($valid) {
-                $user->replaceRecoveryCode($recoveryCode);
-            }
+        if (RateLimiter::tooManyAttempts($limiterKey, self::MAX_CODE_FAILURES_PER_HOUR)) {
+            return response()->apiError('Too many wrong codes. Please try again later.', 429)
+                ->header('Retry-After', (string) RateLimiter::availableIn($limiterKey));
         }
 
-        if (! $valid) {
-            throw ValidationException::withMessages([
-                $code !== null ? 'code' : 'recoveryCode' => [__('The provided two factor authentication code was invalid.')],
-            ]);
+        // One check at a time per account, so the same challenge token or recovery code
+        // sent twice at once can't sign in twice.
+        try {
+            return Cache::lock('api-2fa-lock:'.$user->id, 10)->block(5, function () use ($request, $provider, $key, $user, $limiterKey) {
+                $challenge = Cache::get($key);
+                $user->refresh();
+
+                if ($challenge === null || $user->two_factor_secret === null) {
+                    return $this->challengeExpired();
+                }
+
+                $code = $request->validated('code');
+                $recoveryCode = $request->validated('recoveryCode');
+
+                if ($code !== null) {
+                    $valid = $provider->verify(Fortify::currentEncrypter()->decrypt($user->two_factor_secret), $code);
+                } else {
+                    $valid = collect($user->recoveryCodes())->contains(fn (string $stored) => hash_equals($stored, $recoveryCode));
+
+                    if ($valid) {
+                        $user->replaceRecoveryCode($recoveryCode);
+                    }
+                }
+
+                if (! $valid) {
+                    RateLimiter::hit($limiterKey, 3600);
+
+                    // A challenge only takes so many wrong codes; after that, sign in again.
+                    $challenge['failures'] = ($challenge['failures'] ?? 0) + 1;
+
+                    if ($challenge['failures'] >= self::MAX_CODE_FAILURES_PER_CHALLENGE) {
+                        Cache::forget($key);
+                    } else {
+                        Cache::put($key, $challenge, now()->addSeconds(max(1, ($challenge['expires_at'] ?? 0) - now()->getTimestamp())));
+                    }
+
+                    throw ValidationException::withMessages([
+                        $code !== null ? 'code' : 'recoveryCode' => [__('The provided two factor authentication code was invalid.')],
+                    ]);
+                }
+
+                Cache::forget($key);
+                RateLimiter::clear($limiterKey);
+
+                return response()->apiSuccess($this->tokenPayload($user, $challenge['device_name']));
+            });
+        } catch (LockTimeoutException) {
+            return response()->apiError('Another sign-in is in progress. Please try again.', 429)->header('Retry-After', '5');
         }
+    }
 
-        Cache::forget($key);
-
-        return response()->apiSuccess($this->tokenPayload($user, $challenge['device_name']));
+    private function challengeExpired(): JsonResponse
+    {
+        return response()->apiError('This sign-in has expired. Please sign in again.', 401);
     }
 
     public function refresh(RefreshRequest $request): JsonResponse

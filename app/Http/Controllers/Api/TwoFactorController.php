@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Actions\ConfirmTwoFactorAuthentication;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
@@ -43,6 +42,10 @@ class TwoFactorController extends ApiController
         $validated = $request->validate(['code' => ['required', 'string']]);
         $user = $request->user();
 
+        if ($user->two_factor_confirmed_at !== null) {
+            return response()->apiError('Two-factor authentication is already on.', 409);
+        }
+
         if (empty($user->two_factor_secret)) {
             return response()->apiError('Start two-factor setup first.', 409);
         }
@@ -56,15 +59,23 @@ class TwoFactorController extends ApiController
     {
         $this->confirmPassword($request);
 
-        return response()->apiSuccess(['recoveryCodes' => $this->confirmedUser($request)->recoveryCodes()]);
+        if (! $this->isOn($request)) {
+            return $this->notOn();
+        }
+
+        return response()->apiSuccess(['recoveryCodes' => $request->user()->recoveryCodes()]);
     }
 
     /** Replaces the recovery codes; the old ones stop working. */
     public function regenerateRecoveryCodes(Request $request, GenerateNewRecoveryCodes $generate): JsonResponse
     {
         $this->confirmPassword($request);
-        $user = $this->confirmedUser($request);
 
+        if (! $this->isOn($request)) {
+            return $this->notOn();
+        }
+
+        $user = $request->user();
         $generate($user);
 
         return response()->apiSuccess(['recoveryCodes' => $user->fresh()->recoveryCodes()]);
@@ -84,14 +95,13 @@ class TwoFactorController extends ApiController
         $request->validate(['password' => ['required', 'string', 'current_password:sanctum']]);
     }
 
-    private function confirmedUser(Request $request)
+    private function isOn(Request $request): bool
     {
-        $user = $request->user();
+        return $request->user()->two_factor_confirmed_at !== null;
+    }
 
-        if ($user->two_factor_confirmed_at === null) {
-            throw ValidationException::withMessages(['password' => 'Two-factor authentication is not on.']);
-        }
-
-        return $user;
+    private function notOn(): JsonResponse
+    {
+        return response()->apiError('Two-factor authentication is not on.', 409);
     }
 }
