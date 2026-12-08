@@ -35,6 +35,10 @@ test('a file that is not a backup is refused', function () {
     $this->post('/api/v1/backups/restore', ['file' => UploadedFile::fake()->createWithContent('backup.json', '{"hello":1}')], ['Accept' => 'application/json'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('file');
+
+    $this->post('/api/v1/backups/restore', ['file' => UploadedFile::fake()->create('backup.json', 8193, 'application/json')], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('file');
 });
 
 test('testimonials are written for review, listed and deleted by their author only', function () {

@@ -94,8 +94,11 @@ test('import needs one of the user\'s accounts', function () {
     expect(Transaction::count())->toBe(0);
 });
 
-test('only supported files can be uploaded', function () {
+test('only supported files up to 8 MB can be uploaded', function () {
     $this->post('/api/v1/statements', ['file' => UploadedFile::fake()->create('photo.png', 10)], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('file');
+    $this->post('/api/v1/statements', ['file' => UploadedFile::fake()->create('statement.pdf', 8193)], ['Accept' => 'application/json'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('file');
 });

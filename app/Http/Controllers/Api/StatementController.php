@@ -25,7 +25,7 @@ class StatementController extends ApiController
         $request->validate([
             // By extension, not sniffed type: some banks' ".xls" files are HTML
             // and CSVs sniff as plain text. The readers check the contents.
-            'file' => ['required', 'file', 'extensions:'.implode(',', StatementReader::EXTENSIONS), 'max:10240'],
+            'file' => ['required', 'file', 'extensions:'.implode(',', StatementReader::EXTENSIONS), 'max:8192'], // 8 MB
         ]);
 
         $id = $this->uploads->store($request->user(), $request->file('file'));

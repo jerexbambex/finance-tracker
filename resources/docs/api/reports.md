@@ -59,7 +59,7 @@ A full backup as one JSON file: accounts, categories, budgets, goals, recurring 
 
 ### POST /backups/restore
 
-Restores a backup from `GET /exports/all-data`. Send it as `multipart/form-data` in `file` (JSON, up to 50 MB).
+Restores a backup from `GET /exports/all-data`. Send it as `multipart/form-data` in `file` (JSON, up to 8 MB).
 
 Only what isn't already in the account is added, so restoring the same file twice changes nothing. Answers with what was added in each section:
 

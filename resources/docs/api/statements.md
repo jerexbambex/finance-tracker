@@ -1,4 +1,4 @@
-Import a bank statement into an account in three steps: upload the file once, preview how it will be read, then import. CSV, Excel (`xlsx`, `xls`, `ods`) and PDF statements work, up to 10 MB.
+Import a bank statement into an account in three steps: upload the file once, preview how it will be read, then import. CSV, Excel (`xlsx`, `xls`, `ods`) and PDF statements work, up to 8 MB.
 
 CSV and Excel files are read straight away. **PDFs are read by AI in the background**, take a few seconds to a minute, and count towards the plan's monthly statement reads (see [Plan & usage](/docs/api/plan)). Reading the same PDF again is free.
 
