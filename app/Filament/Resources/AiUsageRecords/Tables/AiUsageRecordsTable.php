@@ -13,7 +13,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AiUsageRecordsTable
 {
-    public static function configure(Table $table): Table
+    /** $forOneUser drops the user column and filter, for the ledger on a user's own page. */
+    public static function configure(Table $table, bool $forOneUser = false): Table
     {
         $dollars = fn ($state) => '$'.number_format(((int) $state) / 1_000_000, 4);
 
@@ -21,7 +22,7 @@ class AiUsageRecordsTable
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('created_at')->label('When')->dateTime()->sortable(),
-                TextColumn::make('user.email')->label('User')->searchable(),
+                TextColumn::make('user.email')->label('User')->searchable()->visible(! $forOneUser),
                 TextColumn::make('feature')->badge()->formatStateUsing(fn ($state) => AiUsageRecord::FEATURES[$state] ?? $state),
                 TextColumn::make('model')->toggleable(),
                 TextColumn::make('input_tokens')->label('Input')->numeric()->sortable()
@@ -35,7 +36,7 @@ class AiUsageRecordsTable
             ])
             ->filters([
                 SelectFilter::make('feature')->options(AiUsageRecord::FEATURES),
-                SelectFilter::make('user')->relationship('user', 'email')->searchable(),
+                SelectFilter::make('user')->relationship('user', 'email')->searchable()->visible(! $forOneUser),
                 Filter::make('period')
                     ->schema([
                         DatePicker::make('from')->default(now()->startOfMonth()),
