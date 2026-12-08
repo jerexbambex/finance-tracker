@@ -1,0 +1,431 @@
+<?php
+
+use App\Jobs\ExtractPdfStatement;
+use App\Models\Account;
+use App\Models\Category;
+use App\Models\StatementExtraction;
+use App\Models\Transaction;
+use App\Services\CsvTransactionParser;
+use App\Services\Statements\PdfStatementExtractor;
+use App\Services\Statements\PdfStatementImports;
+use App\Services\Statements\UnreadableStatement;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
+// Uploaded PDFs are written to the local disk; keep test runs from leaving them behind.
+beforeEach(fn () => Storage::fake('local'));
+
+function statementAccount(): Account
+{
+    return Account::factory()->create(['currency' => 'NGN', 'balance' => 0]);
+}
+
+function fakePdf(string $body = 'statement'): UploadedFile
+{
+    return UploadedFile::fake()->createWithContent('statement.pdf', "%PDF-1.7\n{$body}\n%%EOF");
+}
+
+/**
+ * @param  list<list<mixed>>  $rows
+ */
+function xlsxUpload(array $rows, ?callable $format = null): UploadedFile
+{
+    $book = new Spreadsheet;
+    $book->getActiveSheet()->fromArray($rows, null, 'A1', true);
+    if ($format) {
+        $format($book->getActiveSheet());
+    }
+    $path = tempnam(sys_get_temp_dir(), 'xlsx');
+    (new Xlsx($book))->save($path);
+
+    return new UploadedFile($path, 'statement.xlsx', null, null, true);
+}
+
+const PREAMBLE = "ACCESS BANK PLC\nAccount Name,ADA OKAFOR\nAccount Number,0123456789\nPeriod,01/10/2026 - 31/10/2026\nOpening Balance,\"100,000.00\"\n\n";
+
+// ── Header row behind a bank's preamble ─────────────────────────────────────
+
+test('finds the table header below the bank preamble', function () {
+    $parser = new CsvTransactionParser;
+    $file = UploadedFile::fake()->createWithContent('s.csv', PREAMBLE
+        ."Trans Date,Value Date,Narration,Debit,Credit,Balance\n25/10/2026,25/10/2026,POS Shoprite,4500,,95500\n");
+    $rows = $parser->read($file->getRealPath());
+
+    expect($parser->locateHeader($rows))->toBe(5);
+});
+
+test('a file that starts with its header or with data keeps its first row', function (array $rows) {
+    expect((new CsvTransactionParser)->locateHeader($rows))->toBe(0);
+})->with([
+    'header first' => [[['Date', 'Description', 'Amount'], ['2026-10-01', 'Coffee', '-3']]],
+    'no header' => [[['2026-10-01', 'Coffee', '-3'], ['2026-10-02', 'Tea', '-2']]],
+]);
+
+test('imports a CSV whose table starts below the preamble, with real line numbers', function () {
+    $account = statementAccount();
+    $csv = PREAMBLE."Trans Date,Narration,Debit,Credit,Balance\n"
+        ."25/10/2026,POS Shoprite,\"4,500.00\",,95500\n"
+        ."not a date,Broken,1,,0\n";
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => UploadedFile::fake()->createWithContent('s.csv', $csv), 'account_id' => $account->id])
+        ->assertOk()
+        ->assertJsonPath('source', 'csv')
+        ->assertJsonPath('columns', ['Trans Date', 'Narration', 'Debit', 'Credit', 'Balance'])
+        ->assertJsonPath('rows.0.description', 'POS Shoprite')
+        ->assertJsonPath('rows.1.ok', false)
+        // 5 preamble rows (the blank line isn't counted), header on 6, data from 7.
+        ->assertJsonPath('rows.1.line', 8);
+});
+
+// ── Excel ───────────────────────────────────────────────────────────────────
+
+test('imports an Excel statement, reading real date cells without guessing day order', function () {
+    $account = statementAccount();
+    $file = xlsxUpload([
+        ['GTBank Statement'],
+        ['Account', '0123456789'],
+        [],
+        ['Trans. Date', 'Remarks', 'Debits', 'Credits', 'Balance'],
+        [Date::PHPToExcel(new DateTime('2026-10-03')), 'POS Shoprite Lekki', 4500.5, null, 95499.5],
+        [Date::PHPToExcel(new DateTime('2026-10-04')), 'Salary October', null, 250000, 345499.5],
+    ], fn ($sheet) => $sheet->getStyle('A5:A6')->getNumberFormat()->setFormatCode('dd/mm/yyyy'));
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $file, 'account_id' => $account->id])
+        ->assertRedirect(route('import.index'))
+        ->assertSessionHas('success');
+
+    $rows = Transaction::where('account_id', $account->id)->orderBy('transaction_date')->get();
+    expect($rows)->toHaveCount(2)
+        ->and($rows[0]->transaction_date->toDateString())->toBe('2026-10-03')
+        ->and($rows[0]->type)->toBe('expense')
+        ->and($rows[0]->amount)->toEqual(4500.5)
+        ->and($rows[1]->type)->toBe('income')
+        ->and($rows[1]->amount)->toEqual(250000);
+});
+
+test('rejects a file that claims to be Excel but is not', function () {
+    $account = statementAccount();
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), [
+            'file' => UploadedFile::fake()->createWithContent('statement.xlsx', 'definitely not a spreadsheet'),
+        ], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('file');
+});
+
+test('rejects unsupported file types', function () {
+    $account = statementAccount();
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), [
+            'file' => UploadedFile::fake()->createWithContent('statement.docx', 'x'),
+        ], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('file');
+});
+
+// ── PDF ─────────────────────────────────────────────────────────────────────
+
+function mockExtractor(array $transactions, ?bool $reconciles = true, int $times = 1): void
+{
+    $rows = [PdfStatementExtractor::HEADERS, ...$transactions];
+    test()->mock(PdfStatementExtractor::class)
+        ->shouldReceive('extract')->times($times)
+        ->andReturn(['rows' => $rows, 'reconciles' => $reconciles, 'currency' => 'NGN']);
+}
+
+test('a PDF is read on the queue, then previewed and imported like any statement', function () {
+    $account = statementAccount();
+    mockExtractor([
+        ['2026-10-03', 'POS Shoprite Lekki', '4500.00', ''],
+        ['2026-10-04', 'Salary October', '', '250000.00'],
+    ]);
+    $pdf = fakePdf();
+    $preview = fn () => $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id]);
+
+    // First upload starts the job (sync in tests) and reports it as running.
+    $preview()->assertStatus(202)->assertJsonPath('status', 'processing');
+
+    // The same file again gets the cached rows: Claude is called once in total.
+    $preview()->assertOk()
+        ->assertJsonPath('source', 'pdf')
+        ->assertJsonPath('reconciles', true)
+        ->assertJsonPath('statement_currency', 'NGN')
+        ->assertJsonPath('settings.mapping.debit', 2)
+        ->assertJsonPath('settings.mapping.credit', 3)
+        ->assertJsonPath('settings.date_order', 'ymd')
+        ->assertJsonPath('summary.valid', 2);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertSessionHas('success');
+
+    expect(Transaction::where('account_id', $account->id)->count())->toBe(2)
+        // The uploaded PDF is deleted once it has been read.
+        ->and(Storage::disk('local')->allFiles('statement-imports'))->toBe([]);
+});
+
+test('importing a PDF that is still being read asks the user to wait', function () {
+    Queue::fake();
+    $account = statementAccount();
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => fakePdf(), 'account_id' => $account->id])
+        ->assertSessionHasErrors('file');
+
+    Queue::assertPushed(ExtractPdfStatement::class, 1);
+    expect(Transaction::count())->toBe(0);
+});
+
+test('two quick previews of a new PDF start only one read', function () {
+    Queue::fake();
+    $account = statementAccount();
+    $pdf = fakePdf();
+
+    foreach (range(1, 3) as $_) {
+        $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf])->assertStatus(202);
+    }
+
+    Queue::assertPushed(ExtractPdfStatement::class, 1);
+});
+
+test('a PDF Claude cannot read shows its error, and a retry later reads it again', function () {
+    $account = statementAccount();
+    $this->mock(PdfStatementExtractor::class)
+        ->shouldReceive('extract')->once()
+        ->andThrow(new UnreadableStatement('No transactions were found in this PDF. Is it a bank statement?'));
+    $pdf = fakePdf();
+
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf])->assertStatus(202);
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.file.0', 'No transactions were found in this PDF. Is it a bank statement?');
+
+    // Without asking, the failure is shown again rather than paying for another read...
+    Queue::fake();
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf], ['Accept' => 'application/json'])
+        ->assertUnprocessable();
+    Queue::assertNothingPushed();
+
+    // ..."Try again" reads it afresh straight away...
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf, 'retry' => true])->assertStatus(202);
+    Queue::assertPushed(ExtractPdfStatement::class, 1);
+});
+
+test('a failed PDF read is forgotten after a few minutes', function () {
+    $account = statementAccount();
+    $this->mock(PdfStatementExtractor::class)
+        ->shouldReceive('extract')->once()
+        ->andThrow(new UnreadableStatement('No transactions were found in this PDF. Is it a bank statement?'));
+    $pdf = fakePdf();
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf])->assertStatus(202);
+
+    $this->travel(6)->minutes();
+    Queue::fake();
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf])->assertStatus(202);
+    Queue::assertPushed(ExtractPdfStatement::class, 1);
+});
+
+test('PDF results are kept per user', function () {
+    $first = statementAccount();
+    $second = statementAccount();
+    mockExtractor([['2026-10-03', 'POS Shoprite', '4500.00', '']], times: 2);
+    $pdf = fakePdf();
+
+    $this->actingAs($first->user)->post(route('import.preview'), ['file' => $pdf])->assertStatus(202);
+    // Another user uploading the identical file doesn't see the first user's result.
+    $this->actingAs($second->user)->post(route('import.preview'), ['file' => $pdf])->assertStatus(202);
+});
+
+test('limits how many new PDFs a user can have read per day', function () {
+    Queue::fake();
+    $account = statementAccount();
+    RateLimiter::increment("statement-pdf:{$account->user->id}", 86400, PdfStatementImports::DAILY_LIMIT);
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => fakePdf()], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('file');
+
+    Queue::assertNothingPushed();
+});
+
+test('a file named .pdf that is not a PDF is rejected without calling Claude', function () {
+    Queue::fake();
+    $account = statementAccount();
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), [
+            'file' => UploadedFile::fake()->createWithContent('statement.pdf', 'Date,Description,Amount'),
+        ], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.file.0', 'This file is not a PDF.');
+
+    Queue::assertNothingPushed();
+});
+
+test('a password-protected PDF asks for its password when it cannot be opened', function () {
+    Queue::fake();
+    $account = statementAccount();
+
+    $response = $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => fakePdf('trailer << /Encrypt 5 0 R >>')], ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('file');
+
+    // With qpdf installed the page asks for the password; without it, the user is told to save an unprotected copy.
+    expect($response->json('errors.password.0'))->toBeIn(['password_required', null]);
+    Queue::assertNothingPushed();
+});
+
+// ── The extractor's output ──────────────────────────────────────────────────
+
+test('extracted PDF rows parse as the fixed Date / Description / Money out / Money in table', function () {
+    $parser = new CsvTransactionParser;
+    $rows = [PdfStatementExtractor::HEADERS, ['2026-10-03', 'Airtime MTN', '1000.00', '']];
+    $guess = $parser->guess($rows);
+
+    expect($guess['mapping'])->toMatchArray(['date' => 0, 'description' => 1, 'debit' => 2, 'credit' => 3, 'amount' => null])
+        ->and($parser->parseRow($rows[1], $guess['mapping'], $guess['date_order']))
+        ->toMatchArray(['ok' => true, 'date' => '2026-10-03', 'amount' => 1000.0, 'type' => 'expense']);
+});
+
+// ── Paying for each statement once ──────────────────────────────────────────
+
+function pdfWithMetadata(string $created, string $id): UploadedFile
+{
+    $body = "%PDF-1.4\n1 0 obj << /Producer (Bank) /CreationDate (D:{$created}) >> endobj\n"
+        ."2 0 obj << /Length 20 >> stream\nBT (Statement) Tj ET\nendstream endobj\n"
+        ."xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \ntrailer << /ID [<{$id}> <{$id}>] >>\nstartxref\n123\n%%EOF";
+
+    return UploadedFile::fake()->createWithContent('statement.pdf', $body);
+}
+
+test('the same statement downloaded again is not read twice', function () {
+    $account = statementAccount();
+    mockExtractor([['2026-10-03', 'POS Shoprite', '4500.00', '']]);
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => pdfWithMetadata('20261207100029', 'AAAA1111')])
+        ->assertStatus(202);
+
+    // A fresh download: new timestamps and document id, same statement.
+    Queue::fake();
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => pdfWithMetadata('20261208153000', 'BBBB2222')])
+        ->assertOk()
+        ->assertJsonPath('summary.valid', 1);
+    Queue::assertNothingPushed();
+});
+
+test('a different statement is read even when it looks alike', function () {
+    $account = statementAccount();
+    mockExtractor([['2026-10-03', 'POS Shoprite', '4500.00', '']]);
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => fakePdf('October')])->assertStatus(202);
+
+    Queue::fake();
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => fakePdf('November')])->assertStatus(202);
+    Queue::assertPushed(ExtractPdfStatement::class, 1);
+});
+
+test('stored reads are encrypted, record their token usage and expire after the retention period', function () {
+    $account = statementAccount();
+    test()->mock(PdfStatementExtractor::class)->shouldReceive('extract')->once()->andReturn([
+        'rows' => [PdfStatementExtractor::HEADERS, ['2026-10-03', 'POS Shoprite', '4500.00', '', '']],
+        'reconciles' => null, 'currency' => 'NGN', 'model' => 'claude-opus-5-5', 'input_tokens' => 4200, 'output_tokens' => 900,
+    ]);
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => fakePdf()])->assertStatus(202);
+
+    $stored = StatementExtraction::sole();
+    expect($stored->input_tokens)->toBe(4200)
+        ->and($stored->output_tokens)->toBe(900)
+        ->and(DB::table('statement_extractions')->value('rows'))->not->toContain('Shoprite');
+
+    $this->travel(StatementExtraction::RETENTION_DAYS + 1)->days();
+    $this->artisan('model:prune', ['--model' => [StatementExtraction::class]]);
+    expect(StatementExtraction::count())->toBe(0);
+});
+
+// ── Category suggestions ────────────────────────────────────────────────────
+
+test('the PDF read is given the user\'s active categories to choose from', function () {
+    $account = statementAccount();
+    Category::create(['user_id' => $account->user_id, 'name' => 'Side Hustle', 'type' => 'income', 'is_active' => true]);
+    Category::create(['user_id' => $account->user_id, 'name' => 'Old Stuff', 'type' => 'expense', 'is_active' => false]);
+
+    test()->mock(PdfStatementExtractor::class)->shouldReceive('extract')->once()
+        ->withArgs(fn ($pdf, $categories) => in_array('Side Hustle', $categories['income'], true)
+            && ! in_array('Old Stuff', $categories['expense'], true))
+        ->andReturn(['rows' => [PdfStatementExtractor::HEADERS, ['2026-10-03', 'X', '1.00', '', '']], 'reconciles' => null, 'currency' => null]);
+
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => fakePdf()])->assertStatus(202);
+});
+
+test('a PDF row uses the read\'s category, but the user\'s own history comes first', function () {
+    $account = statementAccount();
+    $food = Category::create(['user_id' => null, 'name' => 'Food & Dining', 'type' => 'expense', 'is_active' => true]);
+    $transport = Category::create(['user_id' => null, 'name' => 'Transportation', 'type' => 'expense', 'is_active' => true]);
+    $mine = Category::create(['user_id' => $account->user_id, 'name' => 'Lunch', 'type' => 'expense', 'is_active' => true]);
+    Transaction::factory()->create([
+        'user_id' => $account->user_id, 'account_id' => $account->id, 'category_id' => $mine->id,
+        'type' => 'expense', 'description' => 'Mama Put Ikeja', 'transaction_date' => '2026-09-01',
+    ]);
+    mockExtractor([
+        ['2026-10-03', 'Bolt ride', '2500.00', '', 'Transportation'],
+        ['2026-10-04', 'Mama Put Ikeja', '1500.00', '', 'Food & Dining'],
+        ['2026-10-05', 'Something odd', '100.00', '', 'Made Up Category'],
+    ]);
+    $pdf = fakePdf();
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])->assertStatus(202);
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertOk()
+        ->assertJsonPath('rows.0.category', 'Transportation')
+        ->assertJsonPath('rows.0.category_source', 'statement')
+        ->assertJsonPath('rows.1.category', 'Lunch')
+        ->assertJsonPath('rows.1.category_source', 'history')
+        ->assertJsonPath('rows.2.category', null);
+
+    $this->actingAs($account->user)->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id]);
+
+    $byDescription = Transaction::where('account_id', $account->id)->pluck('category_id', 'description');
+    expect($byDescription['Bolt ride'])->toBe($transport->id)
+        ->and(Transaction::where('description', 'Mama Put Ikeja')->latest('transaction_date')->value('category_id'))->toBe($mine->id)
+        ->and($byDescription['Something odd'])->toBeNull()
+        // A suggestion never creates a category.
+        ->and(Category::where('name', 'Made Up Category')->exists())->toBeFalse()
+        ->and($food->exists)->toBeTrue();
+});
+
+test('a first CSV import gets categories from well-known words', function () {
+    $account = statementAccount();
+    $transport = Category::create(['user_id' => null, 'name' => 'Transportation', 'type' => 'expense', 'is_active' => true]);
+    $salary = Category::create(['user_id' => null, 'name' => 'Salary', 'type' => 'income', 'is_active' => true]);
+    $csv = "Date,Description,Amount\n2026-10-01,UBER *TRIP 8821,-3500\n2026-10-02,ACME LTD SALARY OCT,250000\n2026-10-03,Taxidermy shop,-10\n";
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => UploadedFile::fake()->createWithContent('s.csv', $csv)])
+        ->assertJsonPath('rows.0.category', 'Transportation')
+        ->assertJsonPath('rows.0.category_source', 'keyword')
+        ->assertJsonPath('rows.2.category', null); // whole words only: "taxidermy" isn't "taxi"
+
+    $this->actingAs($account->user)->post(route('import.transactions'), [
+        'file' => UploadedFile::fake()->createWithContent('s.csv', $csv), 'account_id' => $account->id,
+    ]);
+    $byDescription = Transaction::where('account_id', $account->id)->pluck('category_id', 'description');
+    expect($byDescription['UBER *TRIP 8821'])->toBe($transport->id)
+        ->and($byDescription['ACME LTD SALARY OCT'])->toBe($salary->id)
+        ->and($byDescription['Taxidermy shop'])->toBeNull();
+});

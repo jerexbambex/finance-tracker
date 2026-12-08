@@ -1,11 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
 import axios from 'axios';
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, FileSpreadsheet, Loader2, Upload, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, FileSpreadsheet, FileText, KeyRound, Loader2, Sparkles, Upload, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -22,6 +23,7 @@ interface Account {
 interface Props {
   accounts: Account[];
   importErrors: string[];
+  selectedAccountId: string | null;
 }
 
 type Field = 'date' | 'description' | 'amount' | 'debit' | 'credit' | 'type' | 'category';
@@ -35,6 +37,14 @@ interface Settings {
   positive_is_expense: boolean;
 }
 
+type CategorySource = 'file' | 'history' | 'statement' | 'keyword';
+
+const SUGGESTION_HINT: Record<Exclude<CategorySource, 'file'>, string> = {
+  history: 'Suggested from how you filed this payee before',
+  statement: 'Suggested while reading your statement',
+  keyword: 'Suggested from the description',
+};
+
 type PreviewRow =
   | {
       line: number;
@@ -44,12 +54,20 @@ type PreviewRow =
       amount: number;
       type: 'income' | 'expense';
       category: string | null;
+      /** Where the category comes from: the file's own column, or a suggestion. */
+      category_source: CategorySource | null;
       /** Already in the account; only present when an account is selected. */
       duplicate?: boolean;
     }
   | { line: number; ok: false; error: string };
 
 interface Preview {
+  status: 'ready';
+  source: 'csv' | 'spreadsheet' | 'pdf';
+  /** PDFs only: whether the rows add up to the printed opening and closing balances (null if not printed). */
+  reconciles: boolean | null;
+  /** PDFs only: the currency the statement is in, if it says. */
+  statement_currency: string | null;
   columns: string[];
   guess: { date_order_certain: boolean };
   settings: Settings;
@@ -59,7 +77,7 @@ interface Preview {
 
 const breadcrumbs: BreadcrumbItem[] = [
   { title: 'Transactions', href: '/transactions' },
-  { title: 'Import CSV', href: '/import/transactions' },
+  { title: 'Import statement', href: '/import/transactions' },
 ];
 
 const FIELDS: { key: Field; label: string; hint: string; required?: boolean }[] = [
@@ -100,10 +118,17 @@ function save(columns: string[], settings: Settings) {
   }
 }
 
-function toFormData(file: File, accountId: string, settings: Settings | null): FormData {
+/** How often to ask whether a PDF has been read yet. */
+const POLL_MS = 2500;
+
+const isPdf = (file: File | null) => !!file && file.name.toLowerCase().endsWith('.pdf');
+
+function toFormData(file: File, accountId: string, settings: Settings | null, password: string, retry = false): FormData {
   const form = new FormData();
   form.append('file', file);
+  if (retry) form.append('retry', '1');
   if (accountId) form.append('account_id', accountId);
+  if (password) form.append('password', password);
   if (settings) {
     form.append('has_header', settings.has_header ? '1' : '0');
     form.append('date_order', settings.date_order);
@@ -115,8 +140,10 @@ function toFormData(file: File, accountId: string, settings: Settings | null): F
   return form;
 }
 
-export default function Index({ accounts, importErrors }: Props) {
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? '');
+export default function Index({ accounts, importErrors, selectedAccountId }: Props) {
+  const [accountId, setAccountId] = useState(
+    accounts.find((a) => a.id === selectedAccountId)?.id ?? accounts[0]?.id ?? '',
+  );
   const [file, setFile] = useState<File | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -125,7 +152,16 @@ export default function Index({ accounts, importErrors }: Props) {
   const [restored, setRestored] = useState(false);
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
+  /** A PDF is being read on the server; the preview is polled until it's ready. */
+  const [reading, setReading] = useState(false);
+  const [poll, setPoll] = useState(0);
+  const [password, setPassword] = useState('');
+  const [passwordDraft, setPasswordDraft] = useState('');
+  const [needsPassword, setNeedsPassword] = useState(false);
   const requestId = useRef(0);
+  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Set by "Try again": the next preview asks the server to forget a failed PDF read. */
+  const retryNext = useRef(false);
 
   const currency = accounts.find((a) => a.id === accountId)?.currency ?? 'USD';
 
@@ -135,17 +171,27 @@ export default function Index({ accounts, importErrors }: Props) {
     const id = ++requestId.current;
     const timer = setTimeout(() => {
       setLoading(true);
+      const retry = retryNext.current;
+      retryNext.current = false;
       axios
-        .post<Preview>('/import/transactions/preview', toFormData(file, accountId, settings))
+        .post<Preview | { status: 'processing' }>('/import/transactions/preview', toFormData(file, accountId, settings, password, retry))
         .then(({ data }) => {
           if (id !== requestId.current) return;
           setError(null);
+          setNeedsPassword(false);
+          if (data.status === 'processing') {
+            setReading(true);
+            pollTimer.current = setTimeout(() => setPoll((n) => n + 1), POLL_MS);
+            return;
+          }
+          setReading(false);
           setPreview(data);
           if (settings) return;
 
           // First look at this file: prefer a mapping saved for these exact headers,
           // then the server's guess. Ambiguous dates default to the browser's locale.
-          const saved = data.settings.has_header ? loadSaved(data.columns) : null;
+          // PDFs always come back with the same fixed columns, so there's nothing to restore.
+          const saved = data.settings.has_header && data.source !== 'pdf' ? loadSaved(data.columns) : null;
           if (saved) {
             setRestored(true);
             setSettings(saved);
@@ -160,19 +206,29 @@ export default function Index({ accounts, importErrors }: Props) {
         .catch((err) => {
           if (id !== requestId.current) return;
           const errors = err?.response?.data?.errors as Record<string, string[]> | undefined;
-          setError(errors ? Object.values(errors).flat()[0] : 'Could not read this file. Is it a CSV?');
+          setReading(false);
+          // The server names a PDF password problem separately so the page can ask for it.
+          setNeedsPassword(!!errors?.password);
+          setError(errors?.file?.[0] ?? (errors ? Object.values(errors).flat()[0] : 'Could not read this file. Is it a bank statement?'));
         })
         .finally(() => id === requestId.current && setLoading(false));
     }, settings ? 300 : 0);
 
-    return () => clearTimeout(timer);
-  }, [file, accountId, settings]);
+    return () => {
+      clearTimeout(timer);
+      if (pollTimer.current) clearTimeout(pollTimer.current);
+    };
+  }, [file, accountId, settings, password, poll]);
 
   const chooseFile = (next: File | null) => {
     setFile(next);
     setSettings(null);
     setPreview(null);
     setError(null);
+    setReading(false);
+    setNeedsPassword(false);
+    setPassword('');
+    setPasswordDraft('');
   };
 
   const setMapping = (field: Field, value: string) =>
@@ -180,8 +236,8 @@ export default function Index({ accounts, importErrors }: Props) {
 
   const handleImport = () => {
     if (!file || !settings || !preview) return;
-    if (settings.has_header) save(preview.columns, settings);
-    router.post('/import/transactions', toFormData(file, accountId, settings), {
+    if (settings.has_header && preview.source !== 'pdf') save(preview.columns, settings);
+    router.post('/import/transactions', toFormData(file, accountId, settings, password), {
       forceFormData: true,
       onStart: () => setImporting(true),
       onFinish: () => setImporting(false),
@@ -193,11 +249,15 @@ export default function Index({ accounts, importErrors }: Props) {
   const usesSignedAmount = mapping && mapping.amount !== null && mapping.type === null && mapping.debit === null && mapping.credit === null;
   const dateUncertain = preview && !preview.guess.date_order_certain && settings?.date_order !== 'ymd' && !restored;
   const toImport = preview?.summary.valid ?? 0;
+  const fromPdf = preview?.source === 'pdf';
+  const currencyMismatch = fromPdf && preview.statement_currency && preview.statement_currency !== currency;
 
   const stepState = (done: boolean, current: boolean) => (done ? 'done' : current ? 'current' : 'todo') as 'done' | 'current' | 'todo';
   const steps = [
     { label: 'Choose file', state: stepState(!!preview, !preview) },
-    { label: 'Match columns', state: stepState(!!preview && toImport > 0, !!preview && toImport === 0) },
+    fromPdf
+      ? { label: 'Read statement', state: stepState(true, false) }
+      : { label: 'Match columns', state: stepState(!!preview && toImport > 0, !!preview && toImport === 0) },
     { label: 'Review & import', state: stepState(false, !!preview && toImport > 0) },
   ];
 
@@ -216,7 +276,7 @@ export default function Index({ accounts, importErrors }: Props) {
 
         <div className="mt-3 border-b border-border pb-5">
           <PageTitle icon={Upload} title="Import transactions">
-            Upload a CSV statement from any bank. We match the columns, and nothing is saved until you check the preview.
+            Upload a statement from any bank: PDF, Excel or CSV. We read the transactions, and nothing is saved until you check the preview.
           </PageTitle>
         </div>
 
@@ -298,7 +358,7 @@ export default function Index({ accounts, importErrors }: Props) {
               </Select>
             </div>
             <div>
-              <Label htmlFor="file" className="text-xs font-medium text-muted-foreground">CSV file</Label>
+              <Label htmlFor="file" className="text-xs font-medium text-muted-foreground">Statement file</Label>
               <label
                 htmlFor="file"
                 onDragOver={(e) => {
@@ -315,15 +375,15 @@ export default function Index({ accounts, importErrors }: Props) {
                   dragging ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'
                 }`}
               >
-                <FileSpreadsheet className="h-4 w-4 shrink-0 text-primary" />
+                {isPdf(file) ? <FileText className="h-4 w-4 shrink-0 text-primary" /> : <FileSpreadsheet className="h-4 w-4 shrink-0 text-primary" />}
                 <span className="truncate text-muted-foreground">
-                  {file ? `${file.name} (${(file.size / 1024).toFixed(1)} KB)` : dragging ? 'Drop it here' : 'Choose or drop a .csv file…'}
+                  {file ? `${file.name} (${(file.size / 1024).toFixed(1)} KB)` : dragging ? 'Drop it here' : 'Choose or drop a PDF, Excel or CSV file…'}
                 </span>
               </label>
               <input
                 id="file"
                 type="file"
-                accept=".csv,.txt,text/csv"
+                accept=".pdf,.xlsx,.xls,.ods,.csv,.tsv,.txt,application/pdf,text/csv"
                 className="sr-only"
                 onChange={(e) => {
                   chooseFile(e.target.files?.[0] ?? null);
@@ -332,15 +392,112 @@ export default function Index({ accounts, importErrors }: Props) {
               />
             </div>
           </div>
-          {error && (
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-destructive">
-              <XCircle className="h-3.5 w-3.5" /> {error}
+          {isPdf(file) && (
+            <p className="mt-3 text-[11px] text-muted-foreground">
+              PDF statements are read by our AI provider, Anthropic, to pull out the transactions. The file is deleted from our
+              servers once it has been read; the transactions read from it are kept, encrypted, for 30 days so uploading it
+              again is instant.
             </p>
+          )}
+          {error && (
+            <p className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-destructive">
+              <XCircle className="h-3.5 w-3.5" /> {error}
+              {isPdf(file) && !needsPassword && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    retryNext.current = true;
+                    setError(null);
+                    setPoll((n) => n + 1);
+                  }}
+                  className="ml-1 font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  Try again
+                </button>
+              )}
+            </p>
+          )}
+          {needsPassword && (
+            <form
+              className="mt-3 flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setPassword(passwordDraft);
+                // Same password again (e.g. after a typo fix that wasn't) still retries.
+                setPoll((n) => n + 1);
+              }}
+            >
+              <KeyRound className="h-4 w-4 text-muted-foreground" />
+              <Input
+                type="password"
+                autoComplete="off"
+                value={passwordDraft}
+                onChange={(e) => setPasswordDraft(e.target.value)}
+                placeholder="PDF password"
+                className="h-9 w-56 rounded-lg text-xs"
+                autoFocus
+              />
+              <Button type="submit" size="sm" variant="outline" className="rounded-lg text-xs" disabled={!passwordDraft || loading}>
+                Unlock
+              </Button>
+              <span className="w-full text-[11px] text-muted-foreground">
+                Banks often use part of your account number or date of birth. It&rsquo;s only used to open the file and is never stored.
+              </span>
+            </form>
           )}
         </KravioCard>
 
+        {reading && (
+          <KravioCard innerClassName="flex items-start gap-3 p-5 sm:p-6">
+            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary" />
+            <div>
+              <p className="text-sm font-semibold">Reading your statement…</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                This usually takes under a minute; long statements can take a few. You can leave this page open, and the
+                preview appears here when it&rsquo;s done.
+              </p>
+            </div>
+          </KravioCard>
+        )}
+
+        {fromPdf && (
+          <KravioCard innerClassName="p-4">
+            <div className="flex items-start gap-2.5">
+              {preview.reconciles === false || currencyMismatch ? (
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+              ) : (
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              )}
+              <div className="min-w-0 space-y-1 text-xs">
+                <p className="text-sm font-semibold">Read from your PDF</p>
+                {preview.reconciles === true && (
+                  <p className="text-muted-foreground">
+                    The transactions add up to the opening and closing balances on the statement, so none look missing. Still,
+                    give the rows a quick look before importing.
+                  </p>
+                )}
+                {preview.reconciles === false && (
+                  <p className="text-amber-700 dark:text-amber-400">
+                    These transactions don&rsquo;t add up to the statement&rsquo;s opening and closing balances, so some may be
+                    missing or misread. Compare them with your statement before importing.
+                  </p>
+                )}
+                {preview.reconciles === null && (
+                  <p className="text-muted-foreground">Check the rows against your statement before importing.</p>
+                )}
+                {currencyMismatch && (
+                  <p className="text-amber-700 dark:text-amber-400">
+                    This statement is in {preview.statement_currency}, but the account you&rsquo;re importing into uses {currency}.
+                  </p>
+                )}
+              </div>
+            </div>
+          </KravioCard>
+        )}
+
         {/* Step 2 — mapping */}
-        {preview && settings && mapping && (
+        {preview && settings && mapping && !fromPdf && (
           <KravioCard innerClassName="p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -478,7 +635,21 @@ export default function Index({ accounts, importErrors }: Props) {
                             <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">Already imported</span>
                           )}
                         </td>
-                        <td className="px-4 py-2 text-muted-foreground">{row.category ?? 'Auto'}</td>
+                        <td className="px-4 py-2">
+                          {row.category ? (
+                            <span
+                              className="inline-flex items-center gap-1"
+                              title={row.category_source && row.category_source !== 'file' ? SUGGESTION_HINT[row.category_source] : undefined}
+                            >
+                              {row.category}
+                              {row.category_source && row.category_source !== 'file' && (
+                                <Sparkles className="h-3 w-3 text-primary/70" aria-label="Suggested" />
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">Uncategorized</span>
+                          )}
+                        </td>
                         <td
                           className={`px-4 py-2 text-right font-mono tabular-nums whitespace-nowrap ${
                             row.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'

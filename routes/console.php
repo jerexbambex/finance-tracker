@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\PageVisit;
+use App\Models\StatementExtraction;
 use App\Models\StatusCheck;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -38,3 +39,7 @@ Schedule::call(function () {
 Schedule::call(function () {
     PageVisit::where('visited_at', '<', now()->subDays(90))->delete();
 })->daily();
+
+// Transactions read from PDF statements are kept only long enough to make
+// re-uploads free (StatementExtraction::RETENTION_DAYS).
+Schedule::command('model:prune', ['--model' => [StatementExtraction::class]])->dailyAt('03:00');

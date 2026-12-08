@@ -35,6 +35,16 @@ return [
         ],
     ],
 
+    'anthropic' => [
+        // Reads PDF bank statements on the import page.
+        // "anthropic" calls the Claude API with ANTHROPIC_API_KEY; "bedrock"
+        // goes through Amazon Bedrock with the server's AWS credentials.
+        'driver' => env('STATEMENT_AI_DRIVER', 'anthropic'),
+        'key' => env('ANTHROPIC_API_KEY'),
+        'statement_model' => env('STATEMENT_AI_MODEL', 'claude-opus-5-5'),
+        'aws_region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+    ],
+
     'exchange_rates' => [
         // Defaults to open.er-api.com: free, keyless, updated daily, USD-based.
         // Swap for a paid provider's URL (+ its own key baked into the URL or

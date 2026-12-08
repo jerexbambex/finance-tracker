@@ -23,6 +23,9 @@ class CsvTransactionParser
 
     public const DATE_ORDERS = ['ymd', 'dmy', 'mdy'];
 
+    /** How far down the file the header row may sit, below the bank's preamble. */
+    private const HEADER_SEARCH_ROWS = 30;
+
     /**
      * Header names per field, best first. Debit/credit are matched before
      * amount so "Debit Amount" isn't claimed as a signed amount column.
@@ -69,6 +72,36 @@ class CsvTransactionParser
     }
 
     /**
+     * Index of the table's header row.
+     *
+     * Bank exports rarely start with the table: account name, statement
+     * period and opening balance come first. The header is the first row in
+     * the top of the file that names a date column and an amount-like column;
+     * if no row does, the table is assumed to start at the top.
+     *
+     * @param  list<list<string>>  $rows
+     */
+    public function locateHeader(array $rows): int
+    {
+        foreach (array_slice($rows, 0, self::HEADER_SEARCH_ROWS) as $index => $row) {
+            $headers = array_values(array_filter(
+                array_map(fn ($cell) => $this->normaliseHeader($cell), $row),
+                fn ($header) => $header !== '' && ! str_contains($header, 'balance'),
+            ));
+            if (count($headers) < 3) {
+                continue;
+            }
+
+            $matches = fn (string $field) => $this->findHeader($headers, self::HEADER_HINTS[$field], []) !== null;
+            if ($matches('date') && ($matches('amount') || $matches('debit') || $matches('credit'))) {
+                return $index;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
      * Propose a mapping for a file the user hasn't mapped yet.
      *
      * @param  list<list<string>>  $rows
@@ -82,11 +115,7 @@ class CsvTransactionParser
         $mapping = array_fill_keys(self::FIELDS, null);
 
         if ($hasHeader) {
-            // "Trans. Date" → "trans date", "Dr/Cr" → "dr cr"
-            $headers = array_map(
-                fn ($h) => trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($h))),
-                $first,
-            );
+            $headers = array_map(fn ($h) => $this->normaliseHeader($h), $first);
             $taken = [];
             foreach (self::HEADER_HINTS as $field => $hints) {
                 $mapping[$field] = $this->findHeader($headers, $hints, $taken);
@@ -326,6 +355,14 @@ class CsvTransactionParser
         }
 
         return null;
+    }
+
+    /**
+     * "Trans. Date" → "trans date", "Dr/Cr" → "dr cr".
+     */
+    private function normaliseHeader(string $header): string
+    {
+        return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($header)));
     }
 
     private function looksLikeDate(string $cell): bool

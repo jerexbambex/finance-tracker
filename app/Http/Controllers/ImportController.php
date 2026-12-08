@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Services\BudgetAlerts;
-use App\Services\CategorySuggester;
 use App\Services\CsvTransactionParser;
+use App\Services\Statements\ImportCategorizer;
+use App\Services\Statements\StatementReader;
+use App\Services\Statements\UnreadableStatement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -15,9 +18,13 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /**
- * CSV import in two steps: preview() reads the file, proposes a column
+ * Statement import in two steps: preview() reads the file, proposes a column
  * mapping and shows exactly how rows will be saved; import() saves them.
- * Both use the same parser, so the preview can't disagree with the result.
+ * Both use the same reader and parser, so the preview can't disagree with
+ * the result.
+ *
+ * CSV and Excel files are read on the spot. A PDF is read by Claude on the
+ * queue: preview() answers 202 until its rows are ready, and the page polls.
  */
 class ImportController extends Controller
 {
@@ -25,31 +32,33 @@ class ImportController extends Controller
 
     private const MAX_ERRORS_SHOWN = 20;
 
-    public function __construct(private CsvTransactionParser $parser) {}
+    public function __construct(private CsvTransactionParser $parser, private StatementReader $reader) {}
 
     public function index(Request $request)
     {
         return Inertia::render('import/Index', [
             'accounts' => $request->user()->accounts()->where('is_active', true)->get(['id', 'name', 'currency']),
             'importErrors' => $request->session()->get('importErrors', []),
+            // Preselects the account when arriving from an account's page.
+            'selectedAccountId' => $request->query('account_id'),
         ]);
     }
 
-    public function preview(Request $request)
+    public function preview(Request $request, ImportCategorizer $categorizer)
     {
         $this->validateRequest($request, accountRequired: false);
-        $rows = $this->parser->read($request->file('file')->getRealPath());
-
-        if ($rows === []) {
-            throw ValidationException::withMessages(['file' => 'The file has no rows.']);
+        $statement = $this->readStatement($request);
+        if ($statement['status'] === 'processing') {
+            return response()->json(['status' => 'processing'], 202);
         }
+        $rows = $statement['rows'];
 
         $guess = $this->parser->guess($rows);
         $settings = $this->settings($request, $guess);
         $account = $request->filled('account_id') ? $this->ownedAccount($request) : null;
 
         $dataRows = $settings['has_header'] ? array_slice($rows, 1) : $rows;
-        $lineOffset = $settings['has_header'] ? 2 : 1;
+        $lineOffset = $statement['skipped'] + ($settings['has_header'] ? 2 : 1);
         $parsed = [];
         foreach ($dataRows as $i => $row) {
             $parsed[] = ['line' => $i + $lineOffset] + $this->parser->parseRow($row, $settings['mapping'], $settings['date_order'], $settings['positive_is_expense']);
@@ -61,13 +70,27 @@ class ImportController extends Controller
         $valid = count(array_filter($parsed, fn ($r) => $r['ok']));
         $duplicates = count(array_filter($parsed, fn ($r) => $r['duplicate'] ?? false));
 
+        // Only the rows shown get a suggested category; the import works out the rest.
+        $shown = $this->withCategories(
+            array_slice($parsed, 0, self::PREVIEW_ROWS),
+            $request->user(),
+            $categorizer,
+            fileCategoryIsSuggestion: $statement['source'] === 'pdf',
+            autoCategorize: $request->boolean('auto_categorize', true),
+        );
+
         return response()->json([
+            'status' => 'ready',
+            'source' => $statement['source'],
+            // PDFs only: whether the rows add up to the statement's printed balances.
+            'reconciles' => $statement['reconciles'] ?? null,
+            'statement_currency' => $statement['currency'] ?? null,
             'columns' => $settings['has_header']
                 ? $rows[0]
                 : array_map(fn ($i) => 'Column '.($i + 1), array_keys($rows[0])),
             'guess' => $guess,
             'settings' => $settings,
-            'rows' => array_slice($parsed, 0, self::PREVIEW_ROWS),
+            'rows' => $shown,
             'summary' => [
                 'total' => count($parsed),
                 'valid' => $valid - $duplicates,
@@ -77,18 +100,22 @@ class ImportController extends Controller
         ]);
     }
 
-    public function import(Request $request, CategorySuggester $suggester, BudgetAlerts $alerts)
+    public function import(Request $request, ImportCategorizer $categorizer, BudgetAlerts $alerts)
     {
         $this->validateRequest($request, accountRequired: true);
         $account = $this->ownedAccount($request);
         $user = $request->user();
 
-        $rows = $this->parser->read($request->file('file')->getRealPath());
+        $statement = $this->readStatement($request);
+        if ($statement['status'] === 'processing') {
+            throw ValidationException::withMessages(['file' => 'This statement is still being read. Wait for the preview, then import.']);
+        }
+        $rows = $statement['rows'];
         $settings = $this->settings($request, $this->parser->guess($rows));
         $autoCategorize = $request->boolean('auto_categorize', true);
 
         $dataRows = $settings['has_header'] ? array_slice($rows, 1) : $rows;
-        $lineOffset = $settings['has_header'] ? 2 : 1;
+        $lineOffset = $statement['skipped'] + ($settings['has_header'] ? 2 : 1);
 
         $parsed = [];
         $errors = [];
@@ -108,7 +135,11 @@ class ImportController extends Controller
         $categorized = 0;
         $created = [];
 
-        DB::transaction(function () use ($parsed, $account, $user, $suggester, $autoCategorize, &$categories, &$imported, &$skipped, &$categorized, &$created) {
+        // A PDF's category column holds Claude's suggestions, not the bank's: the
+        // user's own history comes first, and no new categories are created from it.
+        $fileCategoryIsSuggestion = $statement['source'] === 'pdf';
+
+        DB::transaction(function () use ($parsed, $account, $user, $categorizer, $autoCategorize, $fileCategoryIsSuggestion, &$categories, &$imported, &$skipped, &$categorized, &$created) {
             foreach ($parsed as $row) {
                 if ($row['duplicate']) {
                     $skipped++;
@@ -117,11 +148,11 @@ class ImportController extends Controller
                 }
 
                 $categoryId = null;
-                if ($row['category'] !== null) {
+                if ($row['category'] !== null && ! $fileCategoryIsSuggestion) {
                     $categoryId = $categories[$row['type'].'|'.mb_strtolower($row['category'])]
                         ??= $this->resolveCategory($user->id, $row['category'], $row['type']);
                 } elseif ($autoCategorize) {
-                    $categoryId = $suggester->suggest($user, $row['description'], $row['type'])['category_id'] ?? null;
+                    $categoryId = $categorizer->suggest($user, $row['description'], $row['type'], $fileCategoryIsSuggestion ? $row['category'] : null)['category_id'] ?? null;
                     $categorized += $categoryId !== null ? 1 : 0;
                 }
 
@@ -162,7 +193,11 @@ class ImportController extends Controller
     private function validateRequest(Request $request, bool $accountRequired): void
     {
         $request->validate([
-            'file' => 'required|file|mimes:csv,txt|max:5120',
+            // By extension, not sniffed type: some banks' ".xls" files are HTML
+            // and CSVs sniff as plain text. The readers check the contents.
+            'file' => ['required', 'file', 'extensions:'.implode(',', StatementReader::EXTENSIONS), 'max:10240'],
+            'password' => 'nullable|string|max:255',
+            'retry' => 'sometimes|boolean',
             'account_id' => [$accountRequired ? 'required' : 'nullable', 'string'],
             'has_header' => 'sometimes|boolean',
             'date_order' => ['sometimes', Rule::in(CsvTransactionParser::DATE_ORDERS)],
@@ -171,6 +206,64 @@ class ImportController extends Controller
             'mapping' => 'sometimes|array',
             'mapping.*' => 'nullable|integer|min:0',
         ]);
+    }
+
+    /**
+     * @return array{status: 'processing'}|array{status: 'ready', source: string, rows: list<list<string>>, skipped: int, reconciles?: ?bool}
+     */
+    private function readStatement(Request $request): array
+    {
+        try {
+            $statement = $this->reader->read($request->file('file'), $request->user(), $request->input('password'), $request->boolean('retry'));
+        } catch (UnreadableStatement $e) {
+            throw ValidationException::withMessages(array_filter([
+                'file' => $e->getMessage(),
+                // Lets the page ask for the PDF's password instead of just showing an error.
+                'password' => in_array($e->reason, ['password_required', 'password_incorrect'], true) ? $e->reason : null,
+            ]));
+        }
+
+        if ($statement['status'] === 'ready' && $statement['rows'] === []) {
+            throw ValidationException::withMessages(['file' => 'The file has no rows.']);
+        }
+
+        return $statement;
+    }
+
+    /**
+     * Adds to each readable row the category it will be saved with, and where
+     * that came from: the file's own column, or a suggestion (the user's
+     * history, the PDF read, or a keyword). One query for all the names.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function withCategories(array $rows, User $user, ImportCategorizer $categorizer, bool $fileCategoryIsSuggestion, bool $autoCategorize): array
+    {
+        $rows = array_map(function ($row) use ($user, $categorizer, $fileCategoryIsSuggestion, $autoCategorize) {
+            if (! $row['ok']) {
+                return $row;
+            }
+            if ($row['category'] !== null && ! $fileCategoryIsSuggestion) {
+                return $row + ['category_source' => 'file'];
+            }
+            $suggestion = $autoCategorize
+                ? $categorizer->suggest($user, $row['description'], $row['type'], $fileCategoryIsSuggestion ? $row['category'] : null)
+                : null;
+
+            return ['category' => null, 'category_id' => $suggestion['category_id'] ?? null, 'category_source' => $suggestion['source'] ?? null] + $row;
+        }, $rows);
+
+        $names = Category::whereIn('id', array_filter(array_column($rows, 'category_id')))->pluck('name', 'id');
+
+        return array_map(function ($row) use ($names) {
+            if (isset($row['category_id'])) {
+                $row['category'] = $names[$row['category_id']] ?? null;
+            }
+            unset($row['category_id']);
+
+            return $row;
+        }, $rows);
     }
 
     /**

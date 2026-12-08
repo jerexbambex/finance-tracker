@@ -303,7 +303,13 @@ export default function Show({ account, monthStats }: Props) {
               ) : (
                 <div className="px-5 py-12 text-center">
                   <p className="text-sm font-medium text-foreground">No transactions yet</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Add one, or import a CSV statement.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Add one, or{' '}
+                    <Link href={`/import/transactions?account_id=${account.id}`} className="font-medium text-primary hover:underline">
+                      upload a statement
+                    </Link>{' '}
+                    from your bank (PDF, Excel or CSV).
+                  </p>
                 </div>
               )}
 

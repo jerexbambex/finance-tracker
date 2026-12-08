@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Models\Category;
+use App\Models\User;
+use App\Services\Statements\PdfStatementExtractor;
+use App\Services\Statements\PdfStatementImports;
+use App\Services\Statements\UnreadableStatement;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
+
+/**
+ * Reads a PDF statement uploaded on the import page and caches its rows
+ * under the key the page polls. See PdfStatementImports.
+ */
+class ExtractPdfStatement implements ShouldQueue
+{
+    use Queueable;
+
+    /** One attempt: each one is a paid API call, and the user can just retry. */
+    public int $tries = 1;
+
+    /** A long statement can take several minutes to read. */
+    public int $timeout = 600;
+
+    public function __construct(
+        public string $userId,
+        public string $fileHash,
+        public string $contentHash,
+        public string $path,
+    ) {}
+
+    public function handle(PdfStatementExtractor $extractor): void
+    {
+        try {
+            $pdf = Storage::disk('local')->get($this->path);
+            $user = User::find($this->userId);
+            if ($pdf === null || $user === null) {
+                PdfStatementImports::fail($this->userId, $this->fileHash, 'The upload expired before it could be read. Please upload it again.');
+
+                return;
+            }
+
+            $result = $extractor->extract($pdf, $this->categoryNames($user));
+            Log::info('Statement PDF read', [
+                'user_id' => $this->userId,
+                'model' => $result['model'] ?? null,
+                'input_tokens' => $result['input_tokens'] ?? null,
+                'output_tokens' => $result['output_tokens'] ?? null,
+                'rows' => count($result['rows']) - 1,
+            ]);
+            PdfStatementImports::complete($this->userId, $this->fileHash, $this->contentHash, $result);
+        } catch (UnreadableStatement $e) {
+            PdfStatementImports::fail($this->userId, $this->fileHash, $e->getMessage());
+        } finally {
+            Storage::disk('local')->delete($this->path);
+        }
+    }
+
+    public function failed(Throwable $e): void
+    {
+        Log::error('ExtractPdfStatement failed: '.$e->getMessage());
+        Storage::disk('local')->delete($this->path);
+        PdfStatementImports::fail($this->userId, $this->fileHash, 'We couldn’t read this PDF just now. Please try again in a few minutes.');
+    }
+
+    /**
+     * The categories the user can file a transaction under: their own and the
+     * app's defaults, active only.
+     *
+     * @return array{expense: list<string>, income: list<string>}
+     */
+    private function categoryNames(User $user): array
+    {
+        $names = Category::where(fn ($q) => $q->where('user_id', $user->id)->orWhereNull('user_id'))
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['name', 'type']);
+
+        return [
+            'expense' => $names->where('type', 'expense')->pluck('name')->unique()->values()->all(),
+            'income' => $names->where('type', 'income')->pluck('name')->unique()->values()->all(),
+        ];
+    }
+}
