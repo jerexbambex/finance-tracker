@@ -14,9 +14,14 @@ use App\Support\ActivityLog\ResourceActivityObserver;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Notifications\Events\NotificationFailed;
 use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Routing\ResponseFactory;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Drivers\Web\WebChat;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -35,6 +40,51 @@ class AppServiceProvider extends ServiceProvider
         GoalContribution::observe(GoalContributionObserver::class);
 
         $this->registerActivityLogging();
+        $this->registerApiResponses();
+        $this->registerApiRateLimits();
+    }
+
+    /**
+     * The mobile API's envelope: { success, data, message?, pagination? } on
+     * success, { success: false, message, errors?, data? } on failure.
+     */
+    private function registerApiResponses(): void
+    {
+        ResponseFactory::macro('apiSuccess', function (mixed $data = null, ?string $message = null, int $status = 200, ?array $pagination = null): JsonResponse {
+            /** @var ResponseFactory $this */
+            return $this->json(array_filter([
+                'success' => true,
+                'data' => $data,
+                'message' => $message,
+                'pagination' => $pagination,
+            ], fn ($value, $key) => $key === 'data' || $value !== null, ARRAY_FILTER_USE_BOTH), $status);
+        });
+
+        ResponseFactory::macro('apiError', function (string $message, int $status = 400, ?array $errors = null, mixed $data = null): JsonResponse {
+            /** @var ResponseFactory $this */
+            return $this->json(array_filter([
+                'success' => false,
+                'message' => $message,
+                'errors' => $errors,
+                'data' => $data,
+            ], fn ($value) => $value !== null), $status);
+        });
+    }
+
+    private function registerApiRateLimits(): void
+    {
+        // Password, two-factor and refresh attempts: per email (or token) and IP, so one
+        // attacker can't lock everyone out and one account can't be guessed at.
+        RateLimiter::for('api-auth', function (Request $request) {
+            $who = strtolower((string) $request->input('email')) ?: substr((string) $request->input('challengeToken', $request->input('refreshToken')), 0, 40);
+
+            return [
+                Limit::perMinute(5)->by('api-auth:'.$who.'|'.$request->ip()),
+                Limit::perMinute(30)->by('api-auth-ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
     }
 
     /**

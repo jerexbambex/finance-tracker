@@ -1,17 +1,25 @@
 <?php
 
+use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordPageVisit;
 use App\Http\Middleware\SyncTimezone;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        apiPrefix: 'api/v1',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
@@ -34,7 +42,26 @@ return Application::configure(basePath: dirname(__DIR__))
             RecordPageVisit::class,
             SyncTimezone::class,
         ]);
+
+        $middleware->api(prepend: [ForceJsonResponse::class]);
+        $middleware->throttleApi();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // The mobile API answers every error in its { success: false, message, errors? } envelope.
+        $exceptions->render(function (Throwable $e, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            return match (true) {
+                $e instanceof ValidationException => response()->apiError($e->getMessage(), $e->status, $e->errors()),
+                $e instanceof AuthenticationException => response()->apiError('Unauthenticated.', 401),
+                // Laravel's 404 text names the route or model; the client only needs to know it's missing.
+                $e instanceof HttpExceptionInterface && $e->getStatusCode() === 404 => response()->apiError('Not found.', 404),
+                $e instanceof HttpExceptionInterface => response()
+                    ->apiError($e->getMessage() ?: (Response::$statusTexts[$e->getStatusCode()] ?? 'Request failed.'), $e->getStatusCode())
+                    ->withHeaders($e->getHeaders()),
+                default => response()->apiError(config('app.debug') ? ($e->getMessage() ?: 'Server error.') : 'Server error.', 500),
+            };
+        });
     })->create();
