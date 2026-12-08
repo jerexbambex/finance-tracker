@@ -36,7 +36,7 @@ test('a file that is not a backup is refused', function () {
         ->assertUnprocessable()
         ->assertJsonValidationErrors('file');
 
-    $this->post('/api/v1/backups/restore', ['file' => UploadedFile::fake()->create('backup.json', 8193, 'application/json')], ['Accept' => 'application/json'])
+    $this->post('/api/v1/backups/restore', ['file' => UploadedFile::fake()->create('backup.json', 7681, 'application/json')], ['Accept' => 'application/json'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('file');
 });

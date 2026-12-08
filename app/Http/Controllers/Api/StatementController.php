@@ -25,7 +25,7 @@ class StatementController extends ApiController
         $request->validate([
             // By extension, not sniffed type: some banks' ".xls" files are HTML
             // and CSVs sniff as plain text. The readers check the contents.
-            'file' => ['required', 'file', 'extensions:'.implode(',', StatementReader::EXTENSIONS), 'max:8192'], // 8 MB
+            'file' => ['required', 'file', 'extensions:'.implode(',', StatementReader::EXTENSIONS), 'max:7680'], // 7.5 MB, under SonarCloud's 8,000,000-byte limit
         ]);
 
         $id = $this->uploads->store($request->user(), $request->file('file'));

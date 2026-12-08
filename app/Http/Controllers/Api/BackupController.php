@@ -17,7 +17,7 @@ class BackupController extends ApiController
 {
     public function restore(Request $request, BackupRestorer $restorer): JsonResponse
     {
-        $request->validate(['file' => ['required', 'file', 'mimes:json', 'max:8192']]);
+        $request->validate(['file' => ['required', 'file', 'mimes:json', 'max:7680']]);
 
         $data = json_decode((string) file_get_contents($request->file('file')->getRealPath()), true);
 
