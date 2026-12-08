@@ -108,6 +108,16 @@ Deletes the transaction and reverses its effect on the balance. Deleting either 
 
 Deletes up to 200 at once. IDs that aren't the user's are ignored. Answers with `{ "deleted": 2 }`.
 
+### POST /transactions/bulk-categorize
+
+Moves up to 200 transactions into one category.
+
+```json
+{ "ids": ["8c2f…", "51aa…"], "categoryId": "9b1e…" }
+```
+
+Answers `{ "updated": 2, "skipped": 0 }`. Split transactions are skipped because their categories are on the splits. Budgets that go over send their alerts as usual.
+
 ### GET /transactions/suggest-category
 
 Suggests a category from what the user picked for similar descriptions before, to pre-fill quick entry. Query: `description`, `type` (`income` or `expense`).

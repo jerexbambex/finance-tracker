@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Transactions\CategorizeTransactions;
 use App\Actions\Transactions\DeleteTransaction;
 use App\Actions\Transactions\SaveTransaction;
 use App\Http\Requests\Api\Transactions\BulkDeleteTransactionRequest;
@@ -13,6 +14,7 @@ use App\Services\CategorySuggester;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class TransactionController extends ApiController
 {
@@ -106,6 +108,18 @@ class TransactionController extends ApiController
         }));
 
         return response()->apiSuccess(['deleted' => $transactions->count()], 'Transactions deleted.');
+    }
+
+    /** Moves up to 200 transactions into one category. Split transactions are skipped. */
+    public function bulkCategorize(Request $request, CategorizeTransactions $categorize): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['required', 'uuid', Rule::exists('transactions', 'id')->where('user_id', $request->user()->id)],
+            'categoryId' => ['required', 'uuid', Rule::exists('categories', 'id')->where(fn ($query) => $query->where('user_id', $request->user()->id)->orWhereNull('user_id'))],
+        ]);
+
+        return response()->apiSuccess($categorize->handle($request->user(), $validated['ids'], $validated['categoryId']));
     }
 
     /** The category the user last used for a similar description, to pre-fill quick entry. */

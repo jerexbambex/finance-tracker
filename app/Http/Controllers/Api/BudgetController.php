@@ -6,9 +6,12 @@ use App\Actions\Budgets\SaveBudget;
 use App\Http\Requests\Api\Budgets\CopyBudgetsRequest;
 use App\Http\Requests\Api\Budgets\SaveBudgetRequest;
 use App\Http\Resources\Api\BudgetResource;
+use App\Services\BudgetRecommendations;
 use App\Services\BudgetRollover;
+use App\Support\Api\CamelKeys;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class BudgetController extends ApiController
 {
@@ -82,5 +85,31 @@ class BudgetController extends ApiController
         );
 
         return response()->apiSuccess(['created' => $created]);
+    }
+
+    /**
+     * A suggested monthly budget for each category spent in over the last
+     * three months but not budgeted this month: the average, plus 10%.
+     */
+    public function recommendations(Request $request, BudgetRecommendations $recommendations): JsonResponse
+    {
+        return response()->apiSuccess(CamelKeys::apply($recommendations->for($request->user())));
+    }
+
+    /** Creates this month's budget for a recommendation. */
+    public function applyRecommendation(Request $request, BudgetRecommendations $recommendations): JsonResponse
+    {
+        $validated = $request->validate([
+            'categoryId' => ['required', 'uuid', Rule::exists('categories', 'id')->where(fn ($query) => $query->where('user_id', $request->user()->id)->orWhereNull('user_id'))],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999'],
+            'currency' => ['required', 'string', 'size:3'],
+        ]);
+
+        $budget = $recommendations->apply($request->user(), $validated['categoryId'], (float) $validated['amount'], strtoupper($validated['currency']));
+        $data = BudgetResource::make($budget->load('category'))->resolve($request);
+
+        return $budget->wasRecentlyCreated
+            ? response()->apiSuccess($data, status: 201)
+            : response()->apiError('That category already has a budget this month.', 409, data: $data);
     }
 }

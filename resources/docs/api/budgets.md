@@ -67,3 +67,43 @@ Copies every budget from one period into another, so a new month doesn't start e
 ```
 
 Leave out both months to copy yearly budgets. Answers with `{ "created": 6 }`.
+
+## Recommendations
+
+### GET /budgets/recommendations
+
+A suggested monthly budget for each expense category the user spent in over the last three full months but hasn't budgeted this month. The current month is left out because it isn't over yet.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "categoryId": "9b1e…",
+      "categoryName": "Food",
+      "categoryColor": "#f97316",
+      "avgSpending": 60000,
+      "recommendedAmount": 66000,
+      "currency": "NGN",
+      "monthly": [
+        { "month": "Sep", "amount": 30000 },
+        { "month": "Oct", "amount": 60000 },
+        { "month": "Nov", "amount": 90000 }
+      ],
+      "hasBudget": false
+    }
+  ]
+}
+```
+
+`recommendedAmount` is the average plus 10%. Each category's recommendation is in the currency it's mostly spent in.
+
+### POST /budgets/recommendations/apply
+
+Creates this month's budget for a category. Send the amount the user settled on, which doesn't have to be the recommended one.
+
+```json
+{ "categoryId": "9b1e…", "amount": 66000, "currency": "NGN" }
+```
+
+Answers `201` with the [budget](#the-budget-object). If the category already has a budget this month, it answers `409` with the existing budget in `data`.

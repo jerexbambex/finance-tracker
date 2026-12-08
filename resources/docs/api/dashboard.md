@@ -44,3 +44,14 @@ Everything on the web dashboard, in one request.
 - **`budgets`** are this month's, with `status` `ok`, `warning` (80%+) or `exceeded`.
 - **`subscriptions`** are the next 5 recurring expenses, with `status` `active`, `due_soon` (within 7 days), `overdue` or `paused`. `subscriptionsMonthly` totals the active ones per month.
 - **`upcomingReminders`** are bill reminders due in the next 7 days.
+
+## Getting started checklist
+
+### GET /onboarding
+
+The same checklist as the dashboard's `onboarding` field: the steps a new user hasn't done yet, or `null` once they're done or dismissed. The currency step is completed by choosing a currency with [`PATCH /auth/profile`](/docs/api/account).
+
+### POST /onboarding/dismiss
+
+Hides the checklist for good. Answers with `null`.
+

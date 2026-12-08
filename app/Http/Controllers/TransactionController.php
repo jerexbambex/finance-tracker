@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Transactions\CategorizeTransactions;
 use App\Actions\Transactions\DeleteTransaction;
 use App\Actions\Transactions\SaveTransaction;
 use App\Http\Controllers\Concerns\ScopesOwnership;
 use App\Models\Category;
 use App\Models\SavedFilter;
 use App\Models\Transaction;
-use App\Services\BudgetAlerts;
 use App\Services\CategorySuggester;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
@@ -280,7 +280,7 @@ class TransactionController extends Controller
         return redirect()->back()->with('success', "Deleted {$transactions->count()} transactions");
     }
 
-    public function bulkCategorize(Request $request, BudgetAlerts $alerts)
+    public function bulkCategorize(Request $request, CategorizeTransactions $categorize)
     {
         $validated = $request->validate([
             'ids' => 'required|array',
@@ -288,25 +288,8 @@ class TransactionController extends Controller
             'category_id' => ['required', $this->ownedCategoryExists()],
         ]);
 
-        // Only update transactions that don't have splits
-        $affected = auth()->user()->transactions()
-            ->whereIn('id', $validated['ids'])
-            ->whereDoesntHave('splits')
-            ->where('type', 'expense')
-            ->get(['category_id', 'transaction_date']);
+        ['updated' => $updated, 'skipped' => $skipped] = $categorize->handle($request->user(), $validated['ids'], $validated['category_id']);
 
-        $updated = auth()->user()->transactions()
-            ->whereIn('id', $validated['ids'])
-            ->whereDoesntHave('splits')
-            ->update(['category_id' => $validated['category_id']]);
-
-        // Old categories lose spend, the new one gains it.
-        $alerts->checkMany($request->user(), $affected->flatMap(fn ($t) => [
-            [$t->category_id, $t->transaction_date],
-            [$validated['category_id'], $t->transaction_date],
-        ]));
-
-        $skipped = count($validated['ids']) - $updated;
         $message = "Updated {$updated} transactions";
         if ($skipped > 0) {
             $message .= " ({$skipped} split transactions skipped)";

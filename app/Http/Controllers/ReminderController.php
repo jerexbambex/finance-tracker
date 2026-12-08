@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Reminders\CompleteReminder;
 use App\Http\Controllers\Concerns\ScopesOwnership;
 use App\Models\Category;
 use App\Models\Reminder;
@@ -113,30 +114,11 @@ class ReminderController extends Controller
         return redirect()->route('reminders.index');
     }
 
-    public function complete(Reminder $reminder)
+    public function complete(Reminder $reminder, CompleteReminder $completer)
     {
         $this->authorize('update', $reminder);
 
-        $reminder->update([
-            'is_completed' => true,
-            'completed_at' => now(),
-        ]);
-
-        // If recurring, create next reminder
-        if ($reminder->is_recurring && $reminder->frequency) {
-            auth()->user()->reminders()->create([
-                'title' => $reminder->title,
-                'description' => $reminder->description,
-                'category_id' => $reminder->category_id,
-                'amount' => $reminder->amount,
-                // On the anchor day, clamped to the month's length: a reminder
-                // on the 31st goes Jan 31, Feb 28, Mar 31.
-                'due_date' => $reminder->nextDueDate(),
-                'anchor_day' => $reminder->anchor_day ?? $reminder->due_date->day,
-                'is_recurring' => true,
-                'frequency' => $reminder->frequency,
-            ]);
-        }
+        $completer->handle($reminder);
 
         return back();
     }

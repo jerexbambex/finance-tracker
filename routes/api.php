@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AccountSettingsController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ChatController;
@@ -10,11 +12,18 @@ use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\InsightsController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\OnboardingController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\RecurringTransactionController;
+use App\Http\Controllers\Api\ReminderController;
+use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\SavedFilterController;
+use App\Http\Controllers\Api\SearchController;
 use App\Http\Controllers\Api\StatementController;
+use App\Http\Controllers\Api\TestimonialController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\TransferController;
+use App\Http\Controllers\Api\TwoFactorController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -34,11 +43,26 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
         Route::post('/login', [AuthController::class, 'login'])->name('login');
         Route::post('/two-factor-challenge', [AuthController::class, 'twoFactorChallenge'])->name('two-factor');
         Route::post('/refresh', [AuthController::class, 'refresh'])->name('refresh');
+        Route::post('/forgot-password', [AccountSettingsController::class, 'forgotPassword'])->name('forgot-password');
     });
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
         Route::get('/me', [AuthController::class, 'me'])->name('me');
+        Route::patch('/profile', [AccountSettingsController::class, 'updateProfile'])->name('profile.update');
+        Route::get('/devices', [AccountSettingsController::class, 'devices'])->name('devices.index');
+        Route::delete('/devices/{device}', [AccountSettingsController::class, 'revokeDevice'])->name('devices.destroy');
+        Route::post('/two-factor/confirm', [TwoFactorController::class, 'confirm'])->name('two-factor.confirm')->middleware('throttle:10,1');
+
+        // Each of these checks the password, so guesses are limited.
+        Route::middleware('throttle:10,1')->group(function () {
+            Route::put('/password', [AccountSettingsController::class, 'updatePassword'])->name('password.update');
+            Route::delete('/account', [AccountSettingsController::class, 'destroy'])->name('account.destroy');
+            Route::post('/two-factor', [TwoFactorController::class, 'enable'])->name('two-factor.enable');
+            Route::delete('/two-factor', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
+            Route::post('/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('two-factor.recovery-codes');
+            Route::post('/two-factor/recovery-codes/regenerate', [TwoFactorController::class, 'regenerateRecoveryCodes'])->name('two-factor.recovery-codes.regenerate');
+        });
         Route::post('/email/verification-notification', [AuthController::class, 'resendVerification'])
             ->middleware('throttle:6,1')
             ->name('verification.send');
@@ -52,11 +76,15 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
 
     Route::get('/transactions/suggest-category', [TransactionController::class, 'suggestCategory'])
         ->name('transactions.suggest-category');
+    Route::post('/transactions/bulk-categorize', [TransactionController::class, 'bulkCategorize'])
+        ->name('transactions.bulk-categorize');
     Route::post('/transactions/bulk-delete', [TransactionController::class, 'bulkDestroy'])
         ->name('transactions.bulk-delete');
     Route::apiResource('transactions', TransactionController::class);
     Route::post('/transfers', [TransferController::class, 'store'])->name('transfers.store');
 
+    Route::get('/budgets/recommendations', [BudgetController::class, 'recommendations'])->name('budgets.recommendations');
+    Route::post('/budgets/recommendations/apply', [BudgetController::class, 'applyRecommendation'])->name('budgets.recommendations.apply');
     Route::post('/budgets/copy', [BudgetController::class, 'copy'])->name('budgets.copy');
     Route::apiResource('budgets', BudgetController::class);
 
@@ -73,6 +101,20 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::delete('/statements/{statement}', [StatementController::class, 'destroy'])->name('statements.destroy');
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::apiResource('saved-filters', SavedFilterController::class)->only(['index', 'store', 'destroy']);
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/pdf', [ReportController::class, 'pdf'])->name('reports.pdf');
+    Route::get('/exports/transactions', [ReportController::class, 'transactionsCsv'])->name('exports.transactions');
+    Route::get('/exports/statement', [ReportController::class, 'statementPdf'])->name('exports.statement');
+    Route::get('/exports/all-data', [ReportController::class, 'allData'])->name('exports.all-data')->middleware('throttle:6,1');
+    Route::get('/onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
+    Route::post('/onboarding/dismiss', [OnboardingController::class, 'dismiss'])->name('onboarding.dismiss');
+    Route::post('/backups/restore', [BackupController::class, 'restore'])->name('backups.restore')->middleware('throttle:6,1');
+    Route::apiResource('testimonials', TestimonialController::class)->only(['index', 'store', 'destroy']);
+    Route::get('/search', [SearchController::class, 'index'])->name('search');
+
+    Route::apiResource('reminders', ReminderController::class);
+    Route::post('/reminders/{reminder}/complete', [ReminderController::class, 'complete'])->name('reminders.complete');
     Route::get('/chats', [ChatController::class, 'index'])->name('chats.index');
     Route::post('/chats', [ChatController::class, 'store'])->name('chats.store');
     Route::get('/chats/current', [ChatController::class, 'current'])->name('chats.current');

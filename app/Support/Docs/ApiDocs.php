@@ -21,6 +21,7 @@ class ApiDocs
         'Getting started' => [
             'introduction' => 'Introduction',
             'authentication' => 'Authentication',
+            'account' => 'Account & security',
             'responses' => 'Responses & errors',
         ],
         'Money' => [
@@ -34,6 +35,7 @@ class ApiDocs
             'budgets' => 'Budgets',
             'goals' => 'Goals',
             'recurring-transactions' => 'Recurring transactions',
+            'reminders' => 'Reminders',
         ],
         'Overview' => [
             'dashboard' => 'Dashboard',
@@ -42,6 +44,8 @@ class ApiDocs
             'insights' => 'Insights',
             'plan' => 'Plan & usage',
             'notifications' => 'Notifications',
+            'reports' => 'Reports & exports',
+            'search' => 'Search & saved filters',
         ],
     ];
 
