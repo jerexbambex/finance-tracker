@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\InsightsController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\RecurringTransactionController;
+use App\Http\Controllers\Api\StatementController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\TransferController;
 use Illuminate\Support\Facades\Route;
@@ -63,6 +64,11 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::post('/recurring-transactions/{recurring_transaction}/toggle', [RecurringTransactionController::class, 'toggle'])
         ->name('recurring-transactions.toggle');
     Route::apiResource('recurring-transactions', RecurringTransactionController::class);
+
+    Route::post('/statements', [StatementController::class, 'store'])->name('statements.store');
+    Route::post('/statements/{statement}/preview', [StatementController::class, 'preview'])->name('statements.preview');
+    Route::post('/statements/{statement}/import', [StatementController::class, 'import'])->name('statements.import');
+    Route::delete('/statements/{statement}', [StatementController::class, 'destroy'])->name('statements.destroy');
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/insights', [InsightsController::class, 'index'])->name('insights.index');

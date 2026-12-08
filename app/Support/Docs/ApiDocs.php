@@ -28,6 +28,7 @@ class ApiDocs
             'categories' => 'Categories',
             'transactions' => 'Transactions',
             'transfers' => 'Transfers',
+            'statements' => 'Statement import',
         ],
         'Planning' => [
             'budgets' => 'Budgets',
