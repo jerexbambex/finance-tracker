@@ -1,8 +1,10 @@
 <?php
 
 use App\Models\PageVisit;
+use App\Models\RefreshToken;
 use App\Models\StatementExtraction;
 use App\Models\StatusCheck;
+use App\Services\Statements\StatementUploads;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -47,3 +49,9 @@ Schedule::call(function () {
 Schedule::command('model:prune', ['--model' => [StatementExtraction::class]])->dailyAt('03:00');
 // Assistant chats with no activity for CONVERSE_STORAGE_RETENTION days (default 60).
 Schedule::command('model:prune', ['--model' => [ThreadEvent::class, Thread::class]])->dailyAt('03:15');
+
+// Mobile API sign-ins: expired access tokens, and refresh tokens a week past expiry.
+Schedule::command('sanctum:prune-expired', ['--hours' => 24])->dailyAt('03:30');
+Schedule::command('model:prune', ['--model' => [RefreshToken::class]])->dailyAt('03:35');
+// Statements uploaded through the mobile API are kept a day for preview and import.
+Schedule::call(fn () => app(StatementUploads::class)->prune())->hourly()->name('prune-statement-uploads');

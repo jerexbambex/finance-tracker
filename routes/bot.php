@@ -14,10 +14,11 @@ use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Facades\Converse;
 
-// The finance assistant on /chat. Web turns run on the queue, where there is
+// The finance assistant on /chat, and in the mobile app (the "mobile"
+// connection, signed in with API tokens). Web turns run on the queue, where there is
 // no signed-in user, so the agent is built for the participant Converse passes.
 Converse::agent('assistant', fn (?User $participant) => new Assistant($participant))
-    ->connection('web')
+    ->connection('web', 'mobile')
     ->middleware(EnsureAssistantAllowance::class)
     // Converse's own tools are for team chats (channels, reactions); a private
     // web chat doesn't need them, and each one adds to every request's cost.

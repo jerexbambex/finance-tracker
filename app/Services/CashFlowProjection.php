@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\RecurringTransaction;
+use App\Models\User;
+use Carbon\Carbon;
+
+/**
+ * Projects each currency's balance 90 days ahead from today's balances and
+ * the active recurring transactions, for the web page and the mobile API.
+ */
+class CashFlowProjection
+{
+    /**
+     * @return array{timelines: array, milestones: array, upcoming: array, horizon: int}
+     */
+    public function for(User $user): array
+    {
+        $horizon = 90;
+        $today = now()->startOfDay();
+        $end = $today->copy()->addDays($horizon);
+
+        // Starting balance per currency (active accounts)
+        $accounts = $user->accounts()->where('is_active', true)->get();
+        $startByCurrency = $accounts->groupBy('currency')->map(fn ($accts) => $accts->sum('balance'));
+
+        // Generate recurring events within the horizon
+        $recurring = $user->recurringTransactions()
+            ->where('is_active', true)
+            ->with('account')
+            ->get();
+
+        $events = []; // [currency => [ ['date' => Carbon, 'delta' => float] ]]
+
+        foreach ($recurring as $r) {
+            $currency = $r->account?->currency;
+            if (! $currency) {
+                continue;
+            }
+
+            $cursor = Carbon::parse($r->next_due_date)->startOfDay();
+            // Skip occurrences already in the past relative to today
+            while ($cursor->lt($today)) {
+                $cursor = RecurringTransaction::advance($cursor, $r->frequency, $r->anchorDay());
+            }
+
+            while ($cursor->lte($end)) {
+                $delta = $r->type === 'income' ? $r->amount : -$r->amount;
+                $events[$currency][] = [
+                    'date' => $cursor->copy(),
+                    'delta' => $delta,
+                    'description' => $r->description,
+                    'account' => $r->account->name,
+                ];
+                $cursor = RecurringTransaction::advance($cursor, $r->frequency, $r->anchorDay());
+            }
+        }
+
+        // Build a timeline + milestone projections per currency
+        $currencies = $startByCurrency->keys()
+            ->merge(array_keys($events))
+            ->unique()
+            ->values();
+
+        $timelines = [];
+        $milestones = [];
+        $upcoming = [];
+
+        foreach ($currencies as $currency) {
+            $running = (float) ($startByCurrency[$currency] ?? 0);
+            $currencyEvents = collect($events[$currency] ?? [])->sortBy(fn ($e) => $e['date']->timestamp)->values();
+
+            $points = [[
+                'date' => $today->toDateString(),
+                'label' => $today->format('M d'),
+                'balance' => round($running, 2),
+            ]];
+
+            $at30 = $at60 = $at90 = $running;
+            $list = [];
+
+            foreach ($currencyEvents as $event) {
+                $running += $event['delta'];
+                $list[] = [
+                    'date' => $event['date']->toDateString(),
+                    'description' => $event['description'],
+                    'account' => $event['account'],
+                    'amount' => round($event['delta'], 2),
+                    'balance' => round($running, 2),
+                ];
+                $points[] = [
+                    'date' => $event['date']->toDateString(),
+                    'label' => $event['date']->format('M d'),
+                    'balance' => round($running, 2),
+                ];
+
+                $daysOut = $today->diffInDays($event['date']);
+                if ($daysOut <= 30) {
+                    $at30 = $running;
+                }
+                if ($daysOut <= 60) {
+                    $at60 = $running;
+                }
+                if ($daysOut <= 90) {
+                    $at90 = $running;
+                }
+            }
+
+            // Carry the last balance to the end of the horizon so the chart
+            // covers the whole period, not just up to the last payment.
+            if (end($points)['date'] !== $end->toDateString()) {
+                $points[] = [
+                    'date' => $end->toDateString(),
+                    'label' => $end->format('M d'),
+                    'balance' => round($running, 2),
+                ];
+            }
+
+            $timelines[$currency] = $points;
+            $upcoming[$currency] = array_slice($list, 0, 30);
+            $milestones[$currency] = [
+                'start' => round((float) ($startByCurrency[$currency] ?? 0), 2),
+                'day30' => round($at30, 2),
+                'day60' => round($at60, 2),
+                'day90' => round($at90, 2),
+            ];
+        }
+
+        return [
+            'timelines' => $timelines,
+            'milestones' => $milestones,
+            'upcoming' => $upcoming,
+            'horizon' => $horizon,
+        ];
+    }
+}

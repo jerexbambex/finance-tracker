@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Http\Requests\Api\Transactions;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
+
+/**
+ * Creating or replacing an income/expense transaction. Leaving out tags or
+ * splits on an edit keeps them; an empty list removes them.
+ */
+class SaveTransactionRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'accountId' => ['required', 'uuid', Rule::exists('accounts', 'id')->where('user_id', $this->user()->id)],
+            'categoryId' => ['nullable', 'uuid', $this->usableCategory()],
+            'type' => ['required', Rule::in(['income', 'expense'])],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999'],
+            'description' => ['required', 'string', 'max:255'],
+            'date' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'tags' => ['sometimes', 'array', 'max:20'],
+            'tags.*' => ['string', 'max:50'],
+            'splits' => ['sometimes', 'array', 'max:50'],
+            'splits.*.categoryId' => ['required', 'uuid', $this->usableCategory()],
+            'splits.*.amount' => ['required', 'numeric', 'min:0.01'],
+            'splits.*.description' => ['nullable', 'string', 'max:255'],
+            'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function transactionData(): array
+    {
+        return [
+            'account_id' => $this->validated('accountId'),
+            'category_id' => $this->validated('categoryId'),
+            'type' => $this->validated('type'),
+            'amount' => $this->validated('amount'),
+            'description' => $this->validated('description'),
+            'transaction_date' => $this->validated('date'),
+            'notes' => $this->validated('notes'),
+        ];
+    }
+
+    /** @return list<string>|null */
+    public function tagNames(): ?array
+    {
+        return $this->has('tags') ? array_values($this->validated('tags', [])) : null;
+    }
+
+    /** @return list<array{category_id: string, amount: mixed, description: ?string}>|null */
+    public function splits(): ?array
+    {
+        if (! $this->has('splits')) {
+            return null;
+        }
+
+        return collect($this->validated('splits', []))->map(fn (array $split) => [
+            'category_id' => $split['categoryId'],
+            'amount' => $split['amount'],
+            'description' => $split['description'] ?? null,
+        ])->values()->all();
+    }
+
+    /** The user's own categories, or the shared system ones. */
+    private function usableCategory(): Exists
+    {
+        return Rule::exists('categories', 'id')->where(fn ($query) => $query->where('user_id', $this->user()->id)->orWhereNull('user_id'));
+    }
+}

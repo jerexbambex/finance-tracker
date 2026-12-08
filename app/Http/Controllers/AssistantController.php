@@ -4,12 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Ai\Web\AssistantChats;
 use App\Ai\Web\AssistantWebChat;
-use App\Models\User;
 use App\Services\AiUsage;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Models\Run;
 
 /**
  * The finance assistant page: the current chat, and past chats to reopen.
@@ -21,7 +19,7 @@ use Laravel\Converse\Models\Run;
 class AssistantController extends Controller
 {
     /** A chat with no messages for this long is not continued. */
-    public const FRESH_AFTER_HOURS = 3;
+    public const FRESH_AFTER_HOURS = AssistantChats::FRESH_AFTER_HOURS;
 
     public function show(Request $request, AssistantChats $chats, AiUsage $usage, ?string $thread = null)
     {
@@ -32,7 +30,7 @@ class AssistantController extends Controller
             $request->attributes->set(AssistantWebChat::REQUEST_ATTRIBUTE, $thread);
         }
 
-        $fresh = $thread === null && ($request->session()->has('new_conversation') || $this->idle($user));
+        $fresh = $thread === null && ($request->session()->has('new_conversation') || $chats->idle($user));
         $plan = $user->plan();
 
         return Inertia::render('chat', [
@@ -50,18 +48,5 @@ class AssistantController extends Controller
     public function new()
     {
         return to_route('chat')->with('new_conversation', true);
-    }
-
-    /** The user's last message to the assistant was long enough ago to start over. */
-    private function idle(User $user): bool
-    {
-        // Each message the user sends is a run on their chat thread.
-        $last = Run::query()
-            ->whereHas('thread', fn ($q) => $q->where('bot', AssistantChats::BOT)
-                ->where('connection', 'web')
-                ->where('channel', AssistantChats::channel($user)))
-            ->max('created_at');
-
-        return $last !== null && now()->subHours(self::FRESH_AFTER_HOURS)->greaterThan($last);
     }
 }

@@ -54,6 +54,16 @@ return [
             'transport' => env('CONVERSE_WEB_TRANSPORT', 'stream'),
         ],
 
+        // The mobile app's chat: the same web protocol, signed in with the
+        // API's Sanctum bearer tokens instead of the browser session.
+        'mobile' => [
+            'driver' => 'web',
+            'middleware' => ['auth:sanctum', 'verified', 'throttle:api'],
+            'guard' => 'sanctum',
+            'guests' => false,
+            'transport' => env('CONVERSE_MOBILE_TRANSPORT', 'stream'),
+        ],
+
     ],
 
     /*

@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Http\Requests\Api\Transactions;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class IndexTransactionRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'accountId' => ['nullable', 'uuid'],
+            'categoryId' => ['nullable', 'uuid'],
+            'type' => ['nullable', Rule::in(['income', 'expense', 'transfer', 'opening'])],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'dateFrom' => ['nullable', 'date'],
+            'dateTo' => ['nullable', 'date', 'after_or_equal:dateFrom'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'amountMin' => ['nullable', 'numeric', 'min:0'],
+            'amountMax' => ['nullable', 'numeric', 'min:0'],
+            'sort' => ['nullable', Rule::in(['date_desc', 'date_asc', 'amount_desc', 'amount_asc'])],
+            'perPage' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ];
+    }
+}

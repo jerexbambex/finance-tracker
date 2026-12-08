@@ -1,0 +1,49 @@
+The Penniepal API gives the mobile app the same data and rules as the web app: accounts, transactions, budgets, goals, insights and more. Accounts are shared, so a user who signs up on the web can sign in on mobile with the same email and password.
+
+## Base URL
+
+Every endpoint lives under one versioned prefix:
+
+```text
+https://penniepal.com/api/v1
+```
+
+Paths in this reference are relative to it, so `GET /accounts` means `GET https://penniepal.com/api/v1/accounts`.
+
+## A first request
+
+Check the API is up. This endpoint needs no token:
+
+```bash
+curl https://penniepal.com/api/v1/health
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "status": "ok",
+    "time": "2026-12-08T15:04:05+00:00"
+  }
+}
+```
+
+Then [sign in](/docs/api/authentication) to get an access token, and send it with every other request:
+
+```bash
+curl https://penniepal.com/api/v1/accounts \
+  -H "Authorization: Bearer 12|kQd8...access-token" \
+  -H "Accept: application/json"
+```
+
+## Conventions
+
+- **JSON in, JSON out.** Send `Content-Type: application/json`, except when uploading a receipt (`multipart/form-data`).
+- **camelCase keys** in requests and responses: `accountId`, `nextDueDate`, `isActive`.
+- **Money is a decimal number** in the account's currency, e.g. `1500.25`. Amounts in different currencies are never added together: totals come as maps keyed by currency code, like `{ "NGN": 4200, "USD": 35.5 }`.
+- **Dates** are `YYYY-MM-DD`. Timestamps are ISO 8601 with an offset.
+- **IDs** are UUID strings.
+
+Every response, including errors, uses the same envelope. See [Responses & errors](/docs/api/responses).
+
+> **Note** Finance endpoints need a verified email address. Until the user clicks the link in their verification email, they answer `403`. Signing in, `GET /auth/me` and resending the email still work.

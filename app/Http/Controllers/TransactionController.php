@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Transactions\CategorizeTransactions;
+use App\Actions\Transactions\DeleteTransaction;
+use App\Actions\Transactions\SaveTransaction;
 use App\Http\Controllers\Concerns\ScopesOwnership;
-use App\Models\Account;
 use App\Models\Category;
 use App\Models\SavedFilter;
-use App\Models\Tag;
 use App\Models\Transaction;
-use App\Services\BudgetAlerts;
 use App\Services\CategorySuggester;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
@@ -133,7 +133,7 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function store(Request $request, BudgetAlerts $alerts)
+    public function store(Request $request, SaveTransaction $saver)
     {
         $validated = $request->validate([
             'account_id' => ['required', $this->ownedAccountExists()],
@@ -152,49 +152,13 @@ class TransactionController extends Controller
             'splits.*.description' => 'nullable|string',
         ]);
 
-        // Verify account belongs to user
-        $account = Account::where('id', $validated['account_id'])
-            ->where('user_id', auth()->id())
-            ->firstOrFail();
-
-        // Inherit currency from account
-        $validated['currency'] = $account->currency;
-
-        // Atomic: transaction insert + split rows + the observer's balance update
-        // either all commit or all roll back together.
-        $transaction = DB::transaction(function () use ($validated) {
-            $transaction = auth()->user()->transactions()->create($validated);
-
-            if (! empty($validated['splits'])) {
-                foreach ($validated['splits'] as $split) {
-                    $transaction->splits()->create($split);
-                }
-            }
-
-            if (! empty($validated['tags'])) {
-                $tagNames = array_map('trim', explode(',', $validated['tags']));
-                $tagIds = [];
-                foreach ($tagNames as $tagName) {
-                    if (! empty($tagName)) {
-                        $tag = Tag::firstOrCreate(
-                            ['user_id' => auth()->id(), 'name' => $tagName],
-                            ['color' => '#6b7280']
-                        );
-                        $tagIds[] = $tag->id;
-                    }
-                }
-                $transaction->tags()->attach($tagIds);
-            }
-
-            return $transaction;
-        });
-
-        // Handle file upload (outside the txn — external storage, not balance-critical)
-        if ($request->hasFile('receipt')) {
-            $transaction->addMediaFromRequest('receipt')->toMediaCollection('receipts');
-        }
-
-        $alerts->checkMany($request->user(), $this->budgetPairs($transaction));
+        $saver->handle(
+            $request->user(),
+            $validated,
+            tags: $this->tagNames($validated['tags'] ?? null),
+            splits: $validated['splits'] ?? [],
+            receipt: $request->file('receipt'),
+        );
 
         return redirect()->route('transactions.index');
     }
@@ -226,12 +190,8 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function update(Request $request, Transaction $transaction, BudgetAlerts $alerts)
+    public function update(Request $request, Transaction $transaction, SaveTransaction $saver)
     {
-        // Where the money counted before the edit, so those budgets can be
-        // re-checked too (a recategorised expense lowers the old one's spend).
-        $before = $this->budgetPairs($transaction);
-
         $this->authorize('update', $transaction);
 
         // Transfers are managed only through TransferController (paired legs);
@@ -255,92 +215,38 @@ class TransactionController extends Controller
             'splits.*.description' => 'nullable|string',
         ]);
 
-        // Inherit currency from account
-        $account = Account::where('id', $validated['account_id'])
-            ->where('user_id', auth()->id())
-            ->firstOrFail();
-        $validated['currency'] = $account->currency;
+        // Splits sent replace the old ones; turning splitting off removes them.
+        $splits = ! empty($validated['splits']) ? $validated['splits'] : (empty($validated['is_split']) ? [] : null);
 
-        // Atomic: the update (and its observer balance re-adjustment) + split/tag sync
-        DB::transaction(function () use ($transaction, $validated) {
-            $transaction->update($validated);
-
-            // Sync splits
-            if (! empty($validated['splits'])) {
-                $transaction->splits()->delete();
-                foreach ($validated['splits'] as $split) {
-                    $transaction->splits()->create($split);
-                }
-            } elseif (empty($validated['is_split'])) {
-                $transaction->splits()->delete();
-            }
-
-            // Sync tags
-            $transaction->tags()->detach();
-            if (! empty($validated['tags'])) {
-                $tagNames = array_filter(array_map('trim', explode(',', $validated['tags'])));
-                $tagIds = [];
-                foreach ($tagNames as $tagName) {
-                    $tag = Tag::firstOrCreate(
-                        ['user_id' => auth()->id(), 'name' => $tagName],
-                        ['color' => '#6b7280']
-                    );
-                    $tagIds[] = $tag->id;
-                }
-                $transaction->tags()->attach($tagIds);
-            }
-        });
-
-        // Handle file upload
-        if ($request->hasFile('receipt')) {
-            $transaction->clearMediaCollection('receipts');
-            $transaction->addMediaFromRequest('receipt')->toMediaCollection('receipts');
-        }
-
-        $alerts->checkMany($request->user(), [...$before, ...$this->budgetPairs($transaction->fresh())]);
+        $saver->handle(
+            $request->user(),
+            $validated,
+            $transaction,
+            tags: $this->tagNames($validated['tags'] ?? null),
+            splits: $splits,
+            receipt: $request->file('receipt'),
+        );
 
         return redirect()->route('transactions.index')->with('success', 'Transaction updated successfully.');
     }
 
-    public function destroy(Transaction $transaction)
+    public function destroy(Request $request, Transaction $transaction, DeleteTransaction $deleter)
     {
         $this->authorize('delete', $transaction);
 
-        // A transfer is one logical operation — deleting one leg deletes both, so
-        // balances on both accounts reverse and no orphaned half-transfer remains.
-        // Per-row delete (not mass delete) so the observer fires for each leg.
-        DB::transaction(function () use ($transaction) {
-            if ($transaction->type === 'transfer' && $transaction->transfer_group_id) {
-                auth()->user()->transactions()
-                    ->where('transfer_group_id', $transaction->transfer_group_id)
-                    ->get()
-                    ->each
-                    ->delete();
-            } else {
-                $transaction->delete();
-            }
-        });
+        $deleter->handle($request->user(), $transaction);
 
         return redirect()->route('transactions.index');
     }
 
     /**
-     * The (category, date) pairs whose budgets this transaction counts
-     * towards: each split's category, or the transaction's own.
+     * The web forms send tags as one comma-separated string.
      *
-     * @return list<array{0: ?string, 1: mixed}>
+     * @return list<string>
      */
-    private function budgetPairs(Transaction $transaction): array
+    private function tagNames(?string $tags): array
     {
-        if ($transaction->type !== 'expense') {
-            return [];
-        }
-
-        $transaction->loadMissing('splits');
-
-        return $transaction->splits->isNotEmpty()
-            ? $transaction->splits->map(fn ($split) => [$split->category_id, $transaction->transaction_date])->all()
-            : [[$transaction->category_id, $transaction->transaction_date]];
+        return array_values(array_filter(array_map('trim', explode(',', (string) $tags))));
     }
 
     /**
@@ -374,7 +280,7 @@ class TransactionController extends Controller
         return redirect()->back()->with('success', "Deleted {$transactions->count()} transactions");
     }
 
-    public function bulkCategorize(Request $request, BudgetAlerts $alerts)
+    public function bulkCategorize(Request $request, CategorizeTransactions $categorize)
     {
         $validated = $request->validate([
             'ids' => 'required|array',
@@ -382,25 +288,8 @@ class TransactionController extends Controller
             'category_id' => ['required', $this->ownedCategoryExists()],
         ]);
 
-        // Only update transactions that don't have splits
-        $affected = auth()->user()->transactions()
-            ->whereIn('id', $validated['ids'])
-            ->whereDoesntHave('splits')
-            ->where('type', 'expense')
-            ->get(['category_id', 'transaction_date']);
+        ['updated' => $updated, 'skipped' => $skipped] = $categorize->handle($request->user(), $validated['ids'], $validated['category_id']);
 
-        $updated = auth()->user()->transactions()
-            ->whereIn('id', $validated['ids'])
-            ->whereDoesntHave('splits')
-            ->update(['category_id' => $validated['category_id']]);
-
-        // Old categories lose spend, the new one gains it.
-        $alerts->checkMany($request->user(), $affected->flatMap(fn ($t) => [
-            [$t->category_id, $t->transaction_date],
-            [$validated['category_id'], $t->transaction_date],
-        ]));
-
-        $skipped = count($validated['ids']) - $updated;
         $message = "Updated {$updated} transactions";
         if ($skipped > 0) {
             $message .= " ({$skipped} split transactions skipped)";

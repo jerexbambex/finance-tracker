@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Http\Resources\Api;
+
+use App\Models\Transaction;
+use App\Models\TransactionSplit;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin Transaction
+ */
+class TransactionResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'type' => $this->type,
+            'amount' => (float) $this->amount,
+            'currency' => $this->currency,
+            'description' => $this->description,
+            'notes' => $this->notes,
+            'date' => $this->transaction_date?->toDateString(),
+            'accountId' => $this->account_id,
+            'account' => $this->whenLoaded('account', fn () => [
+                'id' => $this->account->id,
+                'name' => $this->account->name,
+                'currency' => $this->account->currency,
+            ]),
+            'categoryId' => $this->category_id,
+            'category' => $this->whenLoaded('category', fn () => $this->category ? CategoryResource::make($this->category) : null),
+            'transferGroupId' => $this->transfer_group_id,
+            'transferDirection' => $this->transfer_direction,
+            'isRecurring' => (bool) $this->is_recurring,
+            'splits' => $this->whenLoaded('splits', fn () => $this->splits->map(fn (TransactionSplit $split) => [
+                'id' => $split->id,
+                'categoryId' => $split->category_id,
+                'category' => $split->relationLoaded('category') && $split->category ? CategoryResource::make($split->category) : null,
+                'amount' => (float) $split->amount,
+                'description' => $split->description,
+            ])->values()),
+            'tags' => $this->whenLoaded('tags', fn () => $this->tags->pluck('name')->values()),
+            'receipt' => $this->whenLoaded('media', function () {
+                $media = $this->getFirstMedia('receipts');
+
+                return $media === null ? null : [
+                    'url' => $media->getFullUrl(),
+                    'name' => $media->file_name,
+                    'mimeType' => $media->mime_type,
+                    'size' => $media->size,
+                ];
+            }),
+            'createdAt' => $this->created_at?->toIso8601String(),
+            'updatedAt' => $this->updated_at?->toIso8601String(),
+        ];
+    }
+}

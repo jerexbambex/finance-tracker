@@ -1,0 +1,61 @@
+<?php
+
+use App\Models\Account;
+use App\Models\Category;
+use App\Models\Transaction;
+use App\Models\User;
+use Laravel\Sanctum\Sanctum;
+
+beforeEach(function () {
+    $this->user = User::factory()->create();
+    $this->account = Account::factory()->for($this->user)->create();
+    Sanctum::actingAs($this->user);
+});
+
+function apiSpend(float $amount, string $date, array $extra = []): Transaction
+{
+    return Transaction::factory()->for(test()->user)->for(test()->account)->create([
+        'amount' => $amount, 'transaction_date' => $date, ...$extra,
+    ]);
+}
+
+test('pages newest first, with pagination details', function () {
+    apiSpend(10, '2026-11-01');
+    apiSpend(20, '2026-11-03');
+    apiSpend(30, '2026-11-02');
+    Transaction::factory()->create();
+
+    $this->getJson('/api/v1/transactions?perPage=2')
+        ->assertOk()
+        ->assertJsonPath('data.*.amount', [20, 30])
+        ->assertJsonPath('pagination', ['currentPage' => 1, 'perPage' => 2, 'total' => 3, 'lastPage' => 2]);
+});
+
+test('filters by date, type, category, search and amount', function () {
+    $food = Category::factory()->for($this->user)->create();
+    apiSpend(5, '2026-10-30', ['description' => 'Old coffee']);
+    apiSpend(50, '2026-11-05', ['description' => 'Groceries', 'category_id' => $food->id]);
+    apiSpend(500, '2026-11-06', ['description' => 'Salary', 'type' => 'income']);
+
+    $this->getJson('/api/v1/transactions?dateFrom=2026-11-01&dateTo=2026-11-30')->assertJsonCount(2, 'data');
+    $this->getJson('/api/v1/transactions?type=income')->assertJsonPath('data.*.description', ['Salary']);
+    $this->getJson("/api/v1/transactions?categoryId={$food->id}")->assertJsonPath('data.*.description', ['Groceries']);
+    $this->getJson('/api/v1/transactions?search=coff')->assertJsonPath('data.*.description', ['Old coffee']);
+    $this->getJson('/api/v1/transactions?amountMin=10&amountMax=100')->assertJsonPath('data.*.description', ['Groceries']);
+    $this->getJson('/api/v1/transactions?sort=amount_asc')->assertJsonPath('data.*.amount', [5, 50, 500]);
+});
+
+test('bad filters are refused', function () {
+    $this->getJson('/api/v1/transactions?perPage=1000&sort=random&dateFrom=nope')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['perPage', 'sort', 'dateFrom']);
+});
+
+test('suggests the category used for a similar description before', function () {
+    $food = Category::factory()->for($this->user)->create(['name' => 'Food']);
+    apiSpend(10, '2026-11-01', ['description' => 'Chicken Republic', 'category_id' => $food->id]);
+
+    $this->getJson('/api/v1/transactions/suggest-category?description=chicken%20republic%20ikeja&type=expense')
+        ->assertOk()
+        ->assertJsonPath('data.suggestion.categoryId', $food->id);
+});

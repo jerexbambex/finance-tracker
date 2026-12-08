@@ -48,6 +48,28 @@ class Account extends Model
         return $this->hasMany(Transaction::class);
     }
 
+    /**
+     * Money in and out over a date range, signed the way the balance is:
+     * incoming transfer legs count as in, outgoing legs as out.
+     *
+     * @return array{in: float, out: float}
+     */
+    public function moneyInOut(string $from, string $to): array
+    {
+        $totals = $this->transactions()
+            ->whereBetween('transaction_date', [$from, $to])
+            ->selectRaw("
+                SUM(CASE WHEN type IN ('income', 'opening') OR (type = 'transfer' AND transfer_direction = 'in') THEN amount ELSE 0 END) as money_in,
+                SUM(CASE WHEN type = 'expense' OR (type = 'transfer' AND (transfer_direction IS NULL OR transfer_direction <> 'in')) THEN amount ELSE 0 END) as money_out
+            ")
+            ->first();
+
+        return [
+            'in' => ((int) ($totals->money_in ?? 0)) / 100,
+            'out' => ((int) ($totals->money_out ?? 0)) / 100,
+        ];
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

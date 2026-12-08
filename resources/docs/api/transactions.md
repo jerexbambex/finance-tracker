@@ -1,0 +1,134 @@
+A transaction is money in (`income`) or out (`expense`) of one account. Two other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)) and `opening` (an account's opening balance).
+
+Adding, editing or deleting a transaction updates the account's balance straight away, and checks the user's budgets: going over one sends the same alert as on the web.
+
+## The transaction object
+
+```json
+{
+  "id": "8d2e…",
+  "type": "expense",
+  "amount": 4500,
+  "currency": "NGN",
+  "description": "Shoprite Lekki",
+  "notes": null,
+  "date": "2026-12-03",
+  "accountId": "c0b1…",
+  "account": { "id": "c0b1…", "name": "GTBank Savings", "currency": "NGN" },
+  "categoryId": "4f6c…",
+  "category": { "id": "4f6c…", "name": "Food & groceries", "type": "expense", "color": "#22c55e", "icon": null, "parentId": null, "isSystem": false },
+  "transferGroupId": null,
+  "transferDirection": null,
+  "isRecurring": false,
+  "splits": [],
+  "tags": ["groceries"],
+  "receipt": {
+    "url": "https://penniepal.com/storage/…/receipt.jpg",
+    "name": "receipt.jpg",
+    "mimeType": "image/jpeg",
+    "size": 84211
+  },
+  "createdAt": "2026-12-03T18:22:10+00:00",
+  "updatedAt": "2026-12-03T18:22:10+00:00"
+}
+```
+
+`currency` always comes from the account. `receipt` is `null` when there isn't one.
+
+### GET /transactions
+
+A page of the user's transactions, newest first. See [Pagination](/docs/api/responses#pagination).
+
+| Query | |
+|---|---|
+| `accountId`, `categoryId` | Only this account or category |
+| `type` | `income`, `expense`, `transfer` or `opening` |
+| `currency` | 3-letter code |
+| `dateFrom`, `dateTo` | Inclusive, `YYYY-MM-DD` |
+| `search` | Part of the description |
+| `amountMin`, `amountMax` | In major units |
+| `sort` | `date_desc` (default), `date_asc`, `amount_desc`, `amount_asc` |
+| `page`, `perPage` | `perPage` at most 100 |
+
+### POST /transactions
+
+| Field | Type | |
+|---|---|---|
+| `accountId` | uuid | Required. One of the user's accounts |
+| `type` | string | Required. `income` or `expense` |
+| `amount` | number | Required. At least `0.01` |
+| `description` | string | Required |
+| `date` | date | Required |
+| `categoryId` | uuid | Optional. The user's own or a system category |
+| `notes` | string | Optional |
+| `tags` | string[] | Optional. Names; new ones are created |
+| `splits` | object[] | Optional. `{ categoryId, amount, description? }` each |
+| `receipt` | file | Optional. JPG, PNG or PDF, up to 5 MB |
+
+```json
+{
+  "accountId": "c0b1f6c2-3a64-4f0e-9b7e-0a6f2d1c8e55",
+  "type": "expense",
+  "amount": 12000,
+  "description": "Weekend shopping",
+  "date": "2026-12-06",
+  "tags": ["family"],
+  "splits": [
+    { "categoryId": "4f6c…", "amount": 8000 },
+    { "categoryId": "a1b2…", "amount": 4000, "description": "Toiletries" }
+  ]
+}
+```
+
+Splits share one payment between categories, and each split counts towards its own category's budget.
+
+> **Tip** To attach a receipt, send the same fields as `multipart/form-data` with the file in `receipt`. Arrays go as `tags[]=family` and `splits[0][categoryId]=…`.
+
+Answers `201` with the transaction.
+
+### GET /transactions/{id}
+
+One transaction.
+
+### PUT /transactions/{id}
+
+Same fields as creating. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. A new `receipt` replaces the old one.
+
+Moving a transaction to another account moves its effect on the balances too. Transfers can't be edited here and answer `403`.
+
+### DELETE /transactions/{id}
+
+Deletes the transaction and reverses its effect on the balance. Deleting either side of a transfer deletes both.
+
+### POST /transactions/bulk-delete
+
+```json
+{ "ids": ["8d2e…", "9f3a…"] }
+```
+
+Deletes up to 200 at once. IDs that aren't the user's are ignored. Answers with `{ "deleted": 2 }`.
+
+### POST /transactions/bulk-categorize
+
+Moves up to 200 transactions into one category.
+
+```json
+{ "ids": ["8c2f…", "51aa…"], "categoryId": "9b1e…" }
+```
+
+Answers `{ "updated": 2, "skipped": 0 }`. Split transactions are skipped because their categories are on the splits. Budgets that go over send their alerts as usual.
+
+### GET /transactions/suggest-category
+
+Suggests a category from what the user picked for similar descriptions before, to pre-fill quick entry. Query: `description`, `type` (`income` or `expense`).
+
+```json
+{
+  "success": true,
+  "data": {
+    "suggestion": { "categoryId": "4f6c…", "matched": "Shoprite Ikeja" }
+  }
+}
+```
+
+`suggestion` is `null` when nothing similar has been categorised yet.
