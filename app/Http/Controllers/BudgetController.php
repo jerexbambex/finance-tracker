@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Budgets\SaveBudget;
 use App\Currency;
 use App\Http\Controllers\Concerns\ScopesOwnership;
 use App\Models\Budget;
@@ -118,7 +119,7 @@ class BudgetController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, SaveBudget $saver)
     {
         $validated = $request->validate([
             'category_id' => ['required', $this->ownedCategoryExists()],
@@ -130,30 +131,7 @@ class BudgetController extends Controller
             'auto_rollover' => 'boolean',
         ]);
 
-        // Default to current year/month if not provided
-        if (! isset($validated['period_year'])) {
-            $validated['period_year'] = now()->year;
-        }
-
-        if ($validated['period_type'] === 'monthly' && ! isset($validated['period_month'])) {
-            $validated['period_month'] = now()->month;
-        }
-
-        // Check if budget already exists for this category and period
-        $exists = auth()->user()->budgets()
-            ->where('category_id', $validated['category_id'])
-            ->where('period_type', $validated['period_type'])
-            ->where('period_year', $validated['period_year'])
-            ->where('period_month', $validated['period_month'] ?? null)
-            ->exists();
-
-        if ($exists) {
-            return back()->withErrors([
-                'category_id' => 'A budget already exists for this category and period.',
-            ]);
-        }
-
-        auth()->user()->budgets()->create($validated);
+        $saver->handle($request->user(), $validated);
 
         return redirect()->route('budgets.index');
     }
@@ -176,7 +154,7 @@ class BudgetController extends Controller
         ]);
     }
 
-    public function update(Request $request, Budget $budget)
+    public function update(Request $request, Budget $budget, SaveBudget $saver)
     {
         $this->authorize('update', $budget);
 
@@ -190,8 +168,7 @@ class BudgetController extends Controller
             'auto_rollover' => 'boolean',
         ]);
 
-        // Don't multiply here - the mutator handles it
-        $budget->update($validated);
+        $saver->handle($request->user(), $validated, $budget);
 
         return redirect()->route('budgets.index');
     }

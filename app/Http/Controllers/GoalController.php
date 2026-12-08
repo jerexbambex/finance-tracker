@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Goals\CreateGoal;
+use App\Actions\Goals\UpdateGoal;
 use App\Currency;
 use App\Models\Goal;
-use App\Models\GoalContribution;
-use App\Services\GoalMilestones;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class GoalController extends Controller
@@ -57,7 +56,7 @@ class GoalController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, CreateGoal $creator)
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -69,25 +68,11 @@ class GoalController extends Controller
             'category' => 'nullable|string|max:100',
         ]);
 
-        // current_amount is derived from contributions by GoalContributionObserver.
-        // A starting amount is materialized as the goal's first contribution so the
-        // figure always reconstructs from the contribution ledger.
+        // A starting amount becomes the goal's first contribution.
         $startingAmount = (float) ($validated['current_amount'] ?? 0);
         unset($validated['current_amount']);
 
-        DB::transaction(function () use ($validated, $startingAmount) {
-            $goal = auth()->user()->goals()->create($validated);
-
-            if ($startingAmount > 0) {
-                GoalContribution::create([
-                    'goal_id' => $goal->id,
-                    'user_id' => auth()->id(),
-                    'amount' => $startingAmount,
-                    'note' => 'Starting amount',
-                    'contribution_date' => now(),
-                ]);
-            }
-        });
+        $creator->handle($request->user(), $validated, $startingAmount);
 
         return redirect()->route('goals.index');
     }
@@ -102,7 +87,7 @@ class GoalController extends Controller
         ]);
     }
 
-    public function update(Request $request, Goal $goal, GoalMilestones $milestones)
+    public function update(Request $request, Goal $goal, UpdateGoal $updater)
     {
         $this->authorize('update', $goal);
 
@@ -117,16 +102,7 @@ class GoalController extends Controller
             'category' => 'nullable|string|max:100',
         ]);
 
-        $wasCompleted = $goal->is_completed;
-        $goal->update($validated);
-
-        // Changing the target can flip completion; re-evaluate against derived progress.
-        $nowCompleted = $goal->fresh()->current_amount >= $goal->target_amount;
-        if ($nowCompleted !== $wasCompleted) {
-            $goal->update(['is_completed' => $nowCompleted]);
-        }
-        // A lower target can cross milestones (or reach 100%) without a new contribution.
-        $milestones->check($request->user(), $goal);
+        $updater->handle($request->user(), $goal, $validated);
 
         return redirect()->route('goals.index');
     }

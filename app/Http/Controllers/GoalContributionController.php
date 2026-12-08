@@ -2,18 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Goals\AddGoalContribution;
 use App\Models\Goal;
-use App\Models\GoalContribution;
-use App\Services\GoalMilestones;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class GoalContributionController extends Controller
 {
     use AuthorizesRequests;
 
-    public function store(Request $request, Goal $goal, GoalMilestones $milestones)
+    public function store(Request $request, Goal $goal, AddGoalContribution $contributor)
     {
         $this->authorize('update', $goal);
 
@@ -23,16 +21,7 @@ class GoalContributionController extends Controller
             'contribution_date' => 'required|date',
         ]);
 
-        // Atomic: contribution insert + the observer's current_amount/is_completed recompute
-        DB::transaction(fn () => GoalContribution::create([
-            'goal_id' => $goal->id,
-            'user_id' => auth()->id(),
-            'amount' => $validated['amount'],
-            'note' => $validated['note'] ?? null,
-            'contribution_date' => $validated['contribution_date'],
-        ]));
-
-        $milestones->check($request->user(), $goal);
+        $contributor->handle($request->user(), $goal, $validated['amount'], $validated['contribution_date'], $validated['note'] ?? null);
 
         return redirect()->route('goals.index')->with('success', 'Contribution added successfully');
     }
