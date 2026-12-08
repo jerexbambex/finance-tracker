@@ -26,7 +26,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+            // Capped: the full list (one entry per JS chunk, ~3 KB on /dashboard) pushed
+            // full-page responses past nginx's 4 KB fastcgi_buffer_size, so nginx answered
+            // 502 (seen on the full-page load after impersonating). The HTML already has
+            // a modulepreload tag for every chunk; the header only gives early hints.
+            AddLinkHeadersForPreloadedAssets::using(10),
             RecordPageVisit::class,
             SyncTimezone::class,
         ]);
