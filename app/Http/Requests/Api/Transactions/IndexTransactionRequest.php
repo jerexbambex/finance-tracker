@@ -20,7 +20,7 @@ class IndexTransactionRequest extends FormRequest
         return [
             'accountId' => ['nullable', 'uuid'],
             'categoryId' => ['nullable', 'uuid'],
-            'type' => ['nullable', Rule::in(['income', 'expense', 'transfer', 'opening', 'adjustment'])],
+            'type' => ['nullable', Rule::in(['income', 'expense', 'refund', 'transfer', 'opening', 'adjustment'])],
             'currency' => ['nullable', 'string', 'size:3'],
             'dateFrom' => ['nullable', 'date'],
             'dateTo' => ['nullable', 'date', 'after_or_equal:dateFrom'],

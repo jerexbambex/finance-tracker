@@ -106,7 +106,7 @@ class ExportController extends Controller
         // of the row cap below, so totals stay correct even when the list is truncated.
         $totals = [];
         $totalRows = $this->applyTransactionFilters(
-            $user->transactions()->whereIn('transactions.type', ['income', 'expense']),
+            $user->transactions()->whereIn('transactions.type', ['income', ...Transaction::SPENDING_TYPES]),
             $request,
         )
             ->selectRaw('transactions.type as type, transactions.currency as currency, SUM(transactions.amount) as total')
@@ -115,7 +115,9 @@ class ExportController extends Controller
 
         foreach ($totalRows as $row) {
             $totals[$row->currency] ??= ['income' => 0, 'expense' => 0];
-            $totals[$row->currency][$row->type] = $row->total / 100;
+            // A refund takes back spending; it isn't income.
+            $kind = $row->type === 'income' ? 'income' : 'expense';
+            $totals[$row->currency][$kind] += ($row->type === 'refund' ? -1 : 1) * $row->total / 100;
         }
 
         $rowCount = $this->applyTransactionFilters($user->transactions(), $request)->count();

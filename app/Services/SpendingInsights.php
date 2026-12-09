@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Transaction;
 use App\Models\User;
 
 /**
@@ -43,14 +44,15 @@ class SpendingInsights
             ->get()
             ->groupBy('category_id');
 
+        // This month's spend, less refunds; the average above is per purchase, so refunds stay out of it.
         $currentByCategory = $user->transactions()
-            ->where('transactions.type', 'expense')
+            ->whereIn('transactions.type', Transaction::SPENDING_TYPES)
             ->where('transactions.transaction_date', '>=', now()->startOfMonth())
             ->join('accounts', function ($join) use ($user) {
                 $join->on('transactions.account_id', '=', 'accounts.id')
                     ->where('accounts.user_id', $user->id);
             })
-            ->selectRaw('transactions.category_id, accounts.currency, SUM(transactions.amount) as total')
+            ->selectRaw('transactions.category_id, accounts.currency, SUM('.Transaction::sqlSpent().') as total')
             ->groupBy('transactions.category_id', 'accounts.currency')
             ->get()
             ->groupBy('category_id')
@@ -97,13 +99,13 @@ class SpendingInsights
 
         // One query for all 3 months instead of O(N*3) per category
         $allRows = $user->transactions()
-            ->where('transactions.type', 'expense')
+            ->whereIn('transactions.type', Transaction::SPENDING_TYPES)
             ->where('transactions.transaction_date', '>=', now()->startOfMonth()->subMonths(2))
             ->join('accounts', function ($join) use ($user) {
                 $join->on('transactions.account_id', '=', 'accounts.id')
                     ->where('accounts.user_id', $user->id);
             })
-            ->selectRaw("transactions.category_id, accounts.currency, {$yearExpression} as yr, {$monthExpression} as mo, SUM(transactions.amount) as total")
+            ->selectRaw("transactions.category_id, accounts.currency, {$yearExpression} as yr, {$monthExpression} as mo, SUM(".Transaction::sqlSpent().') as total')
             ->groupBy('transactions.category_id', 'accounts.currency', 'yr', 'mo')
             ->get()
             ->groupBy('category_id');
@@ -128,7 +130,8 @@ class SpendingInsights
             foreach ($categoryRows as $row) {
                 foreach ($monthKeys as $idx => [$yr, $mo]) {
                     if ((int) $row->yr === $yr && (int) $row->mo === $mo) {
-                        $currencyMonths[$row->currency][$idx] = $row->total / 100;
+                        // A month refunded more than it spent spent nothing.
+                        $currencyMonths[$row->currency][$idx] = max(0, $row->total / 100);
                     }
                 }
             }
@@ -263,12 +266,8 @@ class SpendingInsights
             ->get();
 
         foreach ($budgets as $budget) {
-            $spent = $user->transactions()
-                ->where('category_id', $budget->category_id)
-                ->where('type', 'expense')
-                ->where('transaction_date', '>=', now()->startOfMonth())
-                ->whereHas('account', fn ($query) => $query->where('user_id', $user->id))
-                ->sum(\DB::raw('amount')) / 100;
+            // The budget's own count: split-aware, in its currency, less refunds.
+            $spent = $budget->getSpentAmount();
 
             if ($spent > $budget->amount) {
                 $results[] = [

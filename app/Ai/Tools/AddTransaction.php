@@ -21,14 +21,14 @@ class AddTransaction extends FinanceTool implements Approvable
 
     public function description(): string
     {
-        return 'Record an income or expense in one of the user’s accounts. The user is shown the details and must approve before it is saved. Get the account id from ListAccounts and, if a category fits, its id from ListCategories.';
+        return 'Record an income, an expense, or a refund (money back on spending, filed under that spending category; never income) in one of the user’s accounts. The user is shown the details and must approve before it is saved. Get the account id from ListAccounts and, if a category fits, its id from ListCategories.';
     }
 
     public function schema(JsonSchema $schema): array
     {
         return [
             'account_id' => $schema->string()->required(),
-            'type' => $schema->string()->enum(['income', 'expense'])->required(),
+            'type' => $schema->string()->enum(['income', 'expense', 'refund'])->required(),
             'amount' => $schema->number()->min(0.01)->description('Positive amount in the account’s currency.')->required(),
             'description' => $schema->string()->description('Short description, e.g. the merchant.')->required(),
             'date' => $schema->string()->format('date')->description('YYYY-MM-DD; today if not given.'),
@@ -44,7 +44,11 @@ class AddTransaction extends FinanceTool implements Approvable
 
         return Approval::required(sprintf(
             'Add %s of %s %s, “%s”, to %s on %s%s.',
-            ($request['type'] ?? '') === 'income' ? 'income' : 'an expense',
+            match ($request['type'] ?? '') {
+                'income' => 'income',
+                'refund' => 'a refund',
+                default => 'an expense',
+            },
             $account?->currency ?? '',
             $amount,
             $request['description'] ?? '',
@@ -58,7 +62,7 @@ class AddTransaction extends FinanceTool implements Approvable
     {
         $data = $request->validate([
             'account_id' => 'required|string',
-            'type' => 'required|in:income,expense',
+            'type' => 'required|in:income,expense,refund',
             'amount' => 'required|numeric|min:0.01|max:999999999',
             'description' => 'required|string|max:255',
             'date' => 'nullable|date',
@@ -72,7 +76,8 @@ class AddTransaction extends FinanceTool implements Approvable
         $category = null;
         if (! empty($data['category_id'])) {
             $category = $this->usableCategory($data['category_id']);
-            if (! $category || $category->type !== $data['type']) {
+            // A refund goes back to a spending category.
+            if (! $category || $category->type !== ($data['type'] === 'refund' ? 'expense' : $data['type'])) {
                 return 'Not saved: that category was not found for this kind of transaction. Call ListCategories.';
             }
         }

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Transactions;
 
+use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BudgetAlerts;
 
@@ -22,7 +23,7 @@ class CategorizeTransactions
         $affected = $user->transactions()
             ->whereIn('id', $ids)
             ->whereDoesntHave('splits')
-            ->where('type', 'expense')
+            ->whereIn('type', Transaction::SPENDING_TYPES)
             ->get(['category_id', 'transaction_date']);
 
         $updated = $user->transactions()

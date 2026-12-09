@@ -24,7 +24,7 @@ class TransactionsRelationManager extends RelationManager
                 TextColumn::make('type')
                     ->badge()
                     ->color(fn (string $state) => match ($state) {
-                        'income' => 'success',
+                        'income', 'refund' => 'success',
                         'expense' => 'danger',
                         'transfer' => 'info',
                         default => 'gray',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Transactions;
 
+use App\Rules\RefundCategory;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
@@ -24,15 +25,16 @@ class SaveTransactionRequest extends FormRequest
     {
         return [
             'accountId' => ['required', 'uuid', Rule::exists('accounts', 'id')->where('user_id', $this->user()->id)],
-            'categoryId' => ['nullable', 'uuid', $this->usableCategory()],
-            'type' => ['required', Rule::in(['income', 'expense'])],
+            'categoryId' => ['nullable', 'uuid', $this->usableCategory(), new RefundCategory($this->input('type'))],
+            // A refund is money back on spending: filed under the category it came from, not split.
+            'type' => ['required', Rule::in(['income', 'expense', 'refund'])],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999'],
             'description' => ['required', 'string', 'max:255'],
             'date' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'tags' => ['sometimes', 'array', 'max:20'],
             'tags.*' => ['string', 'max:50'],
-            'splits' => ['sometimes', 'array', 'max:50'],
+            'splits' => ['sometimes', 'array', 'max:50', 'prohibited_if:type,refund'],
             'splits.*.categoryId' => ['required', 'uuid', $this->usableCategory()],
             'splits.*.amount' => ['required', 'numeric', 'min:0.01'],
             'splits.*.description' => ['nullable', 'string', 'max:255'],

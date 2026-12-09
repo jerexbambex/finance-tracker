@@ -78,7 +78,7 @@ export interface Subscription {
 export function signedAmount(
     tx: Pick<DashboardTransaction, 'type' | 'amount' | 'transfer_direction'>,
 ): number {
-    if (tx.type === 'income') return tx.amount;
+    if (tx.type === 'income' || tx.type === 'refund') return tx.amount;
     if (tx.type === 'opening' || tx.type === 'adjustment')
         return tx.transfer_direction === 'out' ? -tx.amount : tx.amount;
     if (tx.type === 'transfer')

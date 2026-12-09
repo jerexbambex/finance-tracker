@@ -98,7 +98,8 @@ class SaveTransaction
      */
     private function budgetPairs(Transaction $transaction): array
     {
-        if ($transaction->type !== 'expense') {
+        // A refund counts too: moving or shrinking one raises its category's spend.
+        if (! in_array($transaction->type, Transaction::SPENDING_TYPES, true)) {
             return [];
         }
 

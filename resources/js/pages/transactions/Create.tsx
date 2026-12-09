@@ -4,6 +4,7 @@ import React from 'react';
 
 import { CategorySuggestionHint } from '@/components/category-suggestion-hint';
 import { FormFooter, FormShell } from '@/components/form-shell';
+import { TransactionTypePicker, categoryTypeFor, type EntryType } from '@/components/transaction-type-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -36,7 +37,7 @@ interface Category {
 interface Duplicate {
   account_id: string;
   category_id: string | null;
-  type: 'income' | 'expense';
+  type: EntryType;
   amount: number;
   description: string;
   notes: string | null;
@@ -84,18 +85,25 @@ export default function Create({ accounts, categories, duplicate = null }: Props
         .find((p) => p.type === 'currency')?.value ?? selectedAccount.currency
     : '$';
 
-  const filteredCategories = categories.filter((cat) => cat.type === data.type);
+  const filteredCategories = categories.filter((cat) => cat.type === categoryTypeFor(data.type));
   const suggestedFrom = useCategorySuggestion({
     description: data.description,
-    type: data.type,
+    type: categoryTypeFor(data.type),
     categoryId: data.category_id,
     categories: filteredCategories,
     setCategoryId: (id) => setData('category_id', id),
   });
 
-  // Switching type invalidates the category (income and expense lists differ).
-  const setType = (type: 'expense' | 'income') => {
-    if (type !== data.type) setData((prev) => ({ ...prev, type, category_id: '' }));
+  // Switching between income and spending invalidates the category (the lists
+  // differ); expense and refund share spending categories. A refund isn't split.
+  const setType = (type: EntryType) => {
+    if (type === data.type) return;
+    setData((prev) => ({
+      ...prev,
+      type,
+      category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
+      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
+    }));
   };
 
   const addSplit = () => {
@@ -123,36 +131,7 @@ export default function Create({ accounts, categories, duplicate = null }: Props
 
       <FormShell icon={Receipt} title={duplicate ? 'Duplicate transaction' : 'Add Transaction'} description={duplicate ? `Copy of “${duplicate.description}”, dated today. Change anything before saving.` : 'Record a new income, expense, or category split in your ledger.'} backHref="/transactions" backLabel="Back to Transactions">
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Type selector pill group */}
-            <div>
-              <Label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                Transaction Type
-              </Label>
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/40 p-1 border border-border/60">
-                <button
-                  type="button"
-                  onClick={() => setType('expense')}
-                  className={`rounded-lg py-2 text-xs font-semibold transition-all ${
-                    data.type === 'expense'
-                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 shadow-xs border border-rose-500/20'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  Expense
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setType('income')}
-                  className={`rounded-lg py-2 text-xs font-semibold transition-all ${
-                    data.type === 'income'
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shadow-xs border border-emerald-500/20'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  Income
-                </button>
-              </div>
-            </div>
+            <TransactionTypePicker value={data.type} onChange={setType} />
 
             {/* Account and Category row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -251,7 +230,8 @@ export default function Create({ accounts, categories, duplicate = null }: Props
               {errors.description && <p className="text-destructive text-xs mt-1">{errors.description}</p>}
             </div>
 
-            {/* Split Transactions Section */}
+            {/* Split Transactions Section (a refund goes back to one category) */}
+            {data.type !== 'refund' && (
             <div className="pt-2">
               <div className="flex items-center justify-between mb-2">
                 <Label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
@@ -331,6 +311,7 @@ export default function Create({ accounts, categories, duplicate = null }: Props
                 </div>
               )}
             </div>
+            )}
 
             {/* Notes & Tags */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

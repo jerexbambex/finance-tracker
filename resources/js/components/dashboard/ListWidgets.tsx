@@ -104,7 +104,7 @@ export function RecentActivityWidget({
                             key={tx.id}
                             href={`/transactions/${tx.id}`}
                             icon={
-                                tx.type === 'income'
+                                signedAmount(tx) > 0
                                     ? ArrowDownLeft
                                     : ArrowUpRight
                             }

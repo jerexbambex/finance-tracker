@@ -18,9 +18,9 @@ class FinancialReport
      */
     public function for(User $user, string $startDate, string $endDate): array
     {
-        // Load expense transactions once for reuse (account spending below)
+        // Load spending (expenses and refunds) once for reuse (account spending below)
         $expenseTransactions = $user->transactions()
-            ->where('type', 'expense')
+            ->whereIn('type', Transaction::SPENDING_TYPES)
             ->whereBetween('transaction_date', [$startDate, $endDate])
             ->with(['category', 'account'])
             ->get();
@@ -45,7 +45,7 @@ class FinancialReport
         $monthlyRaw = $user->transactions()
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->where('transactions.transaction_date', '>=', now()->startOfMonth()->subMonths(11))
-            ->whereIn('transactions.type', ['income', 'expense'])
+            ->whereIn('transactions.type', ['income', ...Transaction::SPENDING_TYPES])
             // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
             ->selectRaw('transactions.type, accounts.currency, SUBSTR(transactions.transaction_date, 1, 7) as ym, SUM(transactions.amount) as total')
             ->groupBy('transactions.type', 'accounts.currency', 'ym')
@@ -64,7 +64,9 @@ class FinancialReport
                 if ($row->type === 'income') {
                     $income[$row->currency] = ($income[$row->currency] ?? 0) + $row->total / 100;
                 } else {
-                    $expense[$row->currency] = ($expense[$row->currency] ?? 0) + $row->total / 100;
+                    // A refund takes back spending; it isn't income.
+                    $sign = $row->type === 'refund' ? -1 : 1;
+                    $expense[$row->currency] = ($expense[$row->currency] ?? 0) + $sign * $row->total / 100;
                 }
             }
 
@@ -92,10 +94,10 @@ class FinancialReport
             ->mapWithKeys(fn ($r) => [$r->currency => $r->total / 100]);
 
         $totalExpenseByCurrency = $user->transactions()
-            ->where('transactions.type', 'expense')
+            ->whereIn('transactions.type', Transaction::SPENDING_TYPES)
             ->whereBetween('transactions.transaction_date', [$startDate, $endDate])
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-            ->selectRaw('accounts.currency, SUM(transactions.amount) as total')
+            ->selectRaw('accounts.currency, SUM('.Transaction::sqlSpent().') as total')
             ->groupBy('accounts.currency')
             ->get()
             ->mapWithKeys(fn ($r) => [$r->currency => $r->total / 100]);
@@ -111,10 +113,11 @@ class FinancialReport
 
                 return [
                     'account' => $account?->name ?? 'Unknown',
-                    'amount' => $txns->sum('amount'),
+                    'amount' => $txns->sum(fn ($t) => $t->type === 'refund' ? -$t->amount : $t->amount),
                     'currency' => $account?->currency ?? 'USD',
                 ];
             })
+            ->filter(fn ($row) => $row['amount'] > 0)
             ->sortByDesc('amount')
             ->values();
 
@@ -126,8 +129,8 @@ class FinancialReport
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->where('transactions.transaction_date', '>=', "{$previousYear}-01-01")
             ->where('transactions.transaction_date', '<=', "{$currentYear}-12-31")
-            ->where('transactions.type', 'expense')
-            ->selectRaw('SUBSTR(transactions.transaction_date, 1, 7) as ym, accounts.currency, SUM(transactions.amount) as total')
+            ->whereIn('transactions.type', Transaction::SPENDING_TYPES)
+            ->selectRaw('SUBSTR(transactions.transaction_date, 1, 7) as ym, accounts.currency, SUM('.Transaction::sqlSpent().') as total')
             ->groupBy('ym', 'accounts.currency')
             ->get()
             ->groupBy('ym');

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Budget;
 use App\Models\Category;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -24,13 +25,13 @@ class BudgetRecommendations
         $thisMonth = now()->startOfMonth();
         $months = collect([3, 2, 1])->map(fn ($i) => $thisMonth->copy()->subMonths($i));
 
-        // One query: spending per category, currency and month
+        // One query: spending (less refunds) per category, currency and month
         $spendingRows = $user->transactions()
-            ->where('type', 'expense')
+            ->whereIn('type', Transaction::SPENDING_TYPES)
             ->where('transaction_date', '>=', $months->first()->toDateString())
             ->where('transaction_date', '<', $thisMonth->toDateString())
             // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
-            ->selectRaw('category_id, currency, SUBSTR(transaction_date, 1, 7) as ym, SUM(amount) as total')
+            ->selectRaw('category_id, currency, SUBSTR(transaction_date, 1, 7) as ym, SUM('.Transaction::sqlSpent('').') as total')
             ->groupBy('category_id', 'currency', 'ym')
             ->get()
             ->groupBy('category_id');

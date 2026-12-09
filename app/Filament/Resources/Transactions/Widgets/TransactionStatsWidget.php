@@ -17,7 +17,7 @@ class TransactionStatsWidget extends StatsOverviewWidget
         $symbol = Currency::tryFrom($transaction->currency)?->symbol() ?? '';
 
         $color = match ($transaction->type) {
-            'income' => 'success',
+            'income', 'refund' => 'success',
             'expense' => 'danger',
             'transfer' => 'info',
             default => 'gray',

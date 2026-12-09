@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Ai\Agents\SpendingInsights;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -10,6 +11,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class GenerateAiInsights implements ShouldQueue
@@ -62,16 +64,17 @@ class GenerateAiInsights implements ShouldQueue
                 ->where('type', 'income')
                 ->where('transaction_date', '>=', now()->startOfMonth())
                 ->sum('amount') / 100,
+            // Spending less refunds.
             'monthly_expenses' => $user->transactions()
-                ->where('type', 'expense')
+                ->whereIn('type', Transaction::SPENDING_TYPES)
                 ->where('transaction_date', '>=', now()->startOfMonth())
-                ->sum('amount') / 100,
+                ->sum(DB::raw(Transaction::sqlSpent(''))) / 100,
             'category_breakdown' => $user->transactions()
-                ->selectRaw('category_id, SUM(amount) as total')
+                ->selectRaw('category_id, SUM('.Transaction::sqlSpent('').') as total')
                 ->with(['category' => fn ($query) => $query->where(fn ($query) => $query
                     ->where('user_id', $user->id)
                     ->orWhereNull('user_id'))])
-                ->where('type', 'expense')
+                ->whereIn('type', Transaction::SPENDING_TYPES)
                 ->where('transaction_date', '>=', now()->startOfMonth())
                 ->groupBy('category_id')
                 ->get()

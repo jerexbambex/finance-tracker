@@ -32,9 +32,10 @@ class SpendingSummary extends FinanceTool
 
         $totals = $base()->selectRaw('currency, type, sum(amount) as total')->groupBy('currency', 'type')->get();
 
-        $byCategory = $base()->where('transactions.type', 'expense')
+        // Spent is expenses less refunds; a refund is never income.
+        $byCategory = $base()->whereIn('transactions.type', Transaction::SPENDING_TYPES)
             ->leftJoin('categories', 'categories.id', '=', 'transactions.category_id')
-            ->selectRaw("transactions.currency, coalesce(categories.name, 'Uncategorized') as category, sum(transactions.amount) as total, count(*) as n")
+            ->selectRaw("transactions.currency, coalesce(categories.name, 'Uncategorized') as category, sum(".Transaction::sqlSpent().") as total, sum(case when transactions.type = 'expense' then 1 else 0 end) as n")
             ->groupBy('transactions.currency', 'category')
             ->orderByDesc('total')
             ->get();
@@ -42,7 +43,7 @@ class SpendingSummary extends FinanceTool
         $summary = [];
         foreach ($totals->groupBy('currency') as $currency => $rows) {
             $income = $rows->firstWhere('type', 'income')?->total / 100;
-            $spent = $rows->firstWhere('type', 'expense')?->total / 100;
+            $spent = ($rows->firstWhere('type', 'expense')?->total - $rows->firstWhere('type', 'refund')?->total) / 100;
             $summary[] = [
                 'currency' => $currency,
                 'income' => (float) $income,

@@ -34,9 +34,10 @@ class CurrencyOverview extends Widget
                 ->selectRaw('currency, SUM(balance) as total')
                 ->groupBy('currency')->pluck('total', 'currency');
 
-            $sum = fn (string $type) => Transaction::where('type', $type)
+            // Spending is expenses less refunds.
+            $sum = fn (string $type) => Transaction::whereIn('type', $type === 'expense' ? Transaction::SPENDING_TYPES : [$type])
                 ->whereBetween('transaction_date', [$monthStart, $monthEnd])
-                ->selectRaw('currency, SUM(amount) as total')
+                ->selectRaw('currency, SUM('.Transaction::sqlSpent('').') as total')
                 ->groupBy('currency')->pluck('total', 'currency');
 
             $income = $sum('income');

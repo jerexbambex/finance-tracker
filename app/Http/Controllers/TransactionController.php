@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\ScopesOwnership;
 use App\Models\Category;
 use App\Models\SavedFilter;
 use App\Models\Transaction;
+use App\Rules\RefundCategory;
 use App\Services\CategorySuggester;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
@@ -104,7 +105,7 @@ class TransactionController extends Controller
         $duplicate = null;
         if ($request->filled('duplicate_id')) {
             $source = auth()->user()->transactions()
-                ->whereIn('type', ['income', 'expense'])
+                ->whereIn('type', ['income', 'expense', 'refund'])
                 ->with(['tags', 'splits'])
                 ->find($request->input('duplicate_id'));
 
@@ -137,8 +138,9 @@ class TransactionController extends Controller
     {
         $validated = $request->validate([
             'account_id' => ['required', $this->ownedAccountExists()],
-            'category_id' => ['nullable', $this->ownedCategoryExists()],
-            'type' => 'required|string|in:income,expense',
+            'category_id' => ['nullable', $this->ownedCategoryExists(), new RefundCategory($request->input('type'))],
+            // A refund is money back on spending: filed under the category it came from, not split.
+            'type' => 'required|string|in:income,expense,refund',
             'amount' => 'required|numeric|min:0.01',
             'description' => 'required|string|max:255',
             'transaction_date' => 'required|date',
@@ -146,7 +148,7 @@ class TransactionController extends Controller
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'tags' => 'nullable|string',
             'is_split' => 'nullable|boolean',
-            'splits' => 'nullable|array',
+            'splits' => 'nullable|array|prohibited_if:type,refund',
             'splits.*.category_id' => ['required', $this->ownedCategoryExists()],
             'splits.*.amount' => 'required|numeric|min:0.01',
             'splits.*.description' => 'nullable|string',
@@ -209,8 +211,9 @@ class TransactionController extends Controller
 
         $validated = $request->validate([
             'account_id' => ['required', $this->ownedAccountExists()],
-            'category_id' => ['nullable', $this->ownedCategoryExists()],
-            'type' => 'required|string|in:income,expense',
+            'category_id' => ['nullable', $this->ownedCategoryExists(), new RefundCategory($request->input('type'))],
+            // A refund is money back on spending: filed under the category it came from, not split.
+            'type' => 'required|string|in:income,expense,refund',
             'amount' => 'required|numeric|min:0.01',
             'description' => 'required|string|max:255',
             'transaction_date' => 'required|date',
@@ -218,7 +221,7 @@ class TransactionController extends Controller
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'tags' => 'nullable|string',
             'is_split' => 'nullable|boolean',
-            'splits' => 'nullable|array',
+            'splits' => 'nullable|array|prohibited_if:type,refund',
             'splits.*.category_id' => ['required', $this->ownedCategoryExists()],
             'splits.*.amount' => 'required|numeric|min:0.01',
             'splits.*.description' => 'nullable|string',
@@ -266,11 +269,12 @@ class TransactionController extends Controller
     {
         $validated = $request->validate([
             'description' => 'required|string|max:255',
-            'type' => 'required|in:income,expense',
+            'type' => 'required|in:income,expense,refund',
         ]);
 
         return response()->json([
-            'suggestion' => $suggester->suggest($request->user(), $validated['description'], $validated['type']),
+            // A refund is filed under a spending category.
+            'suggestion' => $suggester->suggest($request->user(), $validated['description'], $validated['type'] === 'refund' ? 'expense' : $validated['type']),
         ]);
     }
 
