@@ -82,7 +82,7 @@ class ReportController extends ApiController
         $validated = $request->validate([
             'accountId' => ['nullable', 'uuid', Rule::exists('accounts', 'id')->where('user_id', $user->id)],
             'categoryId' => ['nullable', 'uuid'],
-            'type' => ['nullable', Rule::in(['income', 'expense', 'transfer'])],
+            'type' => ['nullable', Rule::in(['income', 'expense', 'refund', 'transfer', 'opening', 'adjustment'])],
             'currency' => ['nullable', 'string', 'size:3'],
             'dateFrom' => ['nullable', 'date'],
             'dateTo' => ['nullable', 'date', 'after_or_equal:dateFrom'],

@@ -78,7 +78,8 @@ class Transaction extends Model implements HasMedia
      */
     public static function looksLikeRefund(string $description): bool
     {
-        return (bool) preg_match('/\b(refund(s|ed)?|reversal|reversed|rvsl|charge ?back)\b/i', $description);
+        // Letter boundaries, not \b: "POS_REFUND" and "REFUND123" count, "Prefunded" doesn't.
+        return (bool) preg_match('/(?<![a-z])(refund(s|ed)?|reversal|reversed|rvsl|charge[\s_-]?back)(?![a-z])/i', $description);
     }
 
     /**

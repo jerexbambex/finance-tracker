@@ -298,7 +298,11 @@ class CsvTransactionParser
         if ($typeCell !== '') {
             $word = preg_split('/[^a-z]+/', $typeCell, -1, PREG_SPLIT_NO_EMPTY)[0] ?? '';
             if (in_array($word, self::REFUND_WORDS, true)) {
-                return [abs($amount), 'refund', null];
+                // A reversal can go either way (a reversed deposit is money out):
+                // only money in is a refund; the amount's sign decides.
+                $out = $positiveIsExpense ? $amount > 0 : $amount < 0;
+
+                return [abs($amount), $out ? 'expense' : 'refund', null];
             }
             if (in_array($word, self::INCOME_WORDS, true)) {
                 return [abs($amount), 'income', null];

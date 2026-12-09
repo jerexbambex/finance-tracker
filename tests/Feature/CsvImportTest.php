@@ -3,6 +3,7 @@
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Services\CategorySuggester;
 use App\Services\CsvTransactionParser;
 use Illuminate\Http\UploadedFile;
 
@@ -292,4 +293,47 @@ test('only money in is read as a refund', function () {
         ->and($row('10')['type'])->toBe('refund')
         ->and(Transaction::looksLikeRefund('Prefunded wallet'))->toBeFalse()
         ->and(Transaction::looksLikeRefund('CHARGEBACK visa'))->toBeTrue();
+});
+
+test('a reversal typed on money out stays spending', function () {
+    $parser = new CsvTransactionParser;
+    $map = ['date' => 0, 'description' => 1, 'amount' => 2, 'type' => 3];
+
+    expect($parser->parseRow(['2026-11-01', 'Deposit reversed', '-50.00', 'Reversal'], $map, 'ymd')['type'])->toBe('expense')
+        ->and($parser->parseRow(['2026-11-01', 'POS', '50.00', 'Reversal'], $map, 'ymd')['type'])->toBe('refund');
+});
+
+test('refund wording is read across separators but not inside words', function (string $description, bool $refund) {
+    expect(Transaction::looksLikeRefund($description))->toBe($refund);
+})->with([
+    ['POS_REFUND AMAZON', true],
+    ['REFUND123', true],
+    ['Charge-back visa', true],
+    ['Prefunded wallet', false],
+    ['Cashback bonus', false],
+]);
+
+test('a refund keeps the file\'s category only when it is a spending one, and never makes one', function () {
+    $account = importAccount();
+    $groceries = Category::factory()->create(['user_id' => $account->user_id, 'name' => 'Groceries', 'type' => 'expense']);
+    $csv = "Date,Description,Amount,Category\n"
+        ."2026-11-02,Shoprite refund,5,Groceries\n"
+        ."2026-11-03,Amazon refund,7,Income\n";
+
+    $this->actingAs($account->user)->post(route('import.transactions'), ['file' => csvUpload($csv), 'account_id' => $account->id]);
+
+    expect(Transaction::where('description', 'Shoprite refund')->value('category_id'))->toBe($groceries->id)
+        ->and(Category::where('name', 'Income')->where('type', 'expense')->exists())->toBeFalse();
+});
+
+test('refunds to different payees aren\'t matched on the word "refund"', function () {
+    $account = importAccount();
+    $shopping = Category::factory()->create(['user_id' => $account->user_id, 'type' => 'expense']);
+    Transaction::factory()->create([
+        'user_id' => $account->user_id, 'account_id' => $account->id, 'category_id' => $shopping->id,
+        'type' => 'refund', 'description' => 'REFUND AMAZON', 'transaction_date' => '2026-10-01',
+    ]);
+
+    expect(app(CategorySuggester::class)->suggest($account->user, 'REFUND UBER', 'refund'))->toBeNull()
+        ->and(app(CategorySuggester::class)->suggest($account->user, 'Refund Amazon order', 'refund')['category_id'])->toBe($shopping->id);
 });

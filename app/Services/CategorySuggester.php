@@ -30,6 +30,8 @@ class CategorySuggester
         'the', 'and', 'for', 'from', 'with', 'pos', 'purchase', 'payment', 'pmt',
         'transfer', 'trf', 'debit', 'credit', 'card', 'online', 'web', 'www', 'com',
         'bill', 'fee', 'charge', 'paid', 'pay', 'via', 'ref', 'txn', 'nip', 'ussd',
+        // Refund wording: "REFUND Amazon" and "REFUND Uber" are different payees.
+        'refund', 'refunds', 'refunded', 'reversal', 'reversed', 'rvsl', 'chargeback', 'back',
     ];
 
     /**

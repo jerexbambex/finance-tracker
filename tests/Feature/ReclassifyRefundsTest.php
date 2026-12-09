@@ -56,3 +56,12 @@ test('can be limited to one user', function () {
     expect(Transaction::where('user_id', $this->user->id)->value('type'))->toBe('refund')
         ->and(Transaction::where('user_id', $someone->id)->value('type'))->toBe('income');
 });
+
+test('split income is left alone', function () {
+    $split = ($this->row)(['type' => 'income', 'amount' => 40, 'description' => 'Refund', 'category_id' => $this->other->id]);
+    $split->splits()->create(['category_id' => $this->other->id, 'amount' => 40]);
+
+    $this->artisan('transactions:reclassify-refunds', ['--apply' => true])->assertSuccessful();
+
+    expect($split->fresh()->type)->toBe('income');
+});

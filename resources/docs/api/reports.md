@@ -47,7 +47,7 @@ The same report as a PDF, with the same `startDate` and `endDate`.
 
 ### GET /exports/transactions
 
-Transactions as a CSV file, newest first, with the columns Date, Type, Account, Category, Description and Amount. It takes the same filters as the [transaction list](/docs/api/transactions): `accountId`, `categoryId`, `type`, `currency`, `dateFrom`, `dateTo` and `search`. With no filters it holds every transaction.
+Transactions as a CSV file, newest first, with the columns Date, Type, Account, Category, Description and Amount. It takes the same filters as the [transaction list](/docs/api/transactions): `accountId`, `categoryId`, `type` (`income`, `expense`, `refund`, `transfer`, `opening` or `adjustment`), `currency`, `dateFrom`, `dateTo` and `search`. With no filters it holds every transaction.
 
 ### GET /exports/statement
 

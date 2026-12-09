@@ -168,3 +168,12 @@ test('a month refunded more than it spent shows nothing spent, not a negative', 
         ->assertOk()
         ->assertJsonPath('data.totalExpenseByCurrency.NGN', 0);
 });
+
+test('the mobile export can be filtered to refunds', function () {
+    $this->postJson('/api/v1/transactions', refundPayload())->assertCreated();
+    $this->postJson('/api/v1/transactions', refundPayload(['type' => 'expense', 'description' => 'Groceries']))->assertCreated();
+
+    $csv = $this->get('/api/v1/exports/transactions?type=refund')->assertOk()->streamedContent();
+
+    expect($csv)->toContain('Returned groceries')->not->toContain('Groceries,');
+});

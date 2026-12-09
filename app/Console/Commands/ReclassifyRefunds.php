@@ -32,6 +32,8 @@ class ReclassifyRefunds extends Command
         $query = Transaction::query()
             ->where('type', 'income')
             ->whereNull('transfer_group_id')
+            // A refund is never split; split income is left for the user to sort out.
+            ->whereDoesntHave('splits')
             // Narrowed in SQL first; looksLikeRefund() makes the call on each.
             ->where(fn ($q) => $q->where('description', 'like', '%refund%')
                 ->orWhere('description', 'like', '%revers%')
