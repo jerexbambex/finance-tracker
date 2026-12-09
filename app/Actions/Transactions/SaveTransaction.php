@@ -57,6 +57,12 @@ class SaveTransaction
                 $transaction->update($fields);
             }
 
+            // A refund goes back to one category: never split, even when the
+            // request left the splits out (which would otherwise keep them).
+            if ($fields['type'] === 'refund') {
+                $splits = [];
+            }
+
             if ($splits !== null) {
                 $transaction->splits()->delete();
 

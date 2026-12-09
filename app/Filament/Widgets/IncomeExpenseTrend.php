@@ -74,7 +74,7 @@ class IncomeExpenseTrend extends ChartWidget
             if ($row->kind === 'income') {
                 $income[$i] = $row->total / 100;
             } else {
-                $expense[$i] = $row->total / 100;
+                $expense[$i] = max(0, $row->total / 100);
             }
         }
 

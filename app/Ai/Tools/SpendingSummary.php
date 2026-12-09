@@ -43,13 +43,14 @@ class SpendingSummary extends FinanceTool
         $summary = [];
         foreach ($totals->groupBy('currency') as $currency => $rows) {
             $income = $rows->firstWhere('type', 'income')?->total / 100;
-            $spent = ($rows->firstWhere('type', 'expense')?->total - $rows->firstWhere('type', 'refund')?->total) / 100;
+            // Refunds can outweigh the spending: that's nothing spent, not less.
+            $spent = max(0, $rows->firstWhere('type', 'expense')?->total - $rows->firstWhere('type', 'refund')?->total) / 100;
             $summary[] = [
                 'currency' => $currency,
                 'income' => (float) $income,
                 'spent' => (float) $spent,
                 'net' => (float) $income - (float) $spent,
-                'spending_by_category' => $byCategory->where('currency', $currency)->values()
+                'spending_by_category' => $byCategory->where('currency', $currency)->where('total', '>', 0)->values()
                     ->map(fn ($r) => ['category' => $r->category, 'spent' => $r->total / 100, 'transactions' => (int) $r->n]),
             ];
         }

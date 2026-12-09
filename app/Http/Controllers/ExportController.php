@@ -119,6 +119,10 @@ class ExportController extends Controller
             $kind = $row->type === 'income' ? 'income' : 'expense';
             $totals[$row->currency][$kind] += ($row->type === 'refund' ? -1 : 1) * $row->total / 100;
         }
+        // Refunds can outweigh the spending listed: that's nothing spent, not less.
+        foreach ($totals as $currency => $pair) {
+            $totals[$currency]['expense'] = max(0, $pair['expense']);
+        }
 
         $rowCount = $this->applyTransactionFilters($user->transactions(), $request)->count();
         $truncated = $rowCount > self::STATEMENT_ROW_LIMIT;

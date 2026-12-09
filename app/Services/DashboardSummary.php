@@ -51,7 +51,8 @@ class DashboardSummary
             ->selectRaw('accounts.currency, SUM('.Transaction::sqlSpent().') as total')
             ->groupBy('accounts.currency')
             ->get()
-            ->mapWithKeys(fn ($item) => [$item->currency => $item->total / 100]);
+            // Refunds can outweigh a period's spending: that's nothing spent, not less.
+            ->mapWithKeys(fn ($item) => [$item->currency => max(0, $item->total) / 100]);
 
         $incomeByCurrency = $sumByCurrency('income', $from, $to);
         $expensesByCurrency = $sumByCurrency('expense', $from, $to);
@@ -98,6 +99,9 @@ class DashboardSummary
                     $expense[$row->currency] = ($expense[$row->currency] ?? 0) + $sign * $row->total / 100;
                 }
             }
+
+            // Refunds can outweigh a month's spending: that's nothing spent, not less.
+            $expense = array_map(fn ($v) => max(0, $v), $expense);
 
             $monthlyTrend->push([
                 'month' => $date->format('M'),

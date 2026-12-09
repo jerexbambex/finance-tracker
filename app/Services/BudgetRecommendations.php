@@ -70,10 +70,11 @@ class BudgetRecommendations
 
                 $monthly = $months->map(fn ($month) => [
                     'month' => $month->format('M'),
-                    'amount' => $categoryRows
+                    // A month refunded more than it spent spent nothing.
+                    'amount' => max(0, $categoryRows
                         ->where('currency', $currency)
                         ->filter(fn ($r) => $r->ym === $month->format('Y-m'))
-                        ->sum('total') / 100,
+                        ->sum('total')) / 100,
                 ])->values();
 
                 $avgSpending = round($monthly->avg('amount'), 2);

@@ -20,7 +20,7 @@ class AccountStatsWidget extends StatsOverviewWidget
         $fmt = fn ($v) => $symbol.number_format((float) $v, 2);
 
         $income = $account->transactions()->where('type', 'income')->sum('amount') / 100;
-        $expense = $account->transactions()->whereIn('type', Transaction::SPENDING_TYPES)->sum(DB::raw(Transaction::sqlSpent(''))) / 100;
+        $expense = max(0, $account->transactions()->whereIn('type', Transaction::SPENDING_TYPES)->sum(DB::raw(Transaction::sqlSpent('')))) / 100;
         $count = $account->transactions()->count();
 
         return [

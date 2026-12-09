@@ -278,17 +278,23 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function bulkDelete(Request $request)
+    public function bulkDelete(Request $request, DeleteTransaction $deleter)
     {
         $validated = $request->validate([
             'ids' => 'required|array',
             'ids.*' => ['required', Rule::exists('transactions', 'id')->where('user_id', auth()->id())],
         ]);
 
-        // Delete individually so TransactionObserver fires (balance updates per row),
-        // wrapped in one transaction so the whole batch is atomic.
-        $transactions = auth()->user()->transactions()->whereIn('id', $validated['ids'])->get();
-        DB::transaction(fn () => $transactions->each->delete());
+        // Same path as the API: one by one so TransactionObserver fires, both
+        // legs of a transfer together (a pair in the list is deleted once),
+        // budget alerts re-checked for refunds; atomic as a batch.
+        $user = $request->user();
+        $transactions = $user->transactions()->whereIn('id', $validated['ids'])->get();
+        DB::transaction(fn () => $transactions->each(function (Transaction $transaction) use ($user, $deleter) {
+            if (Transaction::whereKey($transaction->id)->exists()) {
+                $deleter->handle($user, $transaction);
+            }
+        }));
 
         return redirect()->back()->with('success', "Deleted {$transactions->count()} transactions");
     }
@@ -305,7 +311,7 @@ class TransactionController extends Controller
 
         $message = "Updated {$updated} transactions";
         if ($skipped > 0) {
-            $message .= " ({$skipped} split transactions skipped)";
+            $message .= " ({$skipped} skipped: split, or a refund the category doesn't fit)";
         }
 
         return redirect()->back()->with('success', $message);

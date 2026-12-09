@@ -29,10 +29,10 @@ class AccountTransactionsChart extends ChartWidget
                 ->where('type', 'income')
                 ->whereBetween('transaction_date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
                 ->sum('amount') / 100;
-            $expense[] = $this->record->transactions()
+            $expense[] = max(0, $this->record->transactions()
                 ->whereIn('type', Transaction::SPENDING_TYPES)
                 ->whereBetween('transaction_date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
-                ->sum(DB::raw(Transaction::sqlSpent(''))) / 100;
+                ->sum(DB::raw(Transaction::sqlSpent('')))) / 100;
         }
 
         return [

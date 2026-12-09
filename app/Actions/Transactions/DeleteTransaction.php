@@ -4,6 +4,7 @@ namespace App\Actions\Transactions;
 
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\BudgetAlerts;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  */
 class DeleteTransaction
 {
+    public function __construct(private BudgetAlerts $alerts) {}
+
     public function handle(User $user, Transaction $transaction): void
     {
         DB::transaction(function () use ($user, $transaction) {
@@ -26,5 +29,10 @@ class DeleteTransaction
                 $transaction->delete();
             }
         });
+
+        // Removing a refund puts its spending back, which can tip a budget over.
+        if ($transaction->type === 'refund') {
+            $this->alerts->checkMany($user, [[$transaction->category_id, $transaction->transaction_date]]);
+        }
     }
 }

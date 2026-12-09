@@ -70,6 +70,9 @@ class FinancialReport
                 }
             }
 
+            // Refunds can outweigh a month's spending: that's nothing spent, not less.
+            $expense = array_map(fn ($v) => max(0, $v), $expense);
+
             $net = [];
             foreach (array_unique(array_merge(array_keys($income), array_keys($expense))) as $cur) {
                 $net[$cur] = ($income[$cur] ?? 0) - ($expense[$cur] ?? 0);
@@ -100,7 +103,8 @@ class FinancialReport
             ->selectRaw('accounts.currency, SUM('.Transaction::sqlSpent().') as total')
             ->groupBy('accounts.currency')
             ->get()
-            ->mapWithKeys(fn ($r) => [$r->currency => $r->total / 100]);
+            // Refunds can outweigh a period's spending: that's nothing spent, not less.
+            ->mapWithKeys(fn ($r) => [$r->currency => max(0, $r->total) / 100]);
 
         $days = max(1, now()->parse($startDate)->diffInDays(now()->parse($endDate)) + 1);
         $avgDailySpendingByCurrency = $totalExpenseByCurrency->map(fn ($total) => $total / $days);
@@ -138,10 +142,10 @@ class FinancialReport
         $yoyComparison = collect();
         for ($month = 1; $month <= 12; $month++) {
             $currentAmounts = collect($yoyRaw->get(sprintf('%d-%02d', $currentYear, $month), collect()))
-                ->mapWithKeys(fn ($r) => [$r->currency => $r->total / 100]);
+                ->mapWithKeys(fn ($r) => [$r->currency => max(0, $r->total) / 100]);
 
             $previousAmounts = collect($yoyRaw->get(sprintf('%d-%02d', $previousYear, $month), collect()))
-                ->mapWithKeys(fn ($r) => [$r->currency => $r->total / 100]);
+                ->mapWithKeys(fn ($r) => [$r->currency => max(0, $r->total) / 100]);
 
             $change = collect($currentAmounts->keys())->merge($previousAmounts->keys())->unique()
                 ->mapWithKeys(function ($cur) use ($currentAmounts, $previousAmounts) {

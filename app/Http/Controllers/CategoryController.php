@@ -43,7 +43,8 @@ class CategoryController extends Controller
             $rows = $usage->get($category->id, collect());
             $category->setAttribute('transactions_count', (int) $rows->sum('cnt'));
             $category->setAttribute('month_totals', $rows
-                ->filter(fn ($r) => (int) $r->month_total !== 0)
+                // Refunds can outweigh a category's spending: nothing to show then.
+                ->filter(fn ($r) => (int) $r->month_total > 0)
                 ->sortByDesc('month_total')
                 ->map(fn ($r) => ['currency' => $r->currency, 'amount' => ((int) $r->month_total) / 100])
                 ->values());

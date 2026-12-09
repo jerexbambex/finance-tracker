@@ -97,3 +97,22 @@ test('the statement export totals refunds as less spending, not income', functio
     Pdf::assertRespondedWithPdf(fn ($pdf) => $pdf->viewData['totals']['USD']['expense'] == 70
         && $pdf->viewData['totals']['USD']['income'] == 0);
 });
+
+test('web bulk delete reverses balances, and takes both legs of a transfer', function () {
+    $savings = Account::factory()->for($this->user)->create(['currency' => 'USD']);
+    $this->actingAs($this->user)->post('/transfers', [
+        'from_account_id' => $this->account->id,
+        'to_account_id' => $savings->id,
+        'amount' => 50,
+        'transfer_date' => '2026-12-05',
+        'description' => 'Move',
+    ])->assertSessionHasNoErrors();
+    $refund = refundTxn('refund', 30);
+    $outLeg = Transaction::where('type', 'transfer')->where('account_id', $this->account->id)->first();
+
+    $this->actingAs($this->user)->post('/transactions/bulk-delete', ['ids' => [$outLeg->id, $refund->id]])->assertRedirect();
+
+    expect(Transaction::count())->toBe(0)
+        ->and($this->account->fresh()->balance)->toEqual(0.0)
+        ->and($savings->fresh()->balance)->toEqual(0.0);
+});

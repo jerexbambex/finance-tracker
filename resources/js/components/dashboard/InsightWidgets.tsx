@@ -241,6 +241,7 @@ export function GoalsWidget({ goals }: { goals: DashboardGoal[] }) {
 const TYPE_LABEL: Record<string, string> = {
     income: 'Income',
     expense: 'Expense',
+    refund: 'Refund',
     transfer: 'Transfer',
     opening: 'Opening balance',
     adjustment: 'Balance adjustment',

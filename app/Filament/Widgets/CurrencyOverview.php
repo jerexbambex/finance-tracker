@@ -51,7 +51,7 @@ class CurrencyOverview extends Widget
             return $codes->map(function ($code) use ($balances, $income, $expense) {
                 $bal = (float) ($balances[$code] ?? 0) / 100;
                 $inc = (float) ($income[$code] ?? 0) / 100;
-                $exp = (float) ($expense[$code] ?? 0) / 100;
+                $exp = max(0, (float) ($expense[$code] ?? 0) / 100);
                 $symbol = Currency::tryFrom($code)?->symbol() ?? $code;
 
                 return [

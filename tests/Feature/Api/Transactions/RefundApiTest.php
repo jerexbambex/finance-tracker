@@ -5,6 +5,9 @@ use App\Models\Budget;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Notifications\BudgetExceededNotification;
+use App\Services\BudgetAlerts;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
@@ -113,4 +116,55 @@ test('a refund is suggested a spending category', function () {
     $this->getJson('/api/v1/transactions/suggest-category?description=Shoprite&type=refund')
         ->assertOk()
         ->assertJsonPath('data.suggestion.categoryId', $this->food->id);
+});
+
+test('bulk categorize leaves a refund out of an income category', function () {
+    $refund = $this->postJson('/api/v1/transactions', refundPayload())->json('data.id');
+    $expense = $this->postJson('/api/v1/transactions', refundPayload(['type' => 'expense']))->json('data.id');
+
+    $this->postJson('/api/v1/transactions/bulk-categorize', ['ids' => [$refund, $expense], 'categoryId' => $this->salary->id])
+        ->assertOk()
+        ->assertJsonPath('data.updated', 1)
+        ->assertJsonPath('data.skipped', 1);
+
+    expect(Transaction::find($refund)->category_id)->toBe($this->food->id);
+});
+
+test('turning a split expense into a refund drops its splits, even when the edit leaves them out', function () {
+    $drinks = Category::factory()->for($this->user)->create(['type' => 'expense']);
+    $id = $this->postJson('/api/v1/transactions', refundPayload(['type' => 'expense', 'splits' => [
+        ['categoryId' => $this->food->id, 'amount' => 200],
+        ['categoryId' => $drinks->id, 'amount' => 100],
+    ]]))->assertCreated()->json('data.id');
+
+    $payload = refundPayload();
+    unset($payload['splits']);
+    $this->putJson("/api/v1/transactions/{$id}", $payload)->assertOk();
+
+    expect(Transaction::find($id)->splits()->count())->toBe(0);
+});
+
+test('deleting a refund re-checks the budget it was taking spending off', function () {
+    Notification::fake();
+    $this->travelTo('2026-12-31 18:00:00'); // month end: no projected overspend
+    $budget = Budget::create([
+        'user_id' => $this->user->id, 'category_id' => $this->food->id, 'amount' => 1000, 'currency' => 'NGN',
+        'period_type' => 'monthly', 'period_year' => 2026, 'period_month' => 12, 'is_active' => true,
+    ]);
+    $refund = $this->postJson('/api/v1/transactions', refundPayload(['amount' => 400]))->json('data.id');
+    $this->postJson('/api/v1/transactions', refundPayload(['type' => 'expense', 'amount' => 1000]))->assertCreated();
+    expect((int) $budget->fresh()->alert_level)->toBeLessThan(BudgetAlerts::EXCEEDED); // 1,000 less 400
+
+    $this->deleteJson("/api/v1/transactions/{$refund}")->assertOk();
+
+    expect((int) $budget->fresh()->alert_level)->toBe(BudgetAlerts::EXCEEDED);
+    Notification::assertSentTo($this->user, BudgetExceededNotification::class, fn ($n) => $n->level === BudgetAlerts::EXCEEDED);
+});
+
+test('a month refunded more than it spent shows nothing spent, not a negative', function () {
+    $this->postJson('/api/v1/transactions', refundPayload())->assertCreated();
+
+    $this->getJson('/api/v1/reports?startDate=2026-12-01&endDate=2026-12-31')
+        ->assertOk()
+        ->assertJsonPath('data.totalExpenseByCurrency.NGN', 0);
 });

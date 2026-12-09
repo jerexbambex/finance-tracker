@@ -1,4 +1,4 @@
-A transaction is money in (`income`) or out (`expense`) of one account, or a `refund`: money back on spending. A refund adds to the account's balance like income, but it is filed under the spending category it came from and comes off that category's spending in budgets, reports and insights; it never counts as income. A refund can't be split, and its category must be a spending (`expense`) category. Three other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)), `opening` (an account's opening balance) and `adjustment` (a correction booked when a statement is imported, see [Statements](/docs/api/statements)).
+A transaction is money in (`income`) or out (`expense`) of one account, or a `refund`: money back on spending. A refund adds to the account's balance like income, but it is filed under the spending category it came from and comes off that category's spending in budgets, reports and insights; it never counts as income. A refund can't be split, and its category, if it has one, must be a spending (`expense`) category; one with no category comes off uncategorized spending. Deleting a refund puts its spending back, so budget alerts are re-checked. Three other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)), `opening` (an account's opening balance) and `adjustment` (a correction booked when a statement is imported, see [Statements](/docs/api/statements)).
 
 `amount` is never negative. For `transfer`, `opening` and `adjustment`, `transferDirection` gives the sign: a transfer leg adds to the balance when it is `in`; an opening balance or adjustment adds unless it is `out` (an overdrawn opening balance, a downward correction). `opening` and `adjustment` only set the balance: they never count as income or spending.
 
@@ -118,7 +118,7 @@ Moves up to 200 transactions into one category.
 { "ids": ["8c2f…", "51aa…"], "categoryId": "9b1e…" }
 ```
 
-Answers `{ "updated": 2, "skipped": 0 }`. Split transactions are skipped because their categories are on the splits. Budgets that go over send their alerts as usual.
+Answers `{ "updated": 2, "skipped": 0 }`. Split transactions are skipped because their categories are on the splits, and refunds are skipped when the category isn't a spending (`expense`) one. Budgets that go over send their alerts as usual.
 
 ### GET /transactions/suggest-category
 

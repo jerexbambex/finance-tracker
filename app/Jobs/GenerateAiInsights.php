@@ -65,10 +65,10 @@ class GenerateAiInsights implements ShouldQueue
                 ->where('transaction_date', '>=', now()->startOfMonth())
                 ->sum('amount') / 100,
             // Spending less refunds.
-            'monthly_expenses' => $user->transactions()
+            'monthly_expenses' => max(0, $user->transactions()
                 ->whereIn('type', Transaction::SPENDING_TYPES)
                 ->where('transaction_date', '>=', now()->startOfMonth())
-                ->sum(DB::raw(Transaction::sqlSpent(''))) / 100,
+                ->sum(DB::raw(Transaction::sqlSpent('')))) / 100,
             'category_breakdown' => $user->transactions()
                 ->selectRaw('category_id, SUM('.Transaction::sqlSpent('').') as total')
                 ->with(['category' => fn ($query) => $query->where(fn ($query) => $query
@@ -78,6 +78,8 @@ class GenerateAiInsights implements ShouldQueue
                 ->where('transaction_date', '>=', now()->startOfMonth())
                 ->groupBy('category_id')
                 ->get()
+                ->filter(fn ($t) => $t->total > 0)
+                ->values()
                 ->map(fn ($t) => [
                     'category' => $t->category->name ?? 'Uncategorized',
                     'amount' => $t->total / 100,
