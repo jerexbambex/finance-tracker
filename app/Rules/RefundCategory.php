@@ -3,6 +3,7 @@
 namespace App\Rules;
 
 use App\Models\Category;
+use App\Models\Transaction;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
@@ -21,7 +22,7 @@ final class RefundCategory implements ValidationRule
             return;
         }
 
-        if (Category::whereKey($value)->value('type') !== 'expense') {
+        if (Category::whereKey($value)->value('type') !== Transaction::categoryTypeFor('refund')) {
             $fail('A refund goes back to a spending category.');
         }
     }

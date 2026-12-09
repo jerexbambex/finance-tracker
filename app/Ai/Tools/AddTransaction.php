@@ -2,6 +2,7 @@
 
 namespace App\Ai\Tools;
 
+use App\Models\Transaction;
 use App\Services\BudgetAlerts;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +78,7 @@ class AddTransaction extends FinanceTool implements Approvable
         if (! empty($data['category_id'])) {
             $category = $this->usableCategory($data['category_id']);
             // A refund goes back to a spending category.
-            if (! $category || $category->type !== ($data['type'] === 'refund' ? 'expense' : $data['type'])) {
+            if (! $category || $category->type !== Transaction::categoryTypeFor($data['type'])) {
                 return 'Not saved: that category was not found for this kind of transaction. Call ListCategories.';
             }
         }

@@ -53,7 +53,7 @@ type PreviewRow =
       date: string;
       description: string;
       amount: number;
-      type: 'income' | 'expense';
+      type: 'income' | 'expense' | 'refund';
       category: string | null;
       /** Where the category comes from: the file's own column, or a suggestion. */
       category_source: CategorySource | null;
@@ -807,10 +807,11 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
                         </td>
                         <td
                           className={`px-4 py-2 text-right font-mono tabular-nums whitespace-nowrap ${
-                            row.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
+                            row.type === 'expense' ? 'text-foreground' : 'text-emerald-600 dark:text-emerald-400'
                           }`}
+                          title={row.type === 'refund' ? 'Refund: comes off this category’s spending' : undefined}
                         >
-                          {row.type === 'income' ? '+' : '−'}
+                          {row.type === 'expense' ? '−' : '+'}
                           {formatCurrency(row.amount, currency)}
                         </td>
                       </tr>

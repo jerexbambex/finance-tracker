@@ -133,8 +133,7 @@ class TransactionController extends ApiController
             'type' => ['required', 'in:income,expense,refund'],
         ]);
 
-        // A refund is filed under a spending category.
-        $suggestion = $suggester->suggest($request->user(), $validated['description'], $validated['type'] === 'refund' ? 'expense' : $validated['type']);
+        $suggestion = $suggester->suggest($request->user(), $validated['description'], $validated['type']);
 
         return response()->apiSuccess([
             'suggestion' => $suggestion === null ? null : [

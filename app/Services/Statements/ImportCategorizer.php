@@ -2,6 +2,7 @@
 
 namespace App\Services\Statements;
 
+use App\Models\Transaction;
 use App\Models\User;
 use App\Services\CategorySuggester;
 
@@ -29,11 +30,14 @@ class ImportCategorizer
             return ['category_id' => $match['category_id'], 'source' => 'history'];
         }
 
-        if ($statementCategory !== null && ($id = $this->keywords->categoryId($user, $statementCategory, $type))) {
+        // A refund goes back to the spending it came from.
+        $categoryType = Transaction::categoryTypeFor($type);
+
+        if ($statementCategory !== null && ($id = $this->keywords->categoryId($user, $statementCategory, $categoryType))) {
             return ['category_id' => $id, 'source' => 'statement'];
         }
 
-        if ($id = $this->keywords->suggest($user, $description, $type)) {
+        if ($id = $this->keywords->suggest($user, $description, $categoryType)) {
             return ['category_id' => $id, 'source' => 'keyword'];
         }
 

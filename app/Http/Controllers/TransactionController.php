@@ -273,8 +273,7 @@ class TransactionController extends Controller
         ]);
 
         return response()->json([
-            // A refund is filed under a spending category.
-            'suggestion' => $suggester->suggest($request->user(), $validated['description'], $validated['type'] === 'refund' ? 'expense' : $validated['type']),
+            'suggestion' => $suggester->suggest($request->user(), $validated['description'], $validated['type']),
         ]);
     }
 

@@ -75,6 +75,7 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
 ```
 
 - **`rows`** shows the first 15 rows as they will be saved. `line` is the line in the file.
+- **`type`** is `expense` (money out), `income` (money in), or `refund`: money in that is money back on spending. A row is a refund when its type column says so (`refund`, `reversal`, `chargeback`) or, for money in, when its description reads as one ("Refund", "Reversal", "Chargeback"). A refund gets a spending category and comes off that category's spending; it never counts as income. A row already in the account as income is still recognised as a duplicate when it now reads as a refund.
 - **`categorySource`** says where a category came from: `file`, or a suggestion (`history`, `statement`, `keyword`).
 - **`reconciles`** (PDFs only) is `true` when the rows add up to the statement's printed opening and closing balances. When it's `false`, ask the user to check the rows.
 - **`statementCurrency`** (PDFs only) is the currency printed on the statement, to warn when it doesn't match the account.

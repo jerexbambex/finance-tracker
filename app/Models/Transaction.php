@@ -66,6 +66,21 @@ class Transaction extends Model implements HasMedia
      */
     public const SPENDING_TYPES = ['expense', 'refund'];
 
+    /** The kind of category a transaction of this type is filed under: a refund goes back to spending. */
+    public static function categoryTypeFor(string $type): string
+    {
+        return $type === 'income' ? 'income' : 'expense';
+    }
+
+    /**
+     * Whether money in reads as a refund (money back on spending) rather than
+     * income, from its description: "Refund", "Reversal", "Chargeback"...
+     */
+    public static function looksLikeRefund(string $description): bool
+    {
+        return (bool) preg_match('/\b(refund(s|ed)?|reversal|reversed|rvsl|charge ?back)\b/i', $description);
+    }
+
     /**
      * SQL for a row's share of spending: its amount, negative for a refund.
      * Cast to signed: amounts are unsigned, and MySQL rejects negative

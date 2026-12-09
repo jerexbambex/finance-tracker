@@ -194,8 +194,10 @@ class StatementImport
 
                 $categoryId = null;
                 if ($row['category'] !== null && ! $fileCategoryIsSuggestion) {
-                    $categoryId = $categories[$row['type'].'|'.mb_strtolower($row['category'])]
-                        ??= $this->resolveCategory($user->id, $row['category'], $row['type']);
+                    // A refund goes back to a spending category.
+                    $categoryType = Transaction::categoryTypeFor($row['type']);
+                    $categoryId = $categories[$categoryType.'|'.mb_strtolower($row['category'])]
+                        ??= $this->resolveCategory($user->id, $row['category'], $categoryType);
                 } elseif ($autoCategorize) {
                     $categoryId = $this->categorizer->suggest($user, $row['description'], $row['type'], $fileCategoryIsSuggestion ? $row['category'] : null)['category_id'] ?? null;
                     $categorized += $categoryId !== null ? 1 : 0;
@@ -560,6 +562,10 @@ class StatementImport
 
     private function dedupeKey(string $type, string $date, float $amount, string $description): string
     {
+        // Income and refund are both money in: a row imported as income before
+        // refunds existed (or re-typed since) is still the same row.
+        $type = $type === 'refund' ? 'income' : $type;
+
         return implode('|', [$type, $date, (int) round($amount * 100), mb_strtolower(trim($description))]);
     }
 }
