@@ -449,3 +449,192 @@ test('a first CSV import gets categories from well-known words', function () {
         ->and($byDescription['ACME LTD SALARY OCT'])->toBe($salary->id)
         ->and($byDescription['Taxidermy shop'])->toBeNull();
 });
+
+// ── Opening balance ─────────────────────────────────────────────────────────
+
+/** A PDF already read, with the opening balance the statement printed. */
+function storedPdf(Account $account, ?float $openingBalance, array $transactions, string $body = 'statement'): UploadedFile
+{
+    $pdf = fakePdf($body);
+    $content = (string) file_get_contents($pdf->getRealPath());
+    StatementExtraction::create([
+        'user_id' => $account->user_id,
+        'file_hash' => hash('sha256', $content),
+        'content_hash' => PdfStatementImports::contentHash($content),
+        'rows' => [PdfStatementExtractor::HEADERS, ...$transactions],
+        'reconciles' => true,
+        'opening_balance' => $openingBalance,
+        'currency' => 'NGN',
+    ]);
+
+    return $pdf;
+}
+
+function openingRows(): array
+{
+    return [
+        ['2026-10-13', 'Transfer out', '174.00', ''],
+        ['2026-10-23', 'Payroll', '', '1659.31'],
+    ];
+}
+
+test('a PDF import can start an empty account from the statement opening balance', function () {
+    $account = statementAccount();
+    $pdf = storedPdf($account, 998.43, openingRows());
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertOk()
+        ->assertJsonPath('opening_balance', ['amount' => 998.43, 'date' => '2026-10-12', 'can_add' => true, 'account_balance' => null, 'difference' => null]);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'add_opening_balance' => true])
+        ->assertSessionHas('success', 'Imported 2 transactions and the opening balance');
+
+    $opening = Transaction::where('account_id', $account->id)->where('type', 'opening')->sole();
+    expect($opening->amount)->toEqual(998.43)
+        ->and(substr((string) $opening->transaction_date, 0, 10))->toBe('2026-10-12')
+        // 998.43 - 174.00 + 1659.31
+        ->and($account->fresh()->balance)->toEqual(2483.74);
+});
+
+test('the opening balance is left out unless asked for', function () {
+    $account = statementAccount();
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => storedPdf($account, 998.43, openingRows()), 'account_id' => $account->id]);
+
+    expect(Transaction::where('account_id', $account->id)->where('type', 'opening')->exists())->toBeFalse()
+        ->and($account->fresh()->balance)->toEqual(1485.31);
+});
+
+test('an account whose rows were already imported can still get its opening balance, once', function () {
+    $account = statementAccount();
+    $pdf = storedPdf($account, 998.43, openingRows());
+    $import = fn () => $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'add_opening_balance' => true]);
+
+    $this->actingAs($account->user)->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id]);
+    $import()->assertSessionHas('success', 'Imported 0 transactions and the opening balance, skipped 2 already imported');
+    $import();
+
+    expect(Transaction::where('account_id', $account->id)->where('type', 'opening')->count())->toBe(1)
+        ->and($account->fresh()->balance)->toEqual(2483.74);
+});
+
+test('the opening balance is not offered when the account already has history or is a card', function (string $setup) {
+    $account = statementAccount();
+    match ($setup) {
+        'earlier' => Transaction::factory()->for($account)->create(['user_id' => $account->user_id, 'type' => 'income', 'amount' => 50, 'transaction_date' => '2026-09-30']),
+        'opening' => Transaction::factory()->for($account)->create(['user_id' => $account->user_id, 'type' => 'opening', 'amount' => 50, 'transaction_date' => '2026-11-30']),
+        'currency' => $account->update(['currency' => 'CAD']),
+        'card' => $account->update(['type' => 'credit_card']),
+    };
+    $pdf = storedPdf($account, 998.43, openingRows());
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertJsonPath('opening_balance.can_add', false);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'add_opening_balance' => true]);
+
+    expect(Transaction::where('account_id', $account->id)->where('type', 'opening')->count())->toBe($setup === 'opening' ? 1 : 0);
+})->with(['earlier', 'opening', 'card', 'currency']);
+
+test('an account opened later with a starting balance shows no gap for an older statement', function () {
+    // Created today with its current balance: the statement's opening is not missing from it.
+    $account = statementAccount();
+    Transaction::factory()->for($account)->create(['user_id' => $account->user_id, 'type' => 'opening', 'amount' => 2483.74, 'transaction_date' => '2026-12-09']);
+    $pdf = storedPdf($account, 998.43, openingRows());
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertJsonPath('opening_balance.can_add', false)
+        ->assertJsonPath('opening_balance.account_balance', null)
+        ->assertJsonPath('opening_balance.difference', null);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'adjust_balance' => true, 'add_opening_balance' => true]);
+
+    expect(Transaction::where('account_id', $account->id)->where('description', 'Balance adjustment')->exists())->toBeFalse()
+        ->and(Transaction::where('account_id', $account->id)->where('type', 'opening')->count())->toBe(1);
+});
+
+test('no opening balance is offered when the statement prints none', function () {
+    $account = statementAccount();
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => storedPdf($account, null, openingRows()), 'account_id' => $account->id])
+        ->assertJsonPath('opening_balance', null);
+});
+
+// ── Balance check ───────────────────────────────────────────────────────────
+
+/** An account holding November's statement, opening balance included. */
+function accountWithNovember(): Account
+{
+    $account = statementAccount();
+    test()->actingAs($account->user)->post(route('import.transactions'), [
+        'file' => storedPdf($account, 998.43, openingRows(), 'november'),
+        'account_id' => $account->id,
+        'add_opening_balance' => true,
+    ]);
+
+    return $account->fresh();
+}
+
+function decemberRows(): array
+{
+    return [['2026-11-12', 'Groceries', '83.74', '']];
+}
+
+test('the next statement is checked against the account balance and matches', function () {
+    $account = accountWithNovember();
+
+    // December opens at November's close: 998.43 - 174.00 + 1659.31.
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => storedPdf($account, 2483.74, decemberRows(), 'december'), 'account_id' => $account->id])
+        ->assertJsonPath('opening_balance', ['amount' => 2483.74, 'date' => '2026-11-11', 'can_add' => false, 'account_balance' => 2483.74, 'difference' => 0]);
+});
+
+test('a gap between the account and the statement is shown, and adjusted on request, once', function (float $printed, string $type) {
+    $account = accountWithNovember();
+    $pdf = storedPdf($account, $printed, decemberRows(), 'december');
+    $import = fn (bool $adjust) => $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'adjust_balance' => $adjust]);
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertJsonPath('opening_balance.account_balance', 2483.74)
+        ->assertJsonPath('opening_balance.difference', round($printed - 2483.74, 2));
+
+    $import(true)->assertSessionHas('success', 'Imported 1 transaction and a balance adjustment');
+
+    $adjustment = Transaction::where('account_id', $account->id)->where('description', 'Balance adjustment')->sole();
+    expect($adjustment->type)->toBe($type)
+        ->and($adjustment->category_id)->toBeNull()
+        ->and(substr((string) $adjustment->transaction_date, 0, 10))->toBe('2026-11-11')
+        // The account now follows the statement: its opening, less December's groceries.
+        ->and($account->fresh()->balance)->toEqual(round($printed - 83.74, 2));
+
+    // Previewed again, the gap is gone, so importing again adds nothing.
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertJsonPath('opening_balance.difference', 0);
+    $import(true);
+    expect(Transaction::where('account_id', $account->id)->where('description', 'Balance adjustment')->count())->toBe(1);
+})->with([
+    'statement higher' => [2541.27, 'income'],
+    'statement lower' => [2400.00, 'expense'],
+]);
+
+test('a gap is left alone unless the adjustment is asked for', function () {
+    $account = accountWithNovember();
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => storedPdf($account, 2541.27, decemberRows(), 'december'), 'account_id' => $account->id]);
+
+    expect(Transaction::where('account_id', $account->id)->where('description', 'Balance adjustment')->exists())->toBeFalse()
+        ->and($account->fresh()->balance)->toEqual(2400.00);
+});

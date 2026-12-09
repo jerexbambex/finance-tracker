@@ -32,6 +32,8 @@ class StatementOptionsRequest extends FormRequest
             'dateOrder' => ['sometimes', Rule::in(CsvTransactionParser::DATE_ORDERS)],
             'positiveIsExpense' => ['sometimes', 'boolean'],
             'autoCategorize' => ['sometimes', 'boolean'],
+            'addOpeningBalance' => ['sometimes', 'boolean'],
+            'adjustBalance' => ['sometimes', 'boolean'],
             'password' => ['nullable', 'string', 'max:255'],
             'retry' => ['sometimes', 'boolean'],
         ];
@@ -45,6 +47,8 @@ class StatementOptionsRequest extends FormRequest
         $map = [
             'hasHeader' => 'has_header', 'mapping' => 'mapping', 'dateOrder' => 'date_order',
             'positiveIsExpense' => 'positive_is_expense', 'autoCategorize' => 'auto_categorize',
+            'addOpeningBalance' => 'add_opening_balance',
+            'adjustBalance' => 'adjust_balance',
             'password' => 'password', 'retry' => 'retry',
         ];
 

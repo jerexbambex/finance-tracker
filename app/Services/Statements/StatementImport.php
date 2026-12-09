@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\BudgetAlerts;
 use App\Services\CsvTransactionParser;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -23,7 +24,20 @@ use Illuminate\Validation\ValidationException;
  *
  * Options (all optional; anything left out falls back to the parser's guess):
  * has_header, mapping (field => column index), date_order,
- * positive_is_expense, auto_categorize (default true), password, retry.
+ * positive_is_expense, auto_categorize (default true), password, retry,
+ * add_opening_balance, adjust_balance (both default false).
+ *
+ * A PDF statement prints the balance the account started the period with,
+ * and imported rows only move the balance. So the preview compares the two
+ * (opening_balance):
+ * - an account with no history can start from it: the import books it as an
+ *   "opening" transaction when asked to (add_opening_balance);
+ * - an account with history should already hold it. When it doesn't (a
+ *   skipped statement, a hand-entered duplicate, a misread row), the gap is
+ *   shown, and the import books a "Balance adjustment" when asked to
+ *   (adjust_balance).
+ * Both are dated the day before the statement's first row, so a later
+ * preview of the same statement counts them and doesn't offer them again.
  */
 class StatementImport
 {
@@ -79,6 +93,8 @@ class StatementImport
             'source' => $statement['source'],
             // PDFs only: whether the rows add up to the statement's printed balances.
             'reconciles' => $statement['reconciles'] ?? null,
+            // PDFs only: the printed opening balance, checked against the account's.
+            'opening_balance' => $this->openingBalance($statement, $parsed, $account),
             'statement_currency' => $statement['currency'] ?? null,
             'columns' => $settings['has_header']
                 ? $rows[0]
@@ -97,7 +113,7 @@ class StatementImport
 
     /**
      * @param  array<string, mixed>  $options
-     * @return array{status: 'processing'}|array{status: 'imported', imported: int, skipped: int, categorized: int, errors: list<string>}
+     * @return array{status: 'processing'}|array{status: 'imported', imported: int, skipped: int, categorized: int, opening_balance: ?float, balance_adjustment: ?float, errors: list<string>}
      *
      * @throws ValidationException
      */
@@ -128,6 +144,10 @@ class StatementImport
         }
 
         $parsed = $this->markDuplicates($account, $parsed);
+        // Worked out before any row is saved: the rows themselves would count as history.
+        $check = $this->openingBalance($statement, $parsed, $account);
+        $opening = ($options['add_opening_balance'] ?? false) && $check && $check['can_add'] ? $check : null;
+        $adjustment = ($options['adjust_balance'] ?? false) && $check && ($check['difference'] ?? 0.0) != 0.0 ? $check : null;
         $categories = [];
         $imported = 0;
         $skipped = 0;
@@ -138,7 +158,33 @@ class StatementImport
         // user's own history comes first, and no new categories are created from it.
         $fileCategoryIsSuggestion = $statement['source'] === 'pdf';
 
-        DB::transaction(function () use ($parsed, $account, $user, $autoCategorize, $fileCategoryIsSuggestion, &$categories, &$imported, &$skipped, &$categorized, &$created) {
+        DB::transaction(function () use ($parsed, $account, $user, $opening, $adjustment, $autoCategorize, $fileCategoryIsSuggestion, &$categories, &$imported, &$skipped, &$categorized, &$created) {
+            if ($opening) {
+                Transaction::create([
+                    'user_id' => $user->id,
+                    'account_id' => $account->id,
+                    'type' => 'opening',
+                    'amount' => $opening['amount'],
+                    'description' => 'Opening balance',
+                    'transaction_date' => $opening['date'],
+                    'currency' => $account->currency,
+                ]);
+            }
+
+            if ($adjustment) {
+                // Uncategorized income or spending: the gap is money the app never saw move.
+                Transaction::create([
+                    'user_id' => $user->id,
+                    'account_id' => $account->id,
+                    'type' => $adjustment['difference'] > 0 ? 'income' : 'expense',
+                    'amount' => abs($adjustment['difference']),
+                    'description' => 'Balance adjustment',
+                    'notes' => "So the balance matches the statement's opening balance of {$adjustment['amount']}.",
+                    'transaction_date' => $adjustment['date'],
+                    'currency' => $account->currency,
+                ]);
+            }
+
             foreach ($parsed as $row) {
                 if ($row['duplicate']) {
                     $skipped++;
@@ -173,7 +219,69 @@ class StatementImport
         // One pass over the budgets this import touched, after everything is saved.
         $this->alerts->checkMany($user, array_map(fn ($row) => [$row['category_id'], $row['date']], array_filter($created, fn ($row) => $row['type'] === 'expense')));
 
-        return ['status' => 'imported', 'imported' => $imported, 'skipped' => $skipped, 'categorized' => $categorized, 'errors' => $errors];
+        return [
+            'status' => 'imported',
+            'imported' => $imported,
+            'skipped' => $skipped,
+            'categorized' => $categorized,
+            'opening_balance' => $opening ? $opening['amount'] : null,
+            'balance_adjustment' => $adjustment ? $adjustment['difference'] : null,
+            'errors' => $errors,
+        ];
+    }
+
+    /**
+     * The statement's printed opening balance, checked against the account;
+     * null when the statement doesn't print one or has no readable rows.
+     * Dated the day before the statement's first row.
+     *
+     * - can_add: the account has no opening transaction and nothing dated
+     *   before the statement, so it can start from this balance (only above
+     *   zero). Null when no account was chosen.
+     * - account_balance / difference: when the account has transactions dated
+     *   before the statement, its balance on that date and how far the statement is from it
+     *   (statement minus account). Null otherwise.
+     *
+     * Card accounts get none of it: their statements print what is owed,
+     * which can't be compared with the account's balance. Nor does a
+     * statement in another currency than the account.
+     *
+     * @param  array<string, mixed>  $statement
+     * @param  list<array<string, mixed>>  $parsed
+     * @return array{amount: float, date: string, can_add: ?bool, account_balance: ?float, difference: ?float}|null
+     */
+    private function openingBalance(array $statement, array $parsed, ?Account $account): ?array
+    {
+        $amount = $statement['opening_balance'] ?? null;
+        $dates = array_column(array_filter($parsed, fn ($r) => $r['ok']), 'date');
+        if (! is_numeric($amount) || $dates === []) {
+            return null;
+        }
+
+        $amount = round((float) $amount, 2);
+        $date = Carbon::parse(min($dates))->subDay()->toDateString();
+        $result = ['amount' => $amount, 'date' => $date, 'can_add' => null, 'account_balance' => null, 'difference' => null];
+
+        if ($account === null) {
+            return $result;
+        }
+        $currency = $statement['currency'] ?? null;
+        if ($account->type === 'credit_card' || ($currency !== null && $currency !== $account->currency)) {
+            return [...$result, 'can_add' => false];
+        }
+
+        $hasHistory = $account->transactions()->where('transaction_date', '<', min($dates).' 00:00:00')->exists();
+        if (! $hasHistory) {
+            // An opening balance booked later (an account created with today's
+            // balance) already starts the account: nothing to add or compare.
+            $hasOpening = $account->transactions()->where('type', 'opening')->exists();
+
+            return [...$result, 'can_add' => ! $hasOpening && $amount > 0];
+        }
+
+        $balance = $account->balanceBefore(min($dates));
+
+        return [...$result, 'can_add' => false, 'account_balance' => $balance, 'difference' => round($amount - $balance, 2)];
     }
 
     /**

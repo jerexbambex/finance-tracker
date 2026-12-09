@@ -59,9 +59,15 @@ class ImportController extends Controller
             throw ValidationException::withMessages(['file' => 'This statement is still being read. Wait for the preview, then import.']);
         }
 
-        ['imported' => $imported, 'skipped' => $skipped, 'categorized' => $categorized, 'errors' => $errors] = $result;
+        ['imported' => $imported, 'skipped' => $skipped, 'categorized' => $categorized, 'opening_balance' => $opening, 'balance_adjustment' => $adjustment, 'errors' => $errors] = $result;
 
         $message = "Imported {$imported} transaction".($imported !== 1 ? 's' : '');
+        if ($opening !== null) {
+            $message .= ' and the opening balance';
+        }
+        if ($adjustment !== null) {
+            $message .= ' and a balance adjustment';
+        }
         if ($categorized > 0) {
             $message .= " ({$categorized} auto-categorized)";
         }
@@ -73,7 +79,7 @@ class ImportController extends Controller
         }
 
         return to_route('import.index')
-            ->with($imported > 0 || $errors === [] ? 'success' : 'error', $message)
+            ->with($imported > 0 || $opening !== null || $adjustment !== null || $errors === [] ? 'success' : 'error', $message)
             ->with('importErrors', array_slice($errors, 0, self::MAX_ERRORS_SHOWN));
     }
 
@@ -90,6 +96,8 @@ class ImportController extends Controller
             'date_order' => ['sometimes', Rule::in(CsvTransactionParser::DATE_ORDERS)],
             'positive_is_expense' => 'sometimes|boolean',
             'auto_categorize' => 'sometimes|boolean',
+            'add_opening_balance' => 'sometimes|boolean',
+            'adjust_balance' => 'sometimes|boolean',
             'mapping' => 'sometimes|array',
             'mapping.*' => 'nullable|integer|min:0',
         ]);
@@ -108,6 +116,8 @@ class ImportController extends Controller
             'date_order' => $request->input('date_order'),
             'positive_is_expense' => $request->boolean('positive_is_expense'),
             'auto_categorize' => $request->boolean('auto_categorize', true),
+            'add_opening_balance' => $request->boolean('add_opening_balance'),
+            'adjust_balance' => $request->boolean('adjust_balance'),
             'password' => $request->input('password'),
             'retry' => $request->boolean('retry'),
         ], fn ($value) => $value !== null);

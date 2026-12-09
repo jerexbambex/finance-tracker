@@ -44,6 +44,8 @@ Every field is optional. Anything left out uses what was guessed from the file.
 | `dateOrder` | string | `ymd`, `dmy` or `mdy`, for dates like `03/11/2026` |
 | `positiveIsExpense` | boolean | For files where spending is positive (some card statements) |
 | `autoCategorize` | boolean | Suggest categories from the user's history. Default `true` |
+| `addOpeningBalance` | boolean | Import only. Book the statement's opening balance (see below). Default `false` |
+| `adjustBalance` | boolean | Import only. Book the gap between the account and the statement (see below). Default `false` |
 | `password` | string | For password-protected PDFs |
 | `retry` | boolean | Read a PDF again after a failed read |
 
@@ -56,6 +58,7 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
     "status": "ready",
     "source": "csv",
     "reconciles": null,
+    "openingBalance": null,
     "statementCurrency": null,
     "columns": ["Date", "Description", "Amount", "Category"],
     "guess": { "hasHeader": true, "mapping": { "date": 0, "description": 1, "amount": 2, "debit": null, "credit": null, "type": null, "category": 3 }, "dateOrder": "ymd" },
@@ -73,6 +76,22 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
 - **`categorySource`** says where a category came from: `file`, or a suggestion (`history`, `statement`, `keyword`).
 - **`reconciles`** (PDFs only) is `true` when the rows add up to the statement's printed opening and closing balances. When it's `false`, ask the user to check the rows.
 - **`statementCurrency`** (PDFs only) is the currency printed on the statement, to warn when it doesn't match the account.
+- **`openingBalance`** (PDFs only) is the balance printed at the start of the statement, checked against the account, or `null` when the statement doesn't print one. See below.
+
+#### Opening balance and balance check
+
+Imported rows only move the account's balance, so the preview compares the statement's opening balance with the account:
+
+```json
+"openingBalance": { "amount": 2483.74, "date": "2026-11-11", "canAdd": false, "accountBalance": 2426.21, "difference": 57.53 }
+```
+
+- **`date`** is the day before the statement's first transaction.
+- **`canAdd`** is `true` when the account has no history (no opening balance, nothing dated before the statement) and `amount` is above zero. Offer to start the account from it, and send `addOpeningBalance: true` with the import. It is booked as an `opening` transaction.
+- **`accountBalance`** and **`difference`** are set when the account has transactions dated before the statement: its balance on `date`, and the statement minus it. `0` means they match. Otherwise show the gap (a statement that wasn't imported, or a transaction entered by hand and imported again, usually explains it) and offer `adjustBalance: true`. That books an uncategorized `income` (gap above zero) or `expense` (below) called "Balance adjustment" on `date`.
+- All three are `null` when no `accountId` was sent. Card accounts get `canAdd: false` and no check, as their statements print what is owed; so does a statement in another currency than the account.
+
+Both are dated on `date`, so previewing the same statement again counts them: neither is offered twice, and sending the flags again does nothing.
 
 ### POST /statements/{id}/import
 
@@ -86,13 +105,15 @@ Takes the same fields as preview, with `accountId` **required**. Rows already in
     "imported": 42,
     "skipped": 3,
     "categorized": 37,
+    "openingBalance": null,
+    "balanceAdjustment": 57.53,
     "errors": ["Row 4: Unrecognised date \"not a date\""],
     "errorCount": 1
   }
 }
 ```
 
-`errors` lists at most 50 unreadable rows; `errorCount` has the total. Budgets the new transactions go over send their alerts as usual. The upload is deleted afterwards.
+`openingBalance` and `balanceAdjustment` are the amounts booked (the adjustment signed: below zero was booked as spending), or `null` when none was. `errors` lists at most 50 unreadable rows; `errorCount` has the total. Budgets the new transactions go over send their alerts as usual. The upload is deleted afterwards.
 
 ### DELETE /statements/{id}
 

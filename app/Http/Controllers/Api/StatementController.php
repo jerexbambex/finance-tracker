@@ -65,11 +65,11 @@ class StatementController extends ApiController
 
         $this->uploads->delete($user, $statement);
 
-        return response()->apiSuccess([
+        return response()->apiSuccess(CamelKeys::apply([
             ...$result,
             'errors' => array_slice($result['errors'], 0, 50),
             'errorCount' => count($result['errors']),
-        ]);
+        ]));
     }
 
     public function destroy(Request $request, string $statement): JsonResponse
