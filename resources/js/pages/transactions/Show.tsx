@@ -194,8 +194,8 @@ export default function Show({ transaction }: Props) {
                 </Link>
               </Button>
             )}
-            {/* An adjustment only corrects the balance; the income/expense form would turn it into one. Delete it instead. */}
-            {transaction.type !== 'adjustment' && (
+            {/* Transfers and adjustments can't be edited: the income/expense form would turn them into income or spending. */}
+            {transaction.type !== 'adjustment' && !isTransfer && (
               <Button asChild size="sm" className="h-8 gap-1.5 rounded-lg">
                 <Link href={`/transactions/${transaction.id}/edit`}>
                   <Pencil className="h-4 w-4" />

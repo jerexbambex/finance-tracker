@@ -3,6 +3,7 @@
 use App\Models\Account;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\OnboardingChecklist;
 
 test('account page shows the latest 20 transactions and this month in and out', function () {
     $this->travelTo('2026-12-15 12:00:00');
@@ -80,4 +81,19 @@ test('the web opening balance form is checked, and defaults before the first tra
 
     $this->actingAs($account->user)->put(route('accounts.opening-balance', $account), ['amount' => 0, 'date' => '2026-10-31'])
         ->assertSessionHas('success', 'Opening balance removed.');
+});
+
+test('a transfer leg has no edit page', function () {
+    $account = Account::factory()->create();
+    $leg = Transaction::factory()->create(['account_id' => $account->id, 'user_id' => $account->user_id, 'type' => 'transfer', 'transfer_direction' => 'out', 'amount' => 10]);
+
+    $this->actingAs($account->user)->get(route('transactions.edit', $leg))->assertForbidden();
+});
+
+test('balance-only transactions don\'t tick off recording spending', function () {
+    $account = Account::factory()->create();
+    Transaction::factory()->create(['account_id' => $account->id, 'user_id' => $account->user_id, 'type' => 'adjustment', 'amount' => 10]);
+
+    $step = collect(app(OnboardingChecklist::class)->for($account->user)['steps'] ?? [])->firstWhere('id', 'transaction');
+    expect($step['done'] ?? null)->toBeFalse();
 });

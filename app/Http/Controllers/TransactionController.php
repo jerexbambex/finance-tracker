@@ -177,7 +177,8 @@ class TransactionController extends Controller
     public function edit(Transaction $transaction)
     {
         $this->authorize('update', $transaction);
-        // The income/expense form would turn it into one; it only corrects a balance.
+        // The income/expense form would turn these into income or spending.
+        abort_if($transaction->type === 'transfer', 403, 'Transfers cannot be edited. Delete it and record it again.');
         abort_if($transaction->type === 'adjustment', 403, 'Balance adjustments cannot be edited. Delete it instead.');
         // An opening balance is set on its account's page.
         if ($transaction->type === 'opening') {
