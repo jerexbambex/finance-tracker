@@ -24,7 +24,7 @@ class StoreAccountRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', 'string', Rule::in(self::TYPES)],
             // Below zero for an overdraft, or what is owed on a card.
-            'openingBalance' => ['nullable', 'numeric', 'between:-'.SetOpeningBalanceRequest::MAX.','.SetOpeningBalanceRequest::MAX],
+            'openingBalance' => ['nullable', 'numeric', 'decimal:0,2', 'between:-'.SetOpeningBalanceRequest::MAX.','.SetOpeningBalanceRequest::MAX],
             'currency' => ['required', 'string', Rule::enum(Currency::class)],
             'description' => ['nullable', 'string', 'max:1000'],
         ];

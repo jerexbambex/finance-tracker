@@ -121,3 +121,16 @@ test('the opening balance is checked and kept to the user\'s accounts', function
     $this->putJson('/api/v1/accounts/'.Account::factory()->create()->id.'/opening-balance', ['amount' => 5, 'date' => '2026-10-31'])
         ->assertNotFound();
 });
+
+test('the opening balance can\'t come after the first transaction, or have more than cents', function () {
+    $account = Account::factory()->for($this->user)->create();
+    Transaction::factory()->for($this->user)->for($account)->create(['type' => 'expense', 'amount' => 40, 'transaction_date' => '2026-11-01']);
+    $set = fn (array $body) => $this->putJson("/api/v1/accounts/{$account->id}/opening-balance", $body);
+
+    $set(['amount' => 500, 'date' => '2026-12-01'])->assertUnprocessable()->assertJsonValidationErrors('date');
+    $set(['amount' => 0.004, 'date' => '2026-10-31'])->assertUnprocessable()->assertJsonValidationErrors('amount');
+    $set(['amount' => 500, 'date' => '1800-01-01'])->assertUnprocessable()->assertJsonValidationErrors('date');
+    $set(['amount' => 500, 'date' => '2026-11-01'])->assertOk()->assertJsonPath('data.balance', 460);
+    $this->postJson('/api/v1/accounts', ['name' => 'X', 'type' => 'cash', 'currency' => 'CAD', 'openingBalance' => 1.234])
+        ->assertUnprocessable()->assertJsonValidationErrors('openingBalance');
+});

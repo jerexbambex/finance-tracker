@@ -64,3 +64,20 @@ test('an opening balance is edited on its account, not as a transaction', functi
         'account_id' => $account->id, 'type' => 'income', 'amount' => 10, 'description' => 'x', 'transaction_date' => '2026-10-01',
     ])->assertForbidden();
 });
+
+test('the web opening balance form is checked, and defaults before the first transaction', function () {
+    $account = Account::factory()->create();
+    Transaction::factory()->create(['account_id' => $account->id, 'user_id' => $account->user_id, 'type' => 'expense', 'amount' => 40, 'transaction_date' => '2026-11-01']);
+
+    $this->actingAs($account->user)->get(route('accounts.edit', $account))
+        ->assertInertia(fn ($page) => $page->where('openingBalance', null)->where('firstTransactionDate', '2026-11-01'));
+
+    $this->actingAs($account->user)->put(route('accounts.opening-balance', $account), ['amount' => 'x', 'date' => '01/12/2026'])
+        ->assertSessionHasErrors(['amount', 'date']);
+    $this->actingAs($account->user)->put(route('accounts.opening-balance', $account), ['amount' => 500, 'date' => '2026-12-01'])
+        ->assertSessionHasErrors('date');
+    expect($account->transactions()->where('type', 'opening')->exists())->toBeFalse();
+
+    $this->actingAs($account->user)->put(route('accounts.opening-balance', $account), ['amount' => 0, 'date' => '2026-10-31'])
+        ->assertSessionHas('success', 'Opening balance removed.');
+});

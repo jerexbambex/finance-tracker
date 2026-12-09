@@ -47,7 +47,7 @@ class AccountController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'required|string|in:checking,savings,credit_card,investment,cash',
             // Below zero for an overdraft, or what is owed on a card.
-            'balance' => 'required|numeric|between:-'.SetOpeningBalanceRequest::MAX.','.SetOpeningBalanceRequest::MAX,
+            'balance' => 'required|numeric|decimal:0,2|between:-'.SetOpeningBalanceRequest::MAX.','.SetOpeningBalanceRequest::MAX,
             'currency' => 'required|string|size:3',
             'description' => 'nullable|string',
         ]);
@@ -86,6 +86,8 @@ class AccountController extends Controller
         return Inertia::render('accounts/Edit', [
             'account' => $account,
             'openingBalance' => $account->openingBalance(),
+            // The opening balance can't come after it; the form defaults to the day before.
+            'firstTransactionDate' => $account->firstTransactionDate(),
             'currencies' => collect(Currency::cases())->map(fn ($currency) => [
                 'value' => $currency->value,
                 'label' => $currency->label(),
@@ -121,14 +123,11 @@ class AccountController extends Controller
     {
         $this->authorize('update', $account);
 
-        $validated = $request->validate([
-            'amount' => 'required|numeric|between:-'.SetOpeningBalanceRequest::MAX.','.SetOpeningBalanceRequest::MAX,
-            'date' => 'required|date_format:Y-m-d',
-        ]);
+        $validated = $request->validate(SetOpeningBalanceRequest::fields());
 
-        $setter->handle($account, (float) $validated['amount'], $validated['date']);
+        $opening = $setter->handle($account, (float) $validated['amount'], $validated['date']);
 
-        return back()->with('success', (float) $validated['amount'] == 0.0 ? 'Opening balance removed.' : 'Opening balance updated.');
+        return back()->with('success', $opening === null ? 'Opening balance removed.' : 'Opening balance updated.');
     }
 
     public function destroy(Account $account)

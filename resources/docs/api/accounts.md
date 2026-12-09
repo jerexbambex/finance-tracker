@@ -53,7 +53,7 @@ The account, plus money in and out this month:
 }
 ```
 
-Incoming transfers count as money in, outgoing ones as money out. `openingBalance` is signed and is the balance at the end of `date`, or `null` when the account has none.
+Incoming transfers count as money in, outgoing ones as money out. `openingBalance` is signed (`{ amount, date }`), or `null` when the account has none.
 
 ### PATCH /accounts/{id}
 
@@ -61,12 +61,12 @@ Changes only the fields sent: `name`, `type`, `currency`, `description`, `isActi
 
 ### PUT /accounts/{id}/opening-balance
 
-Sets where the account starts: what it held at the end of `date`. The balance follows from it and the transactions after it.
+Sets where the account starts: what it held before its first transaction. The balance follows from it and the transactions.
 
 | Field | Type | |
 |---|---|---|
-| `amount` | number | Required. Below zero for an overdraft, or what is owed on a card. `0` removes the opening balance |
-| `date` | date | Required. `YYYY-MM-DD` |
+| `amount` | number | Required, at most 2 decimals. Below zero for an overdraft, or what is owed on a card. `0` removes the opening balance |
+| `date` | date | Required. `YYYY-MM-DD`, no later than the account's first other transaction (else `422` on `date`) |
 
 Answers with the account and its `openingBalance`, as `GET /accounts/{id}` does. This is the only way to change an opening balance: `PUT /transactions/{id}` answers `403` for one.
 

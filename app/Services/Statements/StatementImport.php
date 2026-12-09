@@ -298,7 +298,7 @@ class StatementImport
      */
     private function openingShift(Account $account, array $parsed, mixed $printedOpening): ?array
     {
-        $opening = $account->transactions()->where('type', 'opening')->orderBy('transaction_date')->first();
+        $opening = $account->openingTransaction();
         if ($opening === null) {
             return null;
         }

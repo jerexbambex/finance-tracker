@@ -58,6 +58,17 @@ class Account extends Model
     }
 
     /**
+     * The date of the account's earliest transaction other than its opening
+     * balance, which must not come after it.
+     */
+    public function firstTransactionDate(): ?string
+    {
+        $date = $this->transactions()->where('type', '!=', 'opening')->min('transaction_date');
+
+        return $date ? substr((string) $date, 0, 10) : null;
+    }
+
+    /**
      * The opening balance, signed, and the day it is the balance at the end of.
      *
      * @return array{amount: float, date: string}|null

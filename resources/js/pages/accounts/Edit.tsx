@@ -25,6 +25,8 @@ interface Props {
   account: Account;
   /** Signed: below zero is an overdraft or money owed. The balance at the end of `date`. */
   openingBalance: { amount: number; date: string } | null;
+  /** The opening balance can't be dated after this. */
+  firstTransactionDate: string | null;
   currencies?: Array<{ value: string; label: string; symbol: string }>;
 }
 
@@ -33,7 +35,21 @@ const breadcrumbs: BreadcrumbItem[] = [
   { title: 'Edit Account', href: '#' },
 ];
 
-export default function Edit({ account, openingBalance, currencies = [] }: Props) {
+/** A day as YYYY-MM-DD in the user's own time zone (toISOString would give the UTC day). */
+function localDay(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Where a new opening balance goes: the day before the first transaction, or today. */
+function defaultOpeningDate(firstTransactionDate: string | null): string {
+  if (!firstTransactionDate) return localDay(new Date());
+  const day = new Date(`${firstTransactionDate}T00:00:00`);
+  day.setDate(day.getDate() - 1);
+  return localDay(day);
+}
+
+export default function Edit({ account, openingBalance, firstTransactionDate, currencies = [] }: Props) {
   const { data, setData, put, processing, errors } = useForm({
     name: account.name,
     type: account.type,
@@ -44,7 +60,7 @@ export default function Edit({ account, openingBalance, currencies = [] }: Props
   // Saved on its own: the balance follows from it and the transactions.
   const opening = useForm({
     amount: openingBalance ? openingBalance.amount.toString() : '',
-    date: openingBalance?.date ?? new Date().toISOString().slice(0, 10),
+    date: openingBalance?.date ?? defaultOpeningDate(firstTransactionDate),
   });
   const saveOpening = (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,7 +173,7 @@ export default function Edit({ account, openingBalance, currencies = [] }: Props
             <div>
               <h2 className="text-sm font-semibold tracking-tight">Opening balance</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                What the account held at the end of a day; every transaction after it adds to or takes from it. Use a minus for
+                What the account held before its first transaction; every transaction adds to or takes from it. Use a minus for
                 an overdraft or what you owe on a card, and 0 to remove it.
               </p>
             </div>
@@ -179,12 +195,13 @@ export default function Edit({ account, openingBalance, currencies = [] }: Props
               </div>
               <div>
                 <Label htmlFor="opening_date" className="text-xs font-medium text-muted-foreground">
-                  As of the end of
+                  Date
                 </Label>
                 <Input
                   id="opening_date"
                   type="date"
                   value={opening.data.date}
+                  max={firstTransactionDate ?? undefined}
                   onChange={(e) => opening.setData('date', e.target.value)}
                   className={`mt-1.5 h-10 rounded-xl bg-background/80 text-xs ${opening.errors.date ? 'border-destructive' : 'border-border/70'}`}
                 />

@@ -85,11 +85,12 @@ function startBlocked(string $code): Process
     ]);
     $process->start();
 
-    // The other session is done with its statements, so any statement still
-    // running against the app's tables is the process, held up by the lock
-    // (with it: at the locking read; without it: at its first insert).
+    // The other session is done with its statements, so a write or locking
+    // read still running is the process, held up by the lock (with it: at
+    // the locking read; without it: at its first insert). Its quick plain
+    // reads don't count, or the test could go on before it reaches the lock.
     $waiting = fn () => collect(DB::select('SHOW FULL PROCESSLIST'))
-        ->contains(fn ($p) => preg_match('/`(accounts|transactions)`/', (string) $p->Info) === 1);
+        ->contains(fn ($p) => preg_match('/(for update|^insert into `transactions`)/i', (string) $p->Info) === 1);
 
     $deadline = microtime(true) + 15;
     while (! $waiting()) {
