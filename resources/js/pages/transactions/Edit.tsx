@@ -1,8 +1,9 @@
 import { Head, useForm, Link } from '@inertiajs/react';
 import { Split as SplitIcon, Receipt } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 
 import { FormFooter, FormShell } from '@/components/form-shell';
+import { RefundOfNotice, type RefundPurchase } from '@/components/refund-of-notice';
 import { TransactionTypePicker, categoryTypeFor, type EntryType } from '@/components/transaction-type-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,6 +56,8 @@ interface Props {
   transaction: Transaction;
   accounts: Account[];
   categories: Category[];
+  /** On a refund linked to a purchase: that purchase. */
+  refundOf: RefundPurchase | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -62,7 +65,8 @@ const breadcrumbs: BreadcrumbItem[] = [
   { title: 'Edit Transaction', href: '#' },
 ];
 
-export default function Edit({ transaction, accounts, categories }: Props) {
+export default function Edit({ transaction, accounts, categories, refundOf: purchase }: Props) {
+  const [refundOf, setRefundOf] = useState<RefundPurchase | null>(purchase);
   const existingSplits = transaction.splits?.map((s) => ({
     category_id: s.category_id,
     amount: s.amount.toString(),
@@ -81,6 +85,7 @@ export default function Edit({ transaction, accounts, categories }: Props) {
     is_split: existingSplits.length > 0,
     splits: existingSplits as Array<{ category_id: string; amount: string; description: string }>,
     receipt: null as File | null,
+    refund_of_id: purchase?.id ?? '',
   });
 
   const addSplit = () => setData('splits', [...data.splits, { category_id: '', amount: '', description: '' }]);
@@ -108,8 +113,14 @@ export default function Edit({ transaction, accounts, categories }: Props) {
       ...prev,
       type,
       category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
-      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
+      ...(type === 'refund' ? { is_split: false, splits: [] } : { refund_of_id: '' }),
     }));
+    if (type !== 'refund') setRefundOf(null);
+  };
+
+  const unlinkPurchase = () => {
+    setRefundOf(null);
+    setData('refund_of_id', '');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -124,6 +135,8 @@ export default function Edit({ transaction, accounts, categories }: Props) {
       <FormShell icon={Receipt} title="Edit Transaction" description="Update transaction details, category allocation, or tags." backHref="/transactions" backLabel="Back to Transactions">
           <form onSubmit={handleSubmit} className="space-y-6">
             <TransactionTypePicker value={data.type} onChange={setType} />
+
+            {refundOf && data.type === 'refund' && <RefundOfNotice purchase={refundOf} onUnlink={unlinkPurchase} error={errors.refund_of_id} />}
 
             {/* Account and Category row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

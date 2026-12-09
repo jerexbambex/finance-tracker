@@ -22,6 +22,7 @@ class Transaction extends Model implements HasMedia
         'type',
         'transfer_group_id',
         'transfer_direction',
+        'refund_of_id',
         'amount',
         'currency',
         'description',
@@ -148,6 +149,28 @@ class Transaction extends Model implements HasMedia
     public function splits()
     {
         return $this->hasMany(TransactionSplit::class);
+    }
+
+    /** The purchase a refund gives money back on, when the user linked one. */
+    public function refundOf()
+    {
+        return $this->belongsTo(self::class, 'refund_of_id');
+    }
+
+    /** Refunds linked to this purchase. */
+    public function refunds()
+    {
+        return $this->hasMany(self::class, 'refund_of_id');
+    }
+
+    /** How much of this purchase has been refunded, in dollars. */
+    public function refundedAmount(?string $exceptRefundId = null): float
+    {
+        $cents = $this->refunds()
+            ->when($exceptRefundId, fn ($q) => $q->whereKeyNot($exceptRefundId))
+            ->sum('amount');
+
+        return (int) $cents / 100;
     }
 
     public function isSplit()

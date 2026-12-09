@@ -33,6 +33,7 @@ class TransactionController extends ApiController
 
         $page = $request->user()->transactions()
             ->with(self::RELATIONS)
+            ->withSum('refunds as refunded_cents', 'amount')
             ->when($filters['accountId'] ?? null, fn ($query, $id) => $query->where('account_id', $id))
             ->when($filters['categoryId'] ?? null, fn ($query, $id) => $query->where('category_id', $id))
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
@@ -58,6 +59,7 @@ class TransactionController extends ApiController
             tags: $request->tagNames() ?? [],
             splits: $request->splits() ?? [],
             receipt: $request->file('receipt'),
+            errorKeys: SaveTransactionRequest::ERROR_KEYS,
         );
 
         return response()->apiSuccess($this->present($transaction, $request), status: 201);
@@ -85,6 +87,7 @@ class TransactionController extends ApiController
             tags: $request->tagNames(),
             splits: $request->splits(),
             receipt: $request->file('receipt'),
+            errorKeys: SaveTransactionRequest::ERROR_KEYS,
         );
 
         return response()->apiSuccess($this->present($transaction, $request));
@@ -148,6 +151,9 @@ class TransactionController extends ApiController
      */
     private function present(Transaction $transaction, Request $request): array
     {
-        return TransactionResource::make($transaction->fresh(self::RELATIONS))->resolve($request);
+        $transaction = $transaction->fresh([...self::RELATIONS, 'refundOf', 'refunds'])
+            ->loadSum('refunds as refunded_cents', 'amount');
+
+        return TransactionResource::make($transaction)->resolve($request);
     }
 }

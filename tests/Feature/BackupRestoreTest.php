@@ -181,3 +181,22 @@ it('rejects a file that is not a backup', function () {
 
     restoreBackup($this, $user, json_encode(['hello' => 'world']))->assertSessionHasErrors('file');
 });
+
+it('keeps a refund linked to its purchase, even when the refund comes first in the file', function () {
+    $original = User::factory()->create();
+    $account = Account::factory()->create(['user_id' => $original->id, 'name' => 'Card', 'currency' => 'USD']);
+    $purchase = Transaction::factory()->create(['user_id' => $original->id, 'account_id' => $account->id, 'type' => 'expense', 'amount' => 80, 'currency' => 'USD', 'description' => 'Boots', 'transaction_date' => '2026-10-01']);
+    Transaction::factory()->create(['user_id' => $original->id, 'account_id' => $account->id, 'type' => 'refund', 'amount' => 80, 'currency' => 'USD', 'description' => 'Boots back', 'transaction_date' => '2026-10-05', 'refund_of_id' => $purchase->id]);
+
+    // Put the refund before its purchase, as a hand-edited or older file might.
+    $data = json_decode(exportBackup($this, $original), true);
+    $data['transactions'] = array_reverse($data['transactions']);
+    expect($data['transactions'][0]['type'])->toBe('refund');
+    $json = json_encode($data);
+    $fresh = User::factory()->create();
+    restoreBackup($this, $fresh, $json)->assertSessionHas('success');
+
+    $refund = Transaction::where('user_id', $fresh->id)->where('type', 'refund')->first();
+    $copy = Transaction::where('user_id', $fresh->id)->where('type', 'expense')->first();
+    expect($refund->refund_of_id)->toBe($copy->id)->not->toBe($purchase->id);
+});

@@ -276,7 +276,9 @@ class BackupRestorer
     {
         $currencies = Account::whereIn('id', array_values($this->ids['accounts'] ?? []))->pluck('currency', 'id');
 
-        Transaction::withoutEvents(function () use ($rows, $currencies) {
+        $links = [];
+
+        Transaction::withoutEvents(function () use ($rows, $currencies, &$links) {
             foreach ($rows as $row) {
                 $accountId = $this->mapped('accounts', $row['account_id'] ?? null);
                 if (! $accountId) {
@@ -284,8 +286,12 @@ class BackupRestorer
                 }
 
                 [$id, $exists] = $this->claimId(Transaction::class, $row['id'] ?? null);
+                $this->ids['transactions'][$row['id'] ?? $id] = $id;
                 if ($exists) {
                     continue;
+                }
+                if (! empty($row['refund_of_id'])) {
+                    $links[$id] = $row['refund_of_id'];
                 }
 
                 $attributes = $this->attributes(Transaction::class, $row);
@@ -318,6 +324,14 @@ class BackupRestorer
                 }
             }
         });
+
+        // A refund may come before its purchase in the file: link them once
+        // every row is in, and only to a purchase this restore knows.
+        foreach ($links as $refundId => $oldPurchaseId) {
+            if ($purchaseId = $this->mapped('transactions', $oldPurchaseId)) {
+                Transaction::whereKey($refundId)->update(['refund_of_id' => $purchaseId]);
+            }
+        }
     }
 
     /**
@@ -387,7 +401,7 @@ class BackupRestorer
 
         $attributes = Arr::except(
             Arr::only($row, $instance->getFillable()),
-            ['user_id', 'account_id', 'category_id', 'goal_id', 'transaction_id', 'transfer_group_id'],
+            ['user_id', 'account_id', 'category_id', 'goal_id', 'transaction_id', 'transfer_group_id', 'refund_of_id'],
         );
 
         // toArray() writes dates as ISO-8601 strings with a time and zone;

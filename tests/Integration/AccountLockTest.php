@@ -23,6 +23,7 @@
  */
 
 use App\Actions\Accounts\SetOpeningBalance;
+use App\Actions\Transactions\SaveTransaction;
 use App\Models\Account;
 use App\Models\Transaction;
 use App\Models\User;
@@ -138,4 +139,37 @@ test('an opening balance set while another holds the account changes that one\'s
 
     expect($set->isSuccessful())->toBeTrue($set->getErrorOutput())
         ->and(Transaction::where('account_id', $this->account->id)->where('type', 'opening')->pluck('amount')->all())->toEqual([100.0]);
+});
+
+test('two refunds of one purchase saved at once can\'t give back more than it cost', function () {
+    $purchase = Transaction::create([
+        'user_id' => $this->user->id, 'account_id' => $this->account->id, 'type' => 'expense',
+        'amount' => 100, 'currency' => 'CAD', 'description' => 'Shoes', 'transaction_date' => '2026-11-10',
+    ]);
+
+    // The other request: holds the purchase and books a 70 refund of it.
+    $this->other->beginTransaction();
+    $this->other->table('transactions')->where('id', $purchase->id)->lockForUpdate()->first();
+    $this->other->table('transactions')->insert([
+        'id' => (string) Str::uuid7(), 'user_id' => $this->user->id, 'account_id' => $this->account->id,
+        'type' => 'refund', 'amount' => 7000, 'currency' => 'CAD', 'description' => 'Part refund',
+        'transaction_date' => '2026-11-20', 'refund_of_id' => $purchase->id, 'is_recurring' => false,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    $refund = startBlocked(sprintf(
+        'app(%s::class)->handle(%s::find(%s), ["account_id" => %s, "type" => "refund", "amount" => 40, "description" => "Rest", "transaction_date" => "2026-11-21", "refund_of_id" => %s]);',
+        SaveTransaction::class,
+        User::class, var_export($this->user->id, true),
+        var_export($this->account->id, true),
+        var_export($purchase->id, true),
+    ));
+
+    $this->other->commit();
+    $refund->wait();
+
+    // Only 30 was left once the other refund was in: this one is refused.
+    expect($refund->isSuccessful())->toBeFalse()
+        ->and($refund->getErrorOutput().$refund->getOutput())->toContain('left to refund')
+        ->and((int) Transaction::where('refund_of_id', $purchase->id)->sum('amount'))->toBe(7000);
 });

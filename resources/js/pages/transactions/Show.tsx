@@ -12,6 +12,7 @@ import {
   Printer,
   Receipt,
   Trash2,
+  Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -57,10 +58,24 @@ interface Transaction {
   splits?: Split[];
   tags?: TagItem[];
   media?: Media[];
+  refunds?: { id: string; description: string; amount: number; transaction_date: string }[];
+}
+
+/** A refund's purchase, as the server summarises it. */
+interface Purchase {
+  id: string;
+  description: string;
+  amount: number;
+  currency: string;
+  date: string;
+  left: number;
 }
 
 interface Props {
   transaction: Transaction;
+  refundOf: Purchase | null;
+  /** On a purchase, how much has been refunded; null on anything else. */
+  refunded: number | null;
 }
 
 const SPLIT_COLORS = ['#10b981', '#6366f1', '#f59e0b', '#ec4899', '#06b6d4'];
@@ -80,7 +95,7 @@ function longDate(value: string) {
   });
 }
 
-export default function Show({ transaction }: Props) {
+export default function Show({ transaction, refundOf, refunded }: Props) {
   const { confirm, dialog } = useConfirm();
   const [copied, setCopied] = useState(false);
   const [preview, setPreview] = useState<Media | null>(null);
@@ -109,6 +124,8 @@ export default function Show({ transaction }: Props) {
   const TypeIcon = isTransfer ? ArrowLeftRight : outgoing ? ArrowUpRight : ArrowDownLeft;
   const splits = transaction.splits ?? [];
   const canDuplicate = ['income', 'expense', 'refund'].includes(transaction.type);
+  const refunds = transaction.refunds ?? [];
+  const leftToRefund = transaction.type === 'expense' ? Math.max(0, Math.round((transaction.amount - (refunded ?? 0)) * 100) / 100) : 0;
 
   const copyReference = async () => {
     await navigator.clipboard.writeText(transaction.id);
@@ -188,6 +205,14 @@ export default function Show({ transaction }: Props) {
               <Printer className="h-4 w-4" />
               Print
             </Button>
+            {leftToRefund > 0 && (
+              <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg">
+                <Link href={`/transactions/create?refund_of=${transaction.id}`}>
+                  <Undo2 className="h-4 w-4" />
+                  Record refund
+                </Link>
+              </Button>
+            )}
             {canDuplicate && (
               <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg">
                 <Link href={`/transactions/create?duplicate_id=${transaction.id}`}>
@@ -247,6 +272,60 @@ export default function Show({ transaction }: Props) {
                 </div>
               )}
             </section>
+
+            {refundOf && (
+              <section className="rounded-2xl border border-border bg-card p-5">
+                <h2 className="text-base font-medium text-foreground">Refund of</h2>
+                <Link
+                  href={`/transactions/${refundOf.id}`}
+                  className="mt-3 flex items-center gap-3 rounded-xl border border-border p-3 text-sm hover:bg-muted/40"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-foreground">{refundOf.description}</span>
+                    <span className="block text-xs text-muted-foreground">{longDate(refundOf.date)}</span>
+                  </span>
+                  <span className="font-medium text-foreground tabular-nums">{formatCurrency(refundOf.amount, refundOf.currency)}</span>
+                </Link>
+              </section>
+            )}
+
+            {transaction.type === 'expense' && refunds.length > 0 && (
+              <section className="overflow-hidden rounded-2xl border border-border bg-card">
+                <div className="px-5 pt-4 pb-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 className="text-base font-medium text-foreground">Refunds</h2>
+                    <p className="text-sm text-muted-foreground tabular-nums">
+                      {leftToRefund === 0
+                        ? 'Refunded in full'
+                        : `${formatCurrency(refunded ?? 0, currency)} of ${formatCurrency(transaction.amount, currency)} refunded`}
+                    </p>
+                  </div>
+                  <div
+                    className="mt-3 h-2 overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    aria-label="Share refunded"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(((refunded ?? 0) / transaction.amount) * 100)}
+                  >
+                    <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, ((refunded ?? 0) / transaction.amount) * 100)}%` }} />
+                  </div>
+                </div>
+                <ul className="divide-y divide-border border-t border-border">
+                  {refunds.map((refund) => (
+                    <li key={refund.id}>
+                      <Link href={`/transactions/${refund.id}`} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-muted/40">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium text-foreground">{refund.description}</span>
+                          <span className="block text-xs text-muted-foreground">{longDate(refund.transaction_date)}</span>
+                        </span>
+                        <span className="font-medium text-emerald-600 tabular-nums dark:text-emerald-400">+{formatCurrency(refund.amount, currency)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {splits.length > 0 && (
               <section className="overflow-hidden rounded-2xl border border-border bg-card">

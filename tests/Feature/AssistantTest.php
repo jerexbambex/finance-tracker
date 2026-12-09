@@ -306,3 +306,18 @@ test('a message that fails is given back, but what it cost still counts', functi
     expect($usage->chatMessagesThisMonth($this->user))->toBe(0)
         ->and($usage->spentThisMonth($this->user))->toBeGreaterThan(0);
 });
+
+test('the assistant records a refund of a purchase through the same checks as the forms', function () {
+    $purchase = assistantSpend($this->user, $this->account, 5000, '2026-12-01', $this->food);
+
+    expect((new AddTransaction($this->user))->shouldRequestApproval(new Request([
+        'account_id' => $this->account->id, 'type' => 'refund', 'amount' => 2000, 'description' => 'Refund', 'date' => '2026-12-03', 'refund_of_id' => $purchase->id,
+    ]))->reason)->toContain('as a refund of');
+
+    $result = assistantTool(AddTransaction::class, ['account_id' => $this->account->id, 'type' => 'refund', 'amount' => 2000, 'description' => 'Refund', 'date' => '2026-12-03', 'refund_of_id' => $purchase->id]);
+    expect($result['saved'])->toBeTrue()
+        ->and(Transaction::find($result['id'])->category_id)->toBe($this->food->id);
+
+    $over = assistantTool(AddTransaction::class, ['account_id' => $this->account->id, 'type' => 'refund', 'amount' => 3500, 'description' => 'Refund', 'date' => '2026-12-03', 'refund_of_id' => $purchase->id]);
+    expect($over['text'])->toStartWith('Not saved: Only NGN 3,000.00');
+});

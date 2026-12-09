@@ -20,6 +20,7 @@ import {
     Plus,
     Search,
     Trash2,
+    Undo2,
     Upload,
     X,
 } from 'lucide-react';
@@ -73,6 +74,8 @@ interface Transaction {
     account: { id: string; name: string; currency: string };
     category?: { id: string; name: string; color?: string };
     splits?: Array<{ id: string; category: { name: string }; amount: number }>;
+    /** On a purchase: how much has been refunded, in cents. */
+    refunded_cents?: number | string | null;
 }
 
 interface Account {
@@ -1050,8 +1053,28 @@ export default function Index({
                                                         <Icon className="h-5 w-5" />
                                                     </span>
                                                     <div className="min-w-0">
-                                                        <p className="max-w-[44vw] truncate font-medium sm:max-w-xs">
-                                                            {tx.description}
+                                                        <p className="flex max-w-[44vw] items-center gap-1.5 font-medium sm:max-w-xs">
+                                                            <span className="truncate">
+                                                                {tx.description}
+                                                            </span>
+                                                            {tx.type ===
+                                                                'expense' &&
+                                                                Number(
+                                                                    tx.refunded_cents ??
+                                                                        0,
+                                                                ) > 0 && (
+                                                                    <span className="shrink-0 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                                                                        {Number(
+                                                                            tx.refunded_cents,
+                                                                        ) >=
+                                                                        Math.round(
+                                                                            tx.amount *
+                                                                                100,
+                                                                        )
+                                                                            ? 'Refunded'
+                                                                            : 'Part refunded'}
+                                                                    </span>
+                                                                )}
                                                         </p>
                                                         {/* Phones: the hidden columns, condensed */}
                                                         <p className="max-w-[44vw] truncate text-xs text-muted-foreground sm:hidden">
@@ -1183,6 +1206,29 @@ export default function Index({
                                                                 Duplicate
                                                             </Link>
                                                         </DropdownMenuItem>
+                                                        {tx.type ===
+                                                            'expense' &&
+                                                            Number(
+                                                                tx.refunded_cents ??
+                                                                    0,
+                                                            ) <
+                                                                Math.round(
+                                                                    tx.amount *
+                                                                        100,
+                                                                ) && (
+                                                                <DropdownMenuItem
+                                                                    asChild
+                                                                >
+                                                                    <Link
+                                                                        href={`/transactions/create?refund_of=${tx.id}`}
+                                                                        className="cursor-pointer"
+                                                                    >
+                                                                        <Undo2 className="mr-2 h-4 w-4 text-muted-foreground" />
+                                                                        Record
+                                                                        refund
+                                                                    </Link>
+                                                                </DropdownMenuItem>
+                                                            )}
                                                         <DropdownMenuSeparator />
                                                         <DropdownMenuItem
                                                             onClick={async () => {

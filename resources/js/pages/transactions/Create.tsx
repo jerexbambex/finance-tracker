@@ -1,9 +1,10 @@
 import { Head, useForm, Link } from '@inertiajs/react';
 import { Split as SplitIcon, Receipt } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 
 import { CategorySuggestionHint } from '@/components/category-suggestion-hint';
 import { FormFooter, FormShell } from '@/components/form-shell';
+import { RefundOfNotice, type RefundPurchase } from '@/components/refund-of-notice';
 import { TransactionTypePicker, categoryTypeFor, type EntryType } from '@/components/transaction-type-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,6 +51,8 @@ interface Props {
   categories: Category[];
   /** Set when opened from "Duplicate": the source transaction's fields. */
   duplicate?: Duplicate | null;
+  /** Set when opened from a purchase's "Record refund". */
+  refundOf?: RefundPurchase | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -57,15 +60,21 @@ const breadcrumbs: BreadcrumbItem[] = [
   { title: 'Add Transaction', href: '/transactions/create' },
 ];
 
-export default function Create({ accounts, categories, duplicate = null }: Props) {
+export default function Create({ accounts, categories, duplicate = null, refundOf: purchase = null }: Props) {
   const dupAccount = duplicate && accounts.some((a) => a.id === duplicate.account_id) ? duplicate.account_id : undefined;
+  // A refund goes back to the purchase's account, or another in its currency.
+  const purchaseAccount = purchase
+    ? (accounts.find((a) => a.id === purchase.account_id) ?? accounts.find((a) => a.currency === purchase.currency))?.id
+    : undefined;
+  const [refundOf, setRefundOf] = useState<RefundPurchase | null>(purchase);
   const { data, setData, post, processing, errors } = useForm({
     // ?account_id= from an account page; ignored unless it's one of yours.
-    account_id: dupAccount ?? prefillAccount(accounts, 'account_id') ?? accounts[0]?.id ?? '',
-    category_id: duplicate?.category_id ?? '',
-    type: duplicate?.type ?? 'expense',
-    amount: duplicate ? String(duplicate.amount) : '',
-    description: duplicate?.description ?? '',
+    account_id: purchaseAccount ?? dupAccount ?? prefillAccount(accounts, 'account_id') ?? accounts[0]?.id ?? '',
+    category_id: purchase ? (purchase.category_id ?? '') : (duplicate?.category_id ?? ''),
+    type: (purchase ? 'refund' : (duplicate?.type ?? 'expense')) as EntryType,
+    amount: purchase ? String(purchase.left) : duplicate ? String(duplicate.amount) : '',
+    description: purchase ? `Refund: ${purchase.description}` : (duplicate?.description ?? ''),
+    refund_of_id: purchase?.id ?? '',
     transaction_date: todayLocal(),
     notes: duplicate?.notes ?? '',
     receipt: null as File | null,
@@ -102,8 +111,14 @@ export default function Create({ accounts, categories, duplicate = null }: Props
       ...prev,
       type,
       category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
-      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
+      ...(type === 'refund' ? { is_split: false, splits: [] } : { refund_of_id: '' }),
     }));
+    if (type !== 'refund') setRefundOf(null);
+  };
+
+  const unlinkPurchase = () => {
+    setRefundOf(null);
+    setData('refund_of_id', '');
   };
 
   const addSplit = () => {
@@ -132,6 +147,8 @@ export default function Create({ accounts, categories, duplicate = null }: Props
       <FormShell icon={Receipt} title={duplicate ? 'Duplicate transaction' : 'Add Transaction'} description={duplicate ? `Copy of “${duplicate.description}”, dated today. Change anything before saving.` : 'Record a new income, expense, or category split in your ledger.'} backHref="/transactions" backLabel="Back to Transactions">
           <form onSubmit={handleSubmit} className="space-y-6">
             <TransactionTypePicker value={data.type} onChange={setType} />
+
+            {refundOf && data.type === 'refund' && <RefundOfNotice purchase={refundOf} onUnlink={unlinkPurchase} error={errors.refund_of_id} />}
 
             {/* Account and Category row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
