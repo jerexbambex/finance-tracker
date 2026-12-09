@@ -30,7 +30,7 @@ class BillingController extends Controller
                 'id' => $plan->id,
                 'name' => $plan->name,
                 'description' => $plan->description,
-                'features' => $plan->features ?? [],
+                'features' => $plan->displayFeatures(),
                 'price_month' => $plan->price($currency, 'month'),
                 'price_year' => $plan->price($currency, 'year'),
                 'purchasable' => (bool) ($plan->stripePriceId($currency, 'month') || $plan->stripePriceId($currency, 'year')),

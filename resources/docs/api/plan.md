@@ -25,6 +25,7 @@ The user's plan decides how many PDF statements they can read and how much AI th
 ```
 
 - A `limit` of `null` means unlimited.
+- **`features`** are the plan card's bullet points, ready to show as they are. The PDF, page and assistant message limits are written from the plan's real limits, so they always match what the plan allows.
 - **`aiAllowanceUsed`** is the share of the month's AI allowance used, from `0` to `1`. It's `null` when the plan has no AI cap. Show it as a percentage or a bar, never as money.
 - **`subscription`** is `{ "cancelled": true, "endsAt": "2027-01-15" }` while a paid subscription is active, otherwise `null`.
 - Prices are in `currency`, in major units: NGN for users whose base currency is naira, USD for everyone else.

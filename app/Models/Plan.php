@@ -71,6 +71,35 @@ class Plan extends Model
         return $this->stripe_prices[$currency.'_'.$interval]['id'] ?? null;
     }
 
+    /**
+     * The bullets on the plan card: the admin's own lines (features), then
+     * the plan's limits, written from the limit columns so the card always
+     * matches what the plan enforces. A null limit is unlimited; a zero one
+     * is left out.
+     *
+     * @return list<string>
+     */
+    public function displayFeatures(): array
+    {
+        $lines = array_values(array_filter($this->features ?? [], fn ($line) => is_string($line) && trim($line) !== ''));
+
+        $limit = fn (?int $value, string $one, string $many, string $unlimited) => match (true) {
+            $value === null => $unlimited,
+            $value <= 0 => null,
+            default => number_format($value).' '.($value === 1 ? $one : $many),
+        };
+
+        $pdf = $limit($this->pdf_reads_per_month, 'PDF statement a month', 'PDF statements a month', 'Unlimited PDF statements');
+        $pages = $pdf === null ? null : $limit($this->max_pages_per_statement, 'page', 'pages', 'Statements of any length');
+        $chat = $limit($this->chat_messages_per_month, 'assistant message a month', 'assistant messages a month', 'Unlimited assistant messages');
+
+        if ($pages !== null && $this->max_pages_per_statement !== null) {
+            $pages = 'Statements up to '.$pages;
+        }
+
+        return [...$lines, ...array_values(array_filter([$pdf, $pages, $chat]))];
+    }
+
     public function isFree(): bool
     {
         foreach (self::CURRENCIES as $currency) {

@@ -23,6 +23,7 @@ test('shows the plan, this month\'s usage and the plans on offer, in major units
         ->assertJsonPath('data.currency', 'NGN')
         ->assertJsonPath('data.plans.1.priceMonth', 2500)
         ->assertJsonPath('data.plans.0.isCurrent', true)
+        ->assertJsonPath('data.plans.0.features', fn (array $features) => in_array('2 PDF statements a month', $features, true))
         ->assertJsonMissingPath('data.usage.tokens');
 });
 

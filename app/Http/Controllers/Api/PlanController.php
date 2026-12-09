@@ -46,7 +46,7 @@ class PlanController extends ApiController
                 'id' => $plan->id,
                 'name' => $plan->name,
                 'description' => $plan->description,
-                'features' => $plan->features ?? [],
+                'features' => $plan->displayFeatures(),
                 'priceMonth' => $plan->price($currency, 'month') / 100,
                 'priceYear' => $plan->price($currency, 'year') / 100,
                 'isFree' => $plan->isFree(),
