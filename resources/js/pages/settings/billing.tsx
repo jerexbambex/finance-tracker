@@ -270,6 +270,7 @@ export default function Billing({
 
                 <SettingsRow
                     title="Plans"
+                    className="lg:grid-cols-1 lg:gap-4"
                     description={
                         assignedPlan
                             ? 'Your plan was set by Penniepal, so there’s nothing to pay. Contact support to change it.'
@@ -303,12 +304,12 @@ export default function Billing({
                             ))}
                         </div>
 
-                        <div className="grid gap-3">
+                        <div className="grid gap-3 lg:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
                             {plans.map((plan) => (
                                 <div
                                     key={plan.id}
                                     className={cn(
-                                        'rounded-xl border p-4',
+                                        'flex flex-col rounded-xl border p-4',
                                         plan.is_current
                                             ? 'border-primary/40 bg-primary/5'
                                             : 'border-border',
@@ -369,7 +370,7 @@ export default function Billing({
                                             ))}
                                         </ul>
                                     )}
-                                    <div className="mt-3">
+                                    <div className="mt-auto pt-3">
                                         {plan.is_current ? (
                                             <span className="text-xs font-medium text-primary">
                                                 Your current plan
