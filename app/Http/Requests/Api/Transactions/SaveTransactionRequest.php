@@ -18,6 +18,14 @@ class SaveTransactionRequest extends FormRequest
         return true;
     }
 
+    /** The API's names for the fields SaveTransaction reports errors on. */
+    public const ERROR_KEYS = [
+        'account_id' => 'accountId',
+        'category_id' => 'categoryId',
+        'transaction_date' => 'date',
+        'refund_of_id' => 'refundOfId',
+    ];
+
     /**
      * @return array<string, mixed>
      */
@@ -35,6 +43,8 @@ class SaveTransactionRequest extends FormRequest
             'tags' => ['sometimes', 'array', 'max:20'],
             'tags.*' => ['string', 'max:50'],
             'splits' => ['sometimes', 'array', 'max:50', 'prohibited_if:type,refund'],
+            // The purchase a refund gives money back on; SaveTransaction checks it.
+            'refundOfId' => ['sometimes', 'nullable', 'uuid'],
             'splits.*.categoryId' => ['required', 'uuid', $this->usableCategory()],
             'splits.*.amount' => ['required', 'numeric', 'min:0.01'],
             'splits.*.description' => ['nullable', 'string', 'max:255'],
@@ -55,6 +65,8 @@ class SaveTransactionRequest extends FormRequest
             'description' => $this->validated('description'),
             'transaction_date' => $this->validated('date'),
             'notes' => $this->validated('notes'),
+            // Left out of an edit, a refund keeps its link.
+            ...($this->has('refundOfId') ? ['refund_of_id' => $this->validated('refundOfId')] : []),
         ];
     }
 

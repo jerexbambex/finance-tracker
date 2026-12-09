@@ -22,6 +22,8 @@ Adding, editing or deleting a transaction updates the account's balance straight
   "transferGroupId": null,
   "transferDirection": null,
   "isRecurring": false,
+  "refundOfId": null,
+  "refundedAmount": 0,
   "splits": [],
   "tags": ["groceries"],
   "receipt": {
@@ -36,6 +38,14 @@ Adding, editing or deleting a transaction updates the account's balance straight
 ```
 
 `currency` always comes from the account. `receipt` is `null` when there isn't one.
+
+`refundOfId` is the purchase a refund gives money back on, or `null`. On an expense, `refundedAmount` is how much its linked refunds have given back (in the list and when fetching one). Fetching one transaction also gives `refundOf` (on a refund: the purchase's `id`, `description`, `amount` and `date`) and `refunds` (on a purchase: each linked refund's `id`, `description`, `amount` and `date`).
+
+#### Refunds of a purchase
+
+Send `refundOfId` with a `refund` to link it to the purchase it gives money back on. The purchase must be one of the user's expenses, in the same currency as the refund's account, and dated no later than the refund. A purchase's linked refunds can't add up to more than it cost: an over-refund answers `422` on `amount` with what's left. A linked refund with no `categoryId` takes the purchase's category (unless the purchase is split). The refund still counts against spending on its own date.
+
+While refunds are linked to a purchase, the purchase must stay an expense, in their currency, dated no later than the first of them, and cost at least what they give back; changing it otherwise answers `422`. Deleting the purchase keeps its refunds and drops the link.
 
 ### GET /transactions
 
@@ -65,6 +75,7 @@ A page of the user's transactions, newest first. See [Pagination](/docs/api/resp
 | `notes` | string | Optional |
 | `tags` | string[] | Optional. Names; new ones are created |
 | `splits` | object[] | Optional. `{ categoryId, amount, description? }` each. Not allowed on a refund |
+| `refundOfId` | uuid | Optional, refunds only. The purchase this refunds; see [Refunds of a purchase](#refunds-of-a-purchase) |
 | `receipt` | file | Optional. JPG, PNG or PDF, up to 5 MB |
 
 ```json
@@ -94,7 +105,7 @@ One transaction.
 
 ### PUT /transactions/{id}
 
-Same fields as creating. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. A new `receipt` replaces the old one.
+Same fields as creating. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. Leaving out `refundOfId` keeps a refund's link; sending `null` removes it. A new `receipt` replaces the old one.
 
 Moving a transaction to another account moves its effect on the balances too. Transfers, opening balances and balance adjustments can't be edited here and answer `403`. Set an opening balance with [`PUT /accounts/{id}/opening-balance`](/docs/api/accounts); delete an adjustment instead.
 

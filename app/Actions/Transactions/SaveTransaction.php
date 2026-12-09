@@ -7,8 +7,12 @@ use App\Models\Tag;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BudgetAlerts;
+use Closure;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Creates or edits an income/expense transaction with its splits, tags and
@@ -26,6 +30,10 @@ class SaveTransaction
      * @param  array{account_id: string, category_id?: ?string, type: string, amount: float|int|string, description: string, transaction_date: mixed, notes?: ?string}  $data
      * @param  list<string>|null  $tags  Tag names; null leaves an edited transaction's tags as they are.
      * @param  list<array{category_id: string, amount: float|int|string, description?: ?string}>|null  $splits  Null leaves an edited transaction's splits as they are; an empty list removes them.
+     * @param  array<string, string>  $errorKeys  How the caller names the fields, for validation errors (the API's are camelCase).
+     *
+     * $data['refund_of_id'] links a refund to the purchase it gives money back
+     * on; left out, an edited refund keeps its link.
      */
     public function handle(
         User $user,
@@ -34,7 +42,9 @@ class SaveTransaction
         ?array $tags = null,
         ?array $splits = null,
         ?UploadedFile $receipt = null,
+        array $errorKeys = [],
     ): Transaction {
+        $fail = fn (string $field, string $message) => throw ValidationException::withMessages([$errorKeys[$field] ?? $field => $message]);
         // Where the money counted before an edit, so those budgets are re-checked too
         // (a recategorised expense lowers the old category's spend).
         $before = $transaction ? $this->budgetPairs($transaction) : [];
@@ -50,7 +60,14 @@ class SaveTransaction
             ->all();
 
         // Atomic: the row, the observer's balance change, splits and tags commit together.
-        $transaction = DB::transaction(function () use ($user, $fields, $transaction, $tags, $splits) {
+        // Retried on deadlock: a refund locks itself then its purchase, while
+        // deleting a purchase locks it then (via the foreign key) its refunds.
+        $transaction = DB::transaction(function () use ($user, $data, $fields, $transaction, $tags, $splits, $fail) {
+            // Checked under row locks, so two refunds saved at once can't
+            // together give back more than the purchase cost.
+            $this->guardRefundedPurchase($transaction, $fields, $fail);
+            $fields = $this->linkPurchase($user, $data, $fields, $transaction, $fail);
+
             if ($transaction === null) {
                 $transaction = $user->transactions()->create($fields);
             } else {
@@ -82,7 +99,7 @@ class SaveTransaction
             }
 
             return $transaction;
-        });
+        }, attempts: 3);
 
         // Stored outside the database transaction: it's a file, not balance-critical.
         if ($receipt !== null) {
@@ -91,9 +108,117 @@ class SaveTransaction
         }
 
         $transaction->unsetRelation('splits');
-        $this->alerts->checkMany($user, [...$before, ...$this->budgetPairs($transaction)]);
+        // Saved by now: an alert that fails to send (mail down, say) must not
+        // turn a saved transaction into an error.
+        try {
+            $this->alerts->checkMany($user, [...$before, ...$this->budgetPairs($transaction)]);
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return $transaction;
+    }
+
+    /**
+     * A purchase with refunds linked to it must stay something they can be
+     * refunds of: an expense, in their currency, dated no later than they
+     * are, costing at least what they give back.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    private function guardRefundedPurchase(?Transaction $transaction, array $fields, Closure $fail): void
+    {
+        if ($transaction === null) {
+            return;
+        }
+
+        // Lock the row first, and read its refunds with a locking read: a
+        // plain read here would fix MySQL's snapshot (REPEATABLE READ) before
+        // the lock, and miss a refund another request has just committed.
+        Transaction::whereKey($transaction->id)->lockForUpdate()->first();
+        $refunds = $transaction->refunds()->lockForUpdate()->get(['amount', 'currency', 'transaction_date']);
+        if ($refunds->isEmpty()) {
+            return;
+        }
+        $refunded = $refunds->sum('amount');
+        $currency = $transaction->currency;
+
+        if ($fields['type'] !== 'expense') {
+            $fail('type', 'Refunds are linked to this purchase. Unlink them before changing its type.');
+        }
+        if ($fields['currency'] !== $currency) {
+            $fail('account_id', "Its refunds are in {$currency}: keep it in a {$currency} account.");
+        }
+        if (round((float) $fields['amount'], 2) < round($refunded, 2)) {
+            $fail('amount', "{$currency} ".number_format($refunded, 2).' of this purchase has been refunded: it can\'t cost less.');
+        }
+        $firstRefund = $refunds->min(fn ($r) => $r->transaction_date->toDateString());
+        if (Carbon::parse($fields['transaction_date'])->toDateString() > $firstRefund) {
+            $fail('transaction_date', "It was refunded on {$firstRefund}, so it can't be dated later.");
+        }
+    }
+
+    /**
+     * Links a refund to its purchase (or keeps or drops the link): the purchase
+     * must be one of the user's expenses in the same currency, dated no later
+     * than the refund, with enough left to refund. A refund with no category
+     * takes the purchase's.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private function linkPurchase(User $user, array $data, array $fields, ?Transaction $transaction, Closure $fail): array
+    {
+        if ($fields['type'] !== 'refund') {
+            if (! empty($data['refund_of_id'])) {
+                $fail('refund_of_id', 'Only a refund can be linked to a purchase.');
+            }
+
+            return ['refund_of_id' => null] + $fields;
+        }
+
+        $purchaseId = array_key_exists('refund_of_id', $data) ? $data['refund_of_id'] : $transaction?->refund_of_id;
+        $fields['refund_of_id'] = $purchaseId ?: null;
+        if (! $purchaseId) {
+            return $fields;
+        }
+
+        $purchase = $user->transactions()->whereKey($purchaseId)->lockForUpdate()->first();
+        if (! $purchase || $purchase->type !== 'expense' || $purchase->id === $transaction?->id) {
+            $fail('refund_of_id', 'Choose one of your purchases (an expense) for this refund.');
+        }
+        if ($purchase->currency !== $fields['currency']) {
+            $fail('account_id', "The purchase was in {$purchase->currency}: the refund goes to a {$purchase->currency} account.");
+        }
+        $purchaseDate = $purchase->transaction_date->toDateString();
+        if (Carbon::parse($fields['transaction_date'])->toDateString() < $purchaseDate) {
+            $fail('transaction_date', "The purchase was on {$purchaseDate}: a refund can't come before it.");
+        }
+
+        // A locking read, for the same reason as in guardRefundedPurchase().
+        $refunded = (int) $purchase->refunds()
+            ->when($transaction, fn ($q) => $q->whereKeyNot($transaction->id))
+            ->lockForUpdate()
+            ->get(['amount'])
+            ->sum(fn ($r) => (int) $r->getAttributes()['amount']);
+        $left = round($purchase->amount - $refunded / 100, 2);
+        if (round((float) $fields['amount'], 2) > $left) {
+            $fail('amount', $left > 0
+                ? "Only {$purchase->currency} ".number_format($left, 2).' of this purchase is left to refund.'
+                : 'This purchase has already been refunded in full.');
+        }
+
+        if (empty($fields['category_id'])) {
+            // A split purchase has no one category to hand down: the refund
+            // would come off nobody's spending.
+            if ($purchase->splits()->exists()) {
+                $fail('category_id', 'The purchase is split: choose which category this refund goes back to.');
+            }
+            $fields['category_id'] = $purchase->category_id;
+        }
+
+        return $fields;
     }
 
     /**

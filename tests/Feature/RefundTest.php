@@ -116,3 +116,56 @@ test('web bulk delete reverses balances, and takes both legs of a transfer', fun
         ->and($this->account->fresh()->balance)->toEqual(0.0)
         ->and($savings->fresh()->balance)->toEqual(0.0);
 });
+
+test('"Record refund" opens the form filled from the purchase, and saving goes back to it', function () {
+    $purchase = refundTxn('expense', 100);
+    refundTxn('refund', 30)->update(['refund_of_id' => $purchase->id]);
+
+    $this->actingAs($this->user)->get("/transactions/create?refund_of={$purchase->id}")
+        ->assertInertia(fn ($page) => $page
+            ->where('refundOf.id', $purchase->id)
+            ->where('refundOf.left', 70)
+            ->where('refundOf.category_id', $this->food->id)
+        );
+
+    $this->actingAs($this->user)->post('/transactions', [
+        'account_id' => $this->account->id, 'type' => 'refund', 'amount' => 70, 'description' => 'Rest back',
+        'transaction_date' => '2026-12-06', 'refund_of_id' => $purchase->id,
+    ])->assertRedirect(route('transactions.show', $purchase->id))->assertSessionHasNoErrors();
+
+    $this->actingAs($this->user)->get("/transactions/{$purchase->id}")
+        ->assertInertia(fn ($page) => $page->where('refunded', 100)->has('transaction.refunds', 2));
+});
+
+test('the web form reports an over-refund on the amount', function () {
+    $purchase = refundTxn('expense', 100);
+
+    $this->actingAs($this->user)->post('/transactions', [
+        'account_id' => $this->account->id, 'type' => 'refund', 'amount' => 101, 'description' => 'Too much',
+        'transaction_date' => '2026-12-06', 'refund_of_id' => $purchase->id,
+    ])->assertSessionHasErrors('amount');
+});
+
+test('another user\'s purchase can\'t be opened as a refund', function () {
+    $someone = User::factory()->create();
+    $theirs = Transaction::factory()->create(['user_id' => $someone->id, 'account_id' => Account::factory()->for($someone)->create()->id, 'type' => 'expense']);
+
+    $this->actingAs($this->user)->get("/transactions/create?refund_of={$theirs->id}")
+        ->assertInertia(fn ($page) => $page->where('refundOf', null));
+});
+
+test('the list marks refunded purchases', function () {
+    $purchase = refundTxn('expense', 100);
+    refundTxn('refund', 100)->update(['refund_of_id' => $purchase->id]);
+
+    $this->actingAs($this->user)->get('/transactions?type=expense')
+        ->assertInertia(fn ($page) => $page->where('transactions.data.0.refunded_cents', fn ($v) => (int) $v === 10000));
+});
+
+test('a fully refunded purchase opens a plain form, not a refund that can\'t be saved', function () {
+    $purchase = refundTxn('expense', 100);
+    refundTxn('refund', 100)->update(['refund_of_id' => $purchase->id]);
+
+    $this->actingAs($this->user)->get("/transactions/create?refund_of={$purchase->id}")
+        ->assertInertia(fn ($page) => $page->where('refundOf', null));
+});

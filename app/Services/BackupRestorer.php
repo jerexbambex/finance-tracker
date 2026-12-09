@@ -276,7 +276,9 @@ class BackupRestorer
     {
         $currencies = Account::whereIn('id', array_values($this->ids['accounts'] ?? []))->pluck('currency', 'id');
 
-        Transaction::withoutEvents(function () use ($rows, $currencies) {
+        $links = [];
+
+        Transaction::withoutEvents(function () use ($rows, $currencies, &$links) {
             foreach ($rows as $row) {
                 $accountId = $this->mapped('accounts', $row['account_id'] ?? null);
                 if (! $accountId) {
@@ -284,8 +286,12 @@ class BackupRestorer
                 }
 
                 [$id, $exists] = $this->claimId(Transaction::class, $row['id'] ?? null);
+                $this->ids['transactions'][$row['id'] ?? $id] = $id;
                 if ($exists) {
                     continue;
+                }
+                if (! empty($row['refund_of_id'])) {
+                    $links[$id] = $row['refund_of_id'];
                 }
 
                 $attributes = $this->attributes(Transaction::class, $row);
@@ -318,6 +324,23 @@ class BackupRestorer
                 }
             }
         });
+
+        // A refund may come before its purchase in the file: link them once
+        // every row is in, and only as the app would: a refund of one of this
+        // user's expenses, in its currency, never past what it cost.
+        foreach ($links as $refundId => $oldPurchaseId) {
+            $refund = Transaction::where('user_id', $this->user->id)->where('type', 'refund')->find($refundId);
+            $purchase = Transaction::where('user_id', $this->user->id)->where('type', 'expense')
+                ->find($this->mapped('transactions', $oldPurchaseId));
+            if (! $refund || ! $purchase || $purchase->currency !== $refund->currency) {
+                continue;
+            }
+
+            $refunded = (int) $purchase->refunds()->sum('amount');
+            if ($refunded + (int) $refund->getAttributes()['amount'] <= (int) $purchase->getAttributes()['amount']) {
+                $refund->newQuery()->whereKey($refundId)->update(['refund_of_id' => $purchase->id]);
+            }
+        }
     }
 
     /**
@@ -387,7 +410,7 @@ class BackupRestorer
 
         $attributes = Arr::except(
             Arr::only($row, $instance->getFillable()),
-            ['user_id', 'account_id', 'category_id', 'goal_id', 'transaction_id', 'transfer_group_id'],
+            ['user_id', 'account_id', 'category_id', 'goal_id', 'transaction_id', 'transfer_group_id', 'refund_of_id'],
         );
 
         // toArray() writes dates as ISO-8601 strings with a time and zone;

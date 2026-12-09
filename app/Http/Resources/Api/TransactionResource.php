@@ -36,6 +36,24 @@ class TransactionResource extends JsonResource
             'transferGroupId' => $this->transfer_group_id,
             'transferDirection' => $this->transfer_direction,
             'isRecurring' => (bool) $this->is_recurring,
+            // A refund's purchase, and on a purchase how much has come back.
+            'refundOfId' => $this->refund_of_id,
+            'refundOf' => $this->whenLoaded('refundOf', fn () => $this->refundOf === null ? null : [
+                'id' => $this->refundOf->id,
+                'description' => $this->refundOf->description,
+                'amount' => (float) $this->refundOf->amount,
+                'date' => $this->refundOf->transaction_date?->toDateString(),
+            ]),
+            'refundedAmount' => $this->when(
+                $this->type === 'expense' && array_key_exists('refunded_cents', $this->getAttributes()),
+                fn () => (int) $this->refunded_cents / 100,
+            ),
+            'refunds' => $this->whenLoaded('refunds', fn () => $this->refunds->map(fn (Transaction $refund) => [
+                'id' => $refund->id,
+                'description' => $refund->description,
+                'amount' => (float) $refund->amount,
+                'date' => $refund->transaction_date?->toDateString(),
+            ])->values()),
             'splits' => $this->whenLoaded('splits', fn () => $this->splits->map(fn (TransactionSplit $split) => [
                 'id' => $split->id,
                 'categoryId' => $split->category_id,

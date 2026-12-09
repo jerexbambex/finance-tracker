@@ -2,15 +2,14 @@
 
 namespace App\Ai\Tools;
 
+use App\Actions\Transactions\SaveTransaction;
 use App\Models\Transaction;
-use App\Services\BudgetAlerts;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
-use Throwable;
 
 /**
  * Records an income or expense. The user approves each one in the chat,
@@ -34,6 +33,7 @@ class AddTransaction extends FinanceTool implements Approvable
             'description' => $schema->string()->description('Short description, e.g. the merchant.')->required(),
             'date' => $schema->string()->format('date')->description('YYYY-MM-DD; today if not given.'),
             'category_id' => $schema->string(),
+            'refund_of_id' => $schema->string()->description('For a refund: the id of the purchase (an expense, from FindTransactions) it gives money back on. Its category is used when none is given.'),
         ];
     }
 
@@ -42,9 +42,12 @@ class AddTransaction extends FinanceTool implements Approvable
         $account = $this->ownedAccount($request['account_id'] ?? null);
         $category = $this->usableCategory($request['category_id'] ?? null);
         $amount = number_format((float) ($request['amount'] ?? 0), 2);
+        $purchase = ($request['type'] ?? '') === 'refund' && ! empty($request['refund_of_id'])
+            ? $this->user->transactions()->where('type', 'expense')->find($request['refund_of_id'])
+            : null;
 
         return Approval::required(sprintf(
-            'Add %s of %s %s, “%s”, to %s on %s%s.',
+            'Add %s of %s %s, “%s”, to %s on %s%s%s.',
             match ($request['type'] ?? '') {
                 'income' => 'income',
                 'refund' => 'a refund',
@@ -56,6 +59,7 @@ class AddTransaction extends FinanceTool implements Approvable
             $account?->name ?? 'an unknown account',
             $request['date'] ?? $this->today(),
             $category ? ", filed under {$category->name}" : '',
+            $purchase ? ", as a refund of “{$purchase->description}” ({$purchase->transaction_date->toDateString()})" : '',
         ));
     }
 
@@ -68,6 +72,7 @@ class AddTransaction extends FinanceTool implements Approvable
             'description' => 'required|string|max:255',
             'date' => 'nullable|date',
             'category_id' => 'nullable|string',
+            'refund_of_id' => 'nullable|uuid',
         ]);
 
         $account = $this->ownedAccount($data['account_id']);
@@ -83,25 +88,19 @@ class AddTransaction extends FinanceTool implements Approvable
             }
         }
 
-        // Same path as the transaction form: the observer updates the balance in this DB transaction.
-        $transaction = DB::transaction(fn () => $this->user->transactions()->create([
-            'account_id' => $account->id,
-            'category_id' => $category?->id,
-            'type' => $data['type'],
-            'amount' => $data['amount'],
-            'currency' => $account->currency,
-            'description' => $data['description'],
-            'transaction_date' => $data['date'] ?? $this->today(),
-        ]));
-
-        // The transaction is saved by now: an alert that fails to send (mail
-        // down, say) must not make the assistant report the save as failed.
-        if ($transaction->type === 'expense') {
-            try {
-                app(BudgetAlerts::class)->checkCategory($this->user, $transaction->category_id, $transaction->transaction_date);
-            } catch (Throwable $e) {
-                report($e);
-            }
+        // Same path as the transaction form: balance, purchase-link checks and budget alerts.
+        try {
+            $transaction = app(SaveTransaction::class)->handle($this->user, [
+                'account_id' => $account->id,
+                'category_id' => $category?->id,
+                'type' => $data['type'],
+                'amount' => $data['amount'],
+                'description' => $data['description'],
+                'transaction_date' => $data['date'] ?? $this->today(),
+                'refund_of_id' => $data['refund_of_id'] ?? null,
+            ]);
+        } catch (ValidationException $e) {
+            return 'Not saved: '.collect($e->errors())->flatten()->first();
         }
 
         return $this->json(['saved' => true, 'id' => $transaction->id, 'account_balance' => (float) $account->fresh()->balance, 'currency' => $account->currency]);

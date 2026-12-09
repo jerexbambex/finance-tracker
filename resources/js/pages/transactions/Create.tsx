@@ -4,6 +4,7 @@ import React from 'react';
 
 import { CategorySuggestionHint } from '@/components/category-suggestion-hint';
 import { FormFooter, FormShell } from '@/components/form-shell';
+import { type RefundPurchase, useRefundLink } from '@/components/refund-of-notice';
 import { TransactionTypePicker, categoryTypeFor, type EntryType } from '@/components/transaction-type-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,6 +51,8 @@ interface Props {
   categories: Category[];
   /** Set when opened from "Duplicate": the source transaction's fields. */
   duplicate?: Duplicate | null;
+  /** Set when opened from a purchase's "Record refund". */
+  refundOf?: RefundPurchase | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -57,15 +60,21 @@ const breadcrumbs: BreadcrumbItem[] = [
   { title: 'Add Transaction', href: '/transactions/create' },
 ];
 
-export default function Create({ accounts, categories, duplicate = null }: Props) {
+export default function Create({ accounts, categories, duplicate = null, refundOf: purchase = null }: Props) {
   const dupAccount = duplicate && accounts.some((a) => a.id === duplicate.account_id) ? duplicate.account_id : undefined;
+  // A refund goes back to the purchase's account, or another in its currency.
+  const purchaseAccount = purchase
+    ? (accounts.find((a) => a.id === purchase.account_id) ?? accounts.find((a) => a.currency === purchase.currency))?.id
+    : undefined;
   const { data, setData, post, processing, errors } = useForm({
     // ?account_id= from an account page; ignored unless it's one of yours.
-    account_id: dupAccount ?? prefillAccount(accounts, 'account_id') ?? accounts[0]?.id ?? '',
-    category_id: duplicate?.category_id ?? '',
-    type: duplicate?.type ?? 'expense',
-    amount: duplicate ? String(duplicate.amount) : '',
-    description: duplicate?.description ?? '',
+    // A refund of a purchase never falls back to an account in another currency.
+    account_id: purchase ? (purchaseAccount ?? '') : (dupAccount ?? prefillAccount(accounts, 'account_id') ?? accounts[0]?.id ?? ''),
+    category_id: purchase ? (purchase.category_id ?? '') : (duplicate?.category_id ?? ''),
+    type: (purchase ? 'refund' : (duplicate?.type ?? 'expense')) as EntryType,
+    amount: purchase ? String(purchase.left) : duplicate ? String(duplicate.amount) : '',
+    description: purchase ? `Refund: ${purchase.description}` : (duplicate?.description ?? ''),
+    refund_of_id: purchase?.id ?? '',
     transaction_date: todayLocal(),
     notes: duplicate?.notes ?? '',
     receipt: null as File | null,
@@ -77,6 +86,7 @@ export default function Create({ accounts, categories, duplicate = null }: Props
       description: string;
     }>,
   });
+  const { setType, accountOptions, notice: refundNotice } = useRefundLink(purchase, accounts, data, setData, errors.refund_of_id);
 
   const selectedAccount = accounts.find((a) => a.id === data.account_id) ?? accounts[0] ?? null;
   const currencySymbol = selectedAccount
@@ -94,17 +104,6 @@ export default function Create({ accounts, categories, duplicate = null }: Props
     setCategoryId: (id) => setData('category_id', id),
   });
 
-  // Switching between income and spending invalidates the category (the lists
-  // differ); expense and refund share spending categories. A refund isn't split.
-  const setType = (type: EntryType) => {
-    if (type === data.type) return;
-    setData((prev) => ({
-      ...prev,
-      type,
-      category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
-      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
-    }));
-  };
 
   const addSplit = () => {
     setData('splits', [...data.splits, { category_id: '', amount: '', description: '' }]);
@@ -133,6 +132,8 @@ export default function Create({ accounts, categories, duplicate = null }: Props
           <form onSubmit={handleSubmit} className="space-y-6">
             <TransactionTypePicker value={data.type} onChange={setType} />
 
+            {refundNotice}
+
             {/* Account and Category row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -144,7 +145,7 @@ export default function Create({ accounts, categories, duplicate = null }: Props
                     <SelectValue placeholder="Select account" />
                   </SelectTrigger>
                   <SelectContent>
-                    {accounts.map((account) => (
+                    {accountOptions.map((account) => (
                       <SelectItem key={account.id} value={account.id} className="text-xs">
                         {account.name} <span className="text-muted-foreground font-mono">({account.currency})</span>
                       </SelectItem>

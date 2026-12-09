@@ -24,7 +24,9 @@ class TransactionController extends Controller
     public function index(Request $request)
     {
         $query = auth()->user()->transactions()
-            ->with(['account', 'category', 'splits.category']);
+            ->with(['account', 'category', 'splits.category'])
+            // For the "refunded" badge on purchases (cents).
+            ->withSum('refunds as refunded_cents', 'amount');
 
         // Load saved filter if requested
         if ($request->filter_id) {
@@ -127,10 +129,22 @@ class TransactionController extends Controller
             }
         }
 
+        // ?refund_of= starts a refund of one of the user's purchases.
+        $refundOf = null;
+        if ($request->filled('refund_of')) {
+            $purchase = auth()->user()->transactions()->where('type', 'expense')->find($request->input('refund_of'));
+            $refundOf = $purchase ? $this->purchaseSummary($purchase) : null;
+            // Nothing left to refund: open a plain form rather than one that can't be saved.
+            if ($refundOf !== null && $refundOf['left'] <= 0) {
+                $refundOf = null;
+            }
+        }
+
         return Inertia::render('transactions/Create', [
             'accounts' => $accounts,
             'categories' => $categories,
             'duplicate' => $duplicate,
+            'refundOf' => $refundOf,
         ]);
     }
 
@@ -149,6 +163,8 @@ class TransactionController extends Controller
             'tags' => 'nullable|string',
             'is_split' => 'nullable|boolean',
             'splits' => 'nullable|array|prohibited_if:type,refund',
+            // The purchase a refund gives money back on; SaveTransaction checks it.
+            'refund_of_id' => 'nullable|uuid',
             'splits.*.category_id' => ['required', $this->ownedCategoryExists()],
             'splits.*.amount' => 'required|numeric|min:0.01',
             'splits.*.description' => 'nullable|string',
@@ -162,6 +178,11 @@ class TransactionController extends Controller
             receipt: $request->file('receipt'),
         );
 
+        // A refund recorded from its purchase goes back to the purchase.
+        if (! empty($validated['refund_of_id'])) {
+            return redirect()->route('transactions.show', $validated['refund_of_id'])->with('success', 'Refund recorded.');
+        }
+
         return redirect()->route('transactions.index');
     }
 
@@ -169,11 +190,35 @@ class TransactionController extends Controller
     {
         $this->authorize('view', $transaction);
 
-        $transaction->load(['account', 'category', 'media', 'splits.category', 'tags']);
+        $transaction->load(['account', 'category', 'media', 'splits.category', 'tags', 'refunds' => fn ($q) => $q->orderBy('transaction_date')]);
 
         return Inertia::render('transactions/Show', [
             'transaction' => $transaction,
+            // On a refund, its purchase; on a purchase, what has come back.
+            'refundOf' => $transaction->refundOf ? $this->purchaseSummary($transaction->refundOf) : null,
+            'refunded' => $transaction->type === 'expense' ? $transaction->refunds->sum('amount') : null,
         ]);
+    }
+
+    /**
+     * A purchase as the refund forms show it: what it was, and how much of
+     * it is left to refund (leaving out the refund being edited).
+     *
+     * @return array<string, mixed>
+     */
+    private function purchaseSummary(Transaction $purchase, ?string $except = null): array
+    {
+        return [
+            'id' => $purchase->id,
+            'description' => $purchase->description,
+            'amount' => $purchase->amount,
+            'currency' => $purchase->currency,
+            'date' => $purchase->transaction_date->toDateString(),
+            'account_id' => $purchase->account_id,
+            // A split purchase has no one category to hand down.
+            'category_id' => $purchase->splits()->exists() ? null : $purchase->category_id,
+            'left' => round($purchase->amount - $purchase->refundedAmount($except), 2),
+        ];
     }
 
     public function edit(Transaction $transaction)
@@ -196,6 +241,7 @@ class TransactionController extends Controller
             'transaction' => $transaction->load(['media', 'splits.category', 'tags']),
             'accounts' => $accounts,
             'categories' => $categories,
+            'refundOf' => $transaction->refundOf ? $this->purchaseSummary($transaction->refundOf, except: $transaction->id) : null,
         ]);
     }
 
@@ -222,6 +268,8 @@ class TransactionController extends Controller
             'tags' => 'nullable|string',
             'is_split' => 'nullable|boolean',
             'splits' => 'nullable|array|prohibited_if:type,refund',
+            // The purchase a refund gives money back on; SaveTransaction checks it.
+            'refund_of_id' => 'nullable|uuid',
             'splits.*.category_id' => ['required', $this->ownedCategoryExists()],
             'splits.*.amount' => 'required|numeric|min:0.01',
             'splits.*.description' => 'nullable|string',

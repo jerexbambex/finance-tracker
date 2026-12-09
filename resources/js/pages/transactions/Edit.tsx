@@ -3,7 +3,8 @@ import { Split as SplitIcon, Receipt } from 'lucide-react';
 import React from 'react';
 
 import { FormFooter, FormShell } from '@/components/form-shell';
-import { TransactionTypePicker, categoryTypeFor, type EntryType } from '@/components/transaction-type-picker';
+import { type RefundPurchase, useRefundLink } from '@/components/refund-of-notice';
+import { TransactionTypePicker, categoryTypeFor } from '@/components/transaction-type-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -55,6 +56,8 @@ interface Props {
   transaction: Transaction;
   accounts: Account[];
   categories: Category[];
+  /** On a refund linked to a purchase: that purchase. */
+  refundOf: RefundPurchase | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -62,7 +65,7 @@ const breadcrumbs: BreadcrumbItem[] = [
   { title: 'Edit Transaction', href: '#' },
 ];
 
-export default function Edit({ transaction, accounts, categories }: Props) {
+export default function Edit({ transaction, accounts, categories, refundOf: purchase }: Props) {
   const existingSplits = transaction.splits?.map((s) => ({
     category_id: s.category_id,
     amount: s.amount.toString(),
@@ -81,7 +84,9 @@ export default function Edit({ transaction, accounts, categories }: Props) {
     is_split: existingSplits.length > 0,
     splits: existingSplits as Array<{ category_id: string; amount: string; description: string }>,
     receipt: null as File | null,
+    refund_of_id: purchase?.id ?? '',
   });
+  const { setType, accountOptions, notice: refundNotice } = useRefundLink(purchase, accounts, data, setData, errors.refund_of_id);
 
   const addSplit = () => setData('splits', [...data.splits, { category_id: '', amount: '', description: '' }]);
   const removeSplit = (i: number) => setData('splits', data.splits.filter((_, idx) => idx !== i));
@@ -100,17 +105,6 @@ export default function Edit({ transaction, accounts, categories }: Props) {
 
   const filteredCategories = categories.filter((cat) => cat.type === categoryTypeFor(data.type));
 
-  // Switching between income and spending invalidates the category (the lists
-  // differ); expense and refund share spending categories. A refund isn't split.
-  const setType = (type: EntryType) => {
-    if (type === data.type) return;
-    setData((prev) => ({
-      ...prev,
-      type,
-      category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
-      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
-    }));
-  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -125,6 +119,8 @@ export default function Edit({ transaction, accounts, categories }: Props) {
           <form onSubmit={handleSubmit} className="space-y-6">
             <TransactionTypePicker value={data.type} onChange={setType} />
 
+            {refundNotice}
+
             {/* Account and Category row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -136,7 +132,7 @@ export default function Edit({ transaction, accounts, categories }: Props) {
                     <SelectValue placeholder="Select account" />
                   </SelectTrigger>
                   <SelectContent>
-                    {accounts.map((account) => (
+                    {accountOptions.map((account) => (
                       <SelectItem key={account.id} value={account.id} className="text-xs">
                         {account.name} <span className="text-muted-foreground font-mono">({account.currency})</span>
                       </SelectItem>

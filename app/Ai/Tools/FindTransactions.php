@@ -62,6 +62,8 @@ class FindTransactions extends FinanceTool
             ->get()
             // Only what an answer needs: every key is paid for on each later call in the turn.
             ->map(fn (Transaction $t) => array_filter([
+                // On purchases only, for linking a refund to one (AddTransaction refund_of_id).
+                'id' => $t->type === 'expense' ? $t->id : null,
                 'date' => $t->transaction_date->toDateString(),
                 'description' => $t->description,
                 'type' => $t->type,
@@ -72,6 +74,7 @@ class FindTransactions extends FinanceTool
                 'account' => $t->account?->name,
                 'category' => $t->category?->name,
                 'transfer' => $t->transfer_group_id !== null ?: null,
+                'refund_of' => $t->refund_of_id,
             ], fn ($v) => $v !== null));
 
         return $this->json(['transactions' => $transactions, 'totals' => $totals]);
