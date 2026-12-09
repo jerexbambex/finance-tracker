@@ -527,6 +527,7 @@ test('the opening balance is not offered when the account already has history or
     match ($setup) {
         'earlier' => Transaction::factory()->for($account)->create(['user_id' => $account->user_id, 'type' => 'income', 'amount' => 50, 'transaction_date' => '2026-09-30']),
         'opening' => Transaction::factory()->for($account)->create(['user_id' => $account->user_id, 'type' => 'opening', 'amount' => 50, 'transaction_date' => '2026-11-30']),
+        'currency' => $account->update(['currency' => 'CAD']),
         'card' => $account->update(['type' => 'credit_card']),
     };
     $pdf = storedPdf($account, 998.43, openingRows());
@@ -539,7 +540,26 @@ test('the opening balance is not offered when the account already has history or
         ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'add_opening_balance' => true]);
 
     expect(Transaction::where('account_id', $account->id)->where('type', 'opening')->count())->toBe($setup === 'opening' ? 1 : 0);
-})->with(['earlier', 'opening', 'card']);
+})->with(['earlier', 'opening', 'card', 'currency']);
+
+test('an account opened later with a starting balance shows no gap for an older statement', function () {
+    // Created today with its current balance: the statement's opening is not missing from it.
+    $account = statementAccount();
+    Transaction::factory()->for($account)->create(['user_id' => $account->user_id, 'type' => 'opening', 'amount' => 2483.74, 'transaction_date' => '2026-12-09']);
+    $pdf = storedPdf($account, 998.43, openingRows());
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertJsonPath('opening_balance.can_add', false)
+        ->assertJsonPath('opening_balance.account_balance', null)
+        ->assertJsonPath('opening_balance.difference', null);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'adjust_balance' => true, 'add_opening_balance' => true]);
+
+    expect(Transaction::where('account_id', $account->id)->where('description', 'Balance adjustment')->exists())->toBeFalse()
+        ->and(Transaction::where('account_id', $account->id)->where('type', 'opening')->count())->toBe(1);
+});
 
 test('no opening balance is offered when the statement prints none', function () {
     $account = statementAccount();

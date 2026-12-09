@@ -88,8 +88,8 @@ Imported rows only move the account's balance, so the preview compares the state
 
 - **`date`** is the day before the statement's first transaction.
 - **`canAdd`** is `true` when the account has no history (no opening balance, nothing dated before the statement) and `amount` is above zero. Offer to start the account from it, and send `addOpeningBalance: true` with the import. It is booked as an `opening` transaction.
-- **`accountBalance`** and **`difference`** are set when the account does have history: its balance on `date`, and the statement minus it. `0` means they match. Otherwise show the gap (a statement that wasn't imported, or a transaction entered by hand and imported again, usually explains it) and offer `adjustBalance: true`. That books an uncategorized `income` (gap above zero) or `expense` (below) called "Balance adjustment" on `date`.
-- All three are `null` when no `accountId` was sent. Card accounts get `canAdd: false` and no check, as their statements print what is owed.
+- **`accountBalance`** and **`difference`** are set when the account has transactions dated before the statement: its balance on `date`, and the statement minus it. `0` means they match. Otherwise show the gap (a statement that wasn't imported, or a transaction entered by hand and imported again, usually explains it) and offer `adjustBalance: true`. That books an uncategorized `income` (gap above zero) or `expense` (below) called "Balance adjustment" on `date`.
+- All three are `null` when no `accountId` was sent. Card accounts get `canAdd: false` and no check, as their statements print what is owed; so does a statement in another currency than the account.
 
 Both are dated on `date`, so previewing the same statement again counts them: neither is offered twice, and sending the flags again does nothing.
 

@@ -238,12 +238,13 @@ class StatementImport
      * - can_add: the account has no opening transaction and nothing dated
      *   before the statement, so it can start from this balance (only above
      *   zero). Null when no account was chosen.
-     * - account_balance / difference: when the account does have history,
-     *   its balance on that date and how far the statement is from it
+     * - account_balance / difference: when the account has transactions dated
+     *   before the statement, its balance on that date and how far the statement is from it
      *   (statement minus account). Null otherwise.
      *
      * Card accounts get none of it: their statements print what is owed,
-     * which can't be compared with the account's balance.
+     * which can't be compared with the account's balance. Nor does a
+     * statement in another currency than the account.
      *
      * @param  array<string, mixed>  $statement
      * @param  list<array<string, mixed>>  $parsed
@@ -264,15 +265,18 @@ class StatementImport
         if ($account === null) {
             return $result;
         }
-        if ($account->type === 'credit_card') {
+        $currency = $statement['currency'] ?? null;
+        if ($account->type === 'credit_card' || ($currency !== null && $currency !== $account->currency)) {
             return [...$result, 'can_add' => false];
         }
 
-        $hasHistory = $account->transactions()
-            ->where(fn ($q) => $q->where('type', 'opening')->orWhere('transaction_date', '<', min($dates).' 00:00:00'))
-            ->exists();
+        $hasHistory = $account->transactions()->where('transaction_date', '<', min($dates).' 00:00:00')->exists();
         if (! $hasHistory) {
-            return [...$result, 'can_add' => $amount > 0];
+            // An opening balance booked later (an account created with today's
+            // balance) already starts the account: nothing to add or compare.
+            $hasOpening = $account->transactions()->where('type', 'opening')->exists();
+
+            return [...$result, 'can_add' => ! $hasOpening && $amount > 0];
         }
 
         $balance = $account->balanceBefore(min($dates));

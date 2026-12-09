@@ -261,6 +261,13 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
     setAdjustBalance(false);
   };
 
+  // The opening balance and gap differ per account: choices made for another account don't carry over.
+  const chooseAccount = (next: string) => {
+    setAccountId(next);
+    setAddOpeningBalance(true);
+    setAdjustBalance(false);
+  };
+
   const setMapping = (field: Field, value: string) =>
     settings && setSettings({ ...settings, mapping: { ...settings.mapping, [field]: value === NONE ? null : Number(value) } });
 
@@ -381,7 +388,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label className="text-xs font-medium text-muted-foreground">Import into account</Label>
-              <Select value={accountId} onValueChange={setAccountId}>
+              <Select value={accountId} onValueChange={chooseAccount}>
                 <SelectTrigger className="mt-1.5 h-10 rounded-xl text-xs bg-background/80 border-border/70">
                   <SelectValue placeholder="Select account" />
                 </SelectTrigger>
