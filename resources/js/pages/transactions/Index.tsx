@@ -100,7 +100,7 @@ interface Props {
     currencies?: string[];
 }
 
-type TypeTab = 'all' | 'income' | 'expense' | 'transfer';
+type TypeTab = 'all' | 'income' | 'expense' | 'refund' | 'transfer';
 type SortKey = 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc';
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -113,6 +113,7 @@ const SORT_LABELS: Record<SortKey, string> = {
 const TYPE_LABEL: Record<string, string> = {
     income: 'Income',
     expense: 'Expense',
+    refund: 'Refund',
     transfer: 'Transfer',
     opening: 'Opening balance',
     adjustment: 'Balance adjustment',
@@ -121,6 +122,7 @@ const TYPE_LABEL: Record<string, string> = {
 /** Same rule as the server's Transaction::signedBalanceDelta. */
 const signed = (tx: Transaction) =>
     tx.type === 'income' ||
+    tx.type === 'refund' ||
     ((tx.type === 'opening' || tx.type === 'adjustment') &&
         tx.transfer_direction !== 'out') ||
     (tx.type === 'transfer' && tx.transfer_direction === 'in')
@@ -172,6 +174,7 @@ export default function Index({
     const typeTab: TypeTab =
         typeParam === 'income' ||
         typeParam === 'expense' ||
+        typeParam === 'refund' ||
         typeParam === 'transfer'
             ? typeParam
             : 'all';
@@ -635,6 +638,7 @@ export default function Index({
                             { value: 'all', label: 'All' },
                             { value: 'income', label: 'Income' },
                             { value: 'expense', label: 'Expenses' },
+                            { value: 'refund', label: 'Refunds' },
                             { value: 'transfer', label: 'Transfers' },
                         ]}
                     />

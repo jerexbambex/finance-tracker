@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Accounts\Widgets;
 
+use App\Models\Transaction;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class AccountTransactionsChart extends ChartWidget
 {
@@ -27,10 +29,10 @@ class AccountTransactionsChart extends ChartWidget
                 ->where('type', 'income')
                 ->whereBetween('transaction_date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
                 ->sum('amount') / 100;
-            $expense[] = $this->record->transactions()
-                ->where('type', 'expense')
+            $expense[] = max(0, $this->record->transactions()
+                ->whereIn('type', Transaction::SPENDING_TYPES)
                 ->whereBetween('transaction_date', [$month->copy()->startOfMonth()->toDateString(), $month->copy()->endOfMonth()->toDateString()])
-                ->sum('amount') / 100;
+                ->sum(DB::raw(Transaction::sqlSpent('')))) / 100;
         }
 
         return [

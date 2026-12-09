@@ -32,6 +32,7 @@ class TransactionForm
                     ->options(fn (?Transaction $record) => [
                         'income' => 'Income',
                         'expense' => 'Expense',
+                        'refund' => 'Refund',
                         'transfer' => 'Transfer',
                         // Shown only on the rows that have them: they're booked by the app, not chosen here.
                         ...(in_array($record?->type, Transaction::BALANCE_TYPES, true)

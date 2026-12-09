@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 use Throwable;
 
@@ -40,7 +41,10 @@ class CsvTransactionParser
         'category' => ['category'],
     ];
 
-    private const INCOME_WORDS = ['income', 'credit', 'cr', 'deposit', 'inflow', 'in', 'received', 'refund'];
+    private const INCOME_WORDS = ['income', 'credit', 'cr', 'deposit', 'inflow', 'in', 'received'];
+
+    /** Money back on spending: booked as a refund, never as income. */
+    private const REFUND_WORDS = ['refund', 'refunded', 'reversal', 'reversed', 'chargeback'];
 
     private const EXPENSE_WORDS = ['expense', 'debit', 'dr', 'withdrawal', 'outflow', 'out', 'payment', 'purchase'];
 
@@ -172,6 +176,11 @@ class CsvTransactionParser
             return ['ok' => false, 'error' => $error];
         }
 
+        // Money in that reads as a refund takes back spending instead of counting as income.
+        if ($type === 'income' && Transaction::looksLikeRefund($description)) {
+            $type = 'refund';
+        }
+
         $category = $cell('category');
 
         return [
@@ -288,6 +297,13 @@ class CsvTransactionParser
         $typeCell = mb_strtolower($cell('type'));
         if ($typeCell !== '') {
             $word = preg_split('/[^a-z]+/', $typeCell, -1, PREG_SPLIT_NO_EMPTY)[0] ?? '';
+            if (in_array($word, self::REFUND_WORDS, true)) {
+                // A reversal can go either way (a reversed deposit is money out):
+                // only money in is a refund; the amount's sign decides.
+                $out = $positiveIsExpense ? $amount > 0 : $amount < 0;
+
+                return [abs($amount), $out ? 'expense' : 'refund', null];
+            }
             if (in_array($word, self::INCOME_WORDS, true)) {
                 return [abs($amount), 'income', null];
             }

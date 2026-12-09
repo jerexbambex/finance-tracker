@@ -7,6 +7,7 @@ use Anthropic\Beta\Messages\BetaMessage;
 use Anthropic\Client;
 use Anthropic\Lib\Streaming\MessageAccumulator;
 use Anthropic\Messages\Message;
+use App\Models\Transaction;
 use Throwable;
 
 /**
@@ -36,7 +37,7 @@ class PdfStatementExtractor
 
         Leave out everything that isn't a transaction: opening and closing balances, balance brought or carried forward, page and statement totals, summaries, and the running balance column.
 
-        - category: when the user's categories are listed, the one that best fits the transaction, using a category of the matching kind (spending for "out", income for "in"); null when none clearly fits. Don't guess from a transfer between the user's own accounts.
+        - category: when the user's categories are listed, the one that best fits the transaction, using a category of the matching kind (spending for "out" and for a refund or reversal of a purchase, income for any other "in"); null when none clearly fits. Don't guess from a transfer between the user's own accounts.
 
         Also give the opening and closing balance as printed (as signed numbers, or null if the statement doesn't show them) and the account's currency as an ISO 4217 code (or null if you can't tell).
         PROMPT;
@@ -179,9 +180,11 @@ class PdfStatementExtractor
         foreach ($transactions as $t) {
             $amount = number_format(abs((float) $t['amount']), 2, '.', '');
             $out = $t['direction'] === 'out';
-            // A spending category on money in (or the reverse) is a wrong guess: drop it.
+            // A spending category on money in (or the reverse) is a wrong guess:
+            // drop it. A refund is the exception: money in, filed under spending.
             $category = $t['category'] ?? null;
-            $category = is_string($category) && in_array($category, $out ? $expense : $income, true) ? $category : '';
+            $fits = $out || Transaction::looksLikeRefund((string) $t['description']) ? $expense : $income;
+            $category = is_string($category) && in_array($category, $fits, true) ? $category : '';
             $rows[] = [
                 (string) $t['date'],
                 (string) $t['description'],

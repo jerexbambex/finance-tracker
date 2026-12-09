@@ -13,7 +13,7 @@ class TransactionsListStats extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $data = Cache::remember('admin.transactions.list.stats', now()->addMinutes(5), function () {
+        $data = Cache::remember('admin.transactions.list.stats.v2', now()->addMinutes(5), function () {
             $monthStart = now()->startOfMonth()->toDateString();
             $monthEnd = now()->endOfMonth()->toDateString();
 
@@ -25,6 +25,7 @@ class TransactionsListStats extends StatsOverviewWidget
                 'month' => Transaction::whereBetween('transaction_date', [$monthStart, $monthEnd])->count(),
                 'income' => $monthByType('income'),
                 'expense' => $monthByType('expense'),
+                'refund' => $monthByType('refund'),
             ];
         });
 
@@ -39,6 +40,7 @@ class TransactionsListStats extends StatsOverviewWidget
                 ->descriptionIcon('heroicon-m-arrow-trending-up')
                 ->color('success'),
             Stat::make('Expenses (month)', number_format($data['expense']))
+                ->description(number_format($data['refund']).' refunds')
                 ->descriptionIcon('heroicon-m-arrow-trending-down')
                 ->color('danger'),
         ];

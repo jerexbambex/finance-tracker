@@ -60,17 +60,53 @@ class Transaction extends Model implements HasMedia
     public const BALANCE_TYPES = ['opening', 'adjustment'];
 
     /**
+     * Types that make up spending: an expense counts, a refund (money back,
+     * filed under the expense category it came from) takes it back. A refund
+     * is never income.
+     */
+    public const SPENDING_TYPES = ['expense', 'refund'];
+
+    /** The kind of category a transaction of this type is filed under: a refund goes back to spending. */
+    public static function categoryTypeFor(string $type): string
+    {
+        return $type === 'income' ? 'income' : 'expense';
+    }
+
+    /**
+     * Whether money in reads as a refund (money back on spending) rather than
+     * income, from its description: "Refund", "Reversal", "Chargeback"...
+     */
+    public static function looksLikeRefund(string $description): bool
+    {
+        // Letter boundaries, not \b: "POS_REFUND" and "REFUND123" count, "Prefunded" doesn't.
+        return (bool) preg_match('/(?<![a-z])(refund(s|ed)?|reversal|reversed|rvsl|charge[\s_-]?back)(?![a-z])/i', $description);
+    }
+
+    /**
+     * SQL for a row's share of spending: its amount, negative for a refund.
+     * Cast to signed: amounts are unsigned, and MySQL rejects negative
+     * results of unsigned arithmetic. Sum it over SPENDING_TYPES rows.
+     */
+    public static function sqlSpent(string $table = 'transactions', string $amountColumn = 'amount'): string
+    {
+        $t = $table === '' ? '' : $table.'.';
+        $typeTable = $table === 'transaction_splits' ? 'transactions.' : $t;
+
+        return "(CASE WHEN {$typeTable}type = 'refund' THEN -CAST({$t}{$amountColumn} AS SIGNED) ELSE CAST({$t}{$amountColumn} AS SIGNED) END)";
+    }
+
+    /**
      * SQL conditions for a row that adds to / takes from its account's
      * balance, matching signedBalanceDelta. Amounts are stored unsigned, so
      * the sign comes from the type and transfer_direction.
      */
-    public const SQL_MONEY_IN = "(type = 'income' OR (type IN ('opening', 'adjustment') AND (transfer_direction IS NULL OR transfer_direction <> 'out')) OR (type = 'transfer' AND transfer_direction = 'in'))";
+    public const SQL_MONEY_IN = "(type IN ('income', 'refund') OR (type IN ('opening', 'adjustment') AND (transfer_direction IS NULL OR transfer_direction <> 'out')) OR (type = 'transfer' AND transfer_direction = 'in'))";
 
     public const SQL_MONEY_OUT = "(type = 'expense' OR (type IN ('opening', 'adjustment') AND transfer_direction = 'out') OR (type = 'transfer' AND (transfer_direction IS NULL OR transfer_direction <> 'in')))";
 
     /**
      * Signed effect (in cents) a transaction of this shape has on its
-     * account's balance: income adds, expense subtracts. transfer_direction
+     * account's balance: income and refunds add, expense subtracts. transfer_direction
      * gives the sign of the rest: a transfer leg adds when it is 'in'; an
      * opening balance or adjustment adds unless it is 'out' (an overdrawn
      * opening, a downward correction). This is the single source of truth
@@ -81,7 +117,7 @@ class Transaction extends Model implements HasMedia
     public static function signedBalanceDelta(?string $type, ?string $transferDirection, int $cents): int
     {
         return match ($type) {
-            'income' => $cents,
+            'income', 'refund' => $cents,
             'expense' => -$cents,
             'opening', 'adjustment' => $transferDirection === 'out' ? -$cents : $cents,
             'transfer' => $transferDirection === 'in' ? $cents : -$cents,
@@ -127,9 +163,10 @@ class Transaction extends Model implements HasMedia
     }
 
     /**
-     * Split-aware expense spend per category, for a user over a date range.
-     * Non-split transactions count under their own category; split parents are
-     * excluded and counted via their split rows (so nothing double-counts).
+     * Split-aware spend per category, for a user over a date range: expenses
+     * less refunds, never below zero. Non-split transactions count under their
+     * own category; split parents are excluded and counted via their split
+     * rows (so nothing double-counts). Count is the number of expenses.
      *
      * Returns a collection of objects:
      *   { category_id, name, color, currency, amount (dollars), count }
@@ -139,12 +176,12 @@ class Transaction extends Model implements HasMedia
     {
         $direct = static::query()
             ->where('transactions.user_id', $userId)
-            ->where('transactions.type', 'expense')
+            ->whereIn('transactions.type', self::SPENDING_TYPES)
             ->whereBetween('transactions.transaction_date', [$start, $end])
             ->whereDoesntHave('splits')
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->leftJoin('categories', 'transactions.category_id', '=', 'categories.id')
-            ->selectRaw('transactions.category_id, categories.name as cat_name, categories.color as cat_color, accounts.currency, SUM(transactions.amount) as total, COUNT(*) as cnt')
+            ->selectRaw('transactions.category_id, categories.name as cat_name, categories.color as cat_color, accounts.currency, SUM('.self::sqlSpent().") as total, SUM(CASE WHEN transactions.type = 'expense' THEN 1 ELSE 0 END) as cnt")
             ->groupBy('transactions.category_id', 'categories.name', 'categories.color', 'accounts.currency')
             ->get();
 
@@ -176,6 +213,7 @@ class Transaction extends Model implements HasMedia
             $merged[$key]->count += (int) $row->cnt;
         }
 
-        return collect($merged)->values();
+        // A category refunded more than was spent in the range has no spend to show.
+        return collect($merged)->filter(fn ($row) => $row->amount > 0)->values();
     }
 }

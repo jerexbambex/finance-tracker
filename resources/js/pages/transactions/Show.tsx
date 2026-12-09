@@ -44,7 +44,7 @@ interface Media {
 
 interface Transaction {
   id: string;
-  type: 'income' | 'expense' | 'transfer' | 'opening' | 'adjustment' | string;
+  type: 'income' | 'expense' | 'refund' | 'transfer' | 'opening' | 'adjustment' | string;
   transfer_direction?: 'in' | 'out' | null;
   amount: number;
   description: string;
@@ -103,10 +103,12 @@ export default function Show({ transaction }: Props) {
         ? 'Balance adjustment'
         : transaction.type === 'income'
         ? 'Income'
-        : 'Expense';
+        : transaction.type === 'refund'
+          ? 'Refund'
+          : 'Expense';
   const TypeIcon = isTransfer ? ArrowLeftRight : outgoing ? ArrowUpRight : ArrowDownLeft;
   const splits = transaction.splits ?? [];
-  const canDuplicate = transaction.type === 'income' || transaction.type === 'expense';
+  const canDuplicate = ['income', 'expense', 'refund'].includes(transaction.type);
 
   const copyReference = async () => {
     await navigator.clipboard.writeText(transaction.id);

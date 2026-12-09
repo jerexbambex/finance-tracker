@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\ScopesOwnership;
 use App\Models\Category;
 use App\Models\SavedFilter;
 use App\Models\Transaction;
+use App\Rules\RefundCategory;
 use App\Services\CategorySuggester;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
@@ -104,7 +105,7 @@ class TransactionController extends Controller
         $duplicate = null;
         if ($request->filled('duplicate_id')) {
             $source = auth()->user()->transactions()
-                ->whereIn('type', ['income', 'expense'])
+                ->whereIn('type', ['income', 'expense', 'refund'])
                 ->with(['tags', 'splits'])
                 ->find($request->input('duplicate_id'));
 
@@ -137,8 +138,9 @@ class TransactionController extends Controller
     {
         $validated = $request->validate([
             'account_id' => ['required', $this->ownedAccountExists()],
-            'category_id' => ['nullable', $this->ownedCategoryExists()],
-            'type' => 'required|string|in:income,expense',
+            'category_id' => ['nullable', $this->ownedCategoryExists(), new RefundCategory($request->input('type'))],
+            // A refund is money back on spending: filed under the category it came from, not split.
+            'type' => 'required|string|in:income,expense,refund',
             'amount' => 'required|numeric|min:0.01',
             'description' => 'required|string|max:255',
             'transaction_date' => 'required|date',
@@ -146,7 +148,7 @@ class TransactionController extends Controller
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'tags' => 'nullable|string',
             'is_split' => 'nullable|boolean',
-            'splits' => 'nullable|array',
+            'splits' => 'nullable|array|prohibited_if:type,refund',
             'splits.*.category_id' => ['required', $this->ownedCategoryExists()],
             'splits.*.amount' => 'required|numeric|min:0.01',
             'splits.*.description' => 'nullable|string',
@@ -209,8 +211,9 @@ class TransactionController extends Controller
 
         $validated = $request->validate([
             'account_id' => ['required', $this->ownedAccountExists()],
-            'category_id' => ['nullable', $this->ownedCategoryExists()],
-            'type' => 'required|string|in:income,expense',
+            'category_id' => ['nullable', $this->ownedCategoryExists(), new RefundCategory($request->input('type'))],
+            // A refund is money back on spending: filed under the category it came from, not split.
+            'type' => 'required|string|in:income,expense,refund',
             'amount' => 'required|numeric|min:0.01',
             'description' => 'required|string|max:255',
             'transaction_date' => 'required|date',
@@ -218,7 +221,7 @@ class TransactionController extends Controller
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'tags' => 'nullable|string',
             'is_split' => 'nullable|boolean',
-            'splits' => 'nullable|array',
+            'splits' => 'nullable|array|prohibited_if:type,refund',
             'splits.*.category_id' => ['required', $this->ownedCategoryExists()],
             'splits.*.amount' => 'required|numeric|min:0.01',
             'splits.*.description' => 'nullable|string',
@@ -266,7 +269,7 @@ class TransactionController extends Controller
     {
         $validated = $request->validate([
             'description' => 'required|string|max:255',
-            'type' => 'required|in:income,expense',
+            'type' => 'required|in:income,expense,refund',
         ]);
 
         return response()->json([
@@ -274,17 +277,23 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function bulkDelete(Request $request)
+    public function bulkDelete(Request $request, DeleteTransaction $deleter)
     {
         $validated = $request->validate([
             'ids' => 'required|array',
             'ids.*' => ['required', Rule::exists('transactions', 'id')->where('user_id', auth()->id())],
         ]);
 
-        // Delete individually so TransactionObserver fires (balance updates per row),
-        // wrapped in one transaction so the whole batch is atomic.
-        $transactions = auth()->user()->transactions()->whereIn('id', $validated['ids'])->get();
-        DB::transaction(fn () => $transactions->each->delete());
+        // Same path as the API: one by one so TransactionObserver fires, both
+        // legs of a transfer together (a pair in the list is deleted once),
+        // budget alerts re-checked for refunds; atomic as a batch.
+        $user = $request->user();
+        $transactions = $user->transactions()->whereIn('id', $validated['ids'])->get();
+        DB::transaction(fn () => $transactions->each(function (Transaction $transaction) use ($user, $deleter) {
+            if (Transaction::whereKey($transaction->id)->exists()) {
+                $deleter->handle($user, $transaction);
+            }
+        }));
 
         return redirect()->back()->with('success', "Deleted {$transactions->count()} transactions");
     }
@@ -301,7 +310,7 @@ class TransactionController extends Controller
 
         $message = "Updated {$updated} transactions";
         if ($skipped > 0) {
-            $message .= " ({$skipped} split transactions skipped)";
+            $message .= " ({$skipped} skipped: split, or a refund the category doesn't fit)";
         }
 
         return redirect()->back()->with('success', $message);

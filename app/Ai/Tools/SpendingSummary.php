@@ -32,9 +32,10 @@ class SpendingSummary extends FinanceTool
 
         $totals = $base()->selectRaw('currency, type, sum(amount) as total')->groupBy('currency', 'type')->get();
 
-        $byCategory = $base()->where('transactions.type', 'expense')
+        // Spent is expenses less refunds; a refund is never income.
+        $byCategory = $base()->whereIn('transactions.type', Transaction::SPENDING_TYPES)
             ->leftJoin('categories', 'categories.id', '=', 'transactions.category_id')
-            ->selectRaw("transactions.currency, coalesce(categories.name, 'Uncategorized') as category, sum(transactions.amount) as total, count(*) as n")
+            ->selectRaw("transactions.currency, coalesce(categories.name, 'Uncategorized') as category, sum(".Transaction::sqlSpent().") as total, sum(case when transactions.type = 'expense' then 1 else 0 end) as n")
             ->groupBy('transactions.currency', 'category')
             ->orderByDesc('total')
             ->get();
@@ -42,13 +43,14 @@ class SpendingSummary extends FinanceTool
         $summary = [];
         foreach ($totals->groupBy('currency') as $currency => $rows) {
             $income = $rows->firstWhere('type', 'income')?->total / 100;
-            $spent = $rows->firstWhere('type', 'expense')?->total / 100;
+            // Refunds can outweigh the spending: that's nothing spent, not less.
+            $spent = max(0, $rows->firstWhere('type', 'expense')?->total - $rows->firstWhere('type', 'refund')?->total) / 100;
             $summary[] = [
                 'currency' => $currency,
                 'income' => (float) $income,
                 'spent' => (float) $spent,
                 'net' => (float) $income - (float) $spent,
-                'spending_by_category' => $byCategory->where('currency', $currency)->values()
+                'spending_by_category' => $byCategory->where('currency', $currency)->where('total', '>', 0)->values()
                     ->map(fn ($r) => ['category' => $r->category, 'spent' => $r->total / 100, 'transactions' => (int) $r->n]),
             ];
         }

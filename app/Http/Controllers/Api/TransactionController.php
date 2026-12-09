@@ -130,7 +130,7 @@ class TransactionController extends ApiController
     {
         $validated = $request->validate([
             'description' => ['required', 'string', 'max:255'],
-            'type' => ['required', 'in:income,expense'],
+            'type' => ['required', 'in:income,expense,refund'],
         ]);
 
         $suggestion = $suggester->suggest($request->user(), $validated['description'], $validated['type']);

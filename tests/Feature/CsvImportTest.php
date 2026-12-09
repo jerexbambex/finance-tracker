@@ -3,6 +3,7 @@
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Services\CategorySuggester;
 use App\Services\CsvTransactionParser;
 use Illuminate\Http\UploadedFile;
 
@@ -160,12 +161,12 @@ test('re-importing the same file skips rows already present but keeps legitimate
 test('reuses an existing category case-insensitively and per type', function () {
     $account = importAccount();
     $groceries = Category::factory()->create(['user_id' => $account->user_id, 'name' => 'Groceries', 'type' => 'expense']);
-    $csv = "Date,Description,Amount,Type,Category\n2026-11-01,Shoprite,20,expense,groceries\n2026-11-02,Refund,5,income,Groceries\n";
+    $csv = "Date,Description,Amount,Type,Category\n2026-11-01,Shoprite,20,expense,groceries\n2026-11-02,Interest,5,income,Groceries\n";
 
     $this->actingAs($account->user)->post(route('import.transactions'), ['file' => csvUpload($csv), 'account_id' => $account->id]);
 
     expect(Transaction::where('description', 'Shoprite')->value('category_id'))->toBe($groceries->id);
-    $incomeCategory = Category::find(Transaction::where('description', 'Refund')->value('category_id'));
+    $incomeCategory = Category::find(Transaction::where('description', 'Interest')->value('category_id'));
     expect($incomeCategory->type)->toBe('income')->and($incomeCategory->id)->not->toBe($groceries->id);
 });
 
@@ -220,4 +221,119 @@ test('preview flags each row that is already in the account', function () {
         ->assertJsonPath('rows.1.duplicate', false)
         ->assertJsonPath('summary.valid', 1)
         ->assertJsonPath('summary.duplicates', 1);
+});
+
+// ── Refunds ─────────────────────────────────────────────────────────────────
+
+test('money in that reads as a refund is booked as one, under spending', function () {
+    $account = importAccount();
+    $groceries = Category::factory()->create(['user_id' => $account->user_id, 'name' => 'Groceries', 'type' => 'expense']);
+    $csv = "Date,Description,Amount,Type,Category\n"
+        ."2026-11-01,Shoprite,20,expense,Groceries\n"
+        ."2026-11-02,Shoprite REFUND,5,credit,Groceries\n"
+        ."2026-11-03,Returned item,7,refund,\n"
+        ."2026-11-04,POS reversal,3,,\n"
+        ."2026-11-05,Salary,100,income,\n";
+
+    $this->actingAs($account->user)->post(route('import.transactions'), ['file' => csvUpload($csv), 'account_id' => $account->id])
+        ->assertSessionHas('success');
+
+    $type = fn (string $d) => Transaction::where('description', $d)->value('type');
+    expect($type('Shoprite REFUND'))->toBe('refund')
+        ->and($type('Returned item'))->toBe('refund')   // typed "refund" in the file
+        ->and($type('POS reversal'))->toBe('refund')    // positive, no type: money in, reads as a refund
+        ->and($type('Salary'))->toBe('income')
+        ->and(Transaction::where('description', 'Shoprite REFUND')->value('category_id'))->toBe($groceries->id)
+        // In and out of the balance as money in: 100 + 5 + 7 + 3 - 20.
+        ->and($account->fresh()->balance)->toEqual(95.0);
+});
+
+test('a refund only ever gets a spending category from history', function () {
+    $account = importAccount();
+    $shopping = Category::factory()->create(['user_id' => $account->user_id, 'type' => 'expense']);
+    $other = Category::factory()->create(['user_id' => $account->user_id, 'type' => 'income']);
+    Transaction::factory()->create([
+        'user_id' => $account->user_id, 'account_id' => $account->id, 'category_id' => $shopping->id,
+        'type' => 'expense', 'description' => 'JUMIA ORDER', 'transaction_date' => '2026-10-01',
+    ]);
+    Transaction::factory()->create([
+        'user_id' => $account->user_id, 'account_id' => $account->id, 'category_id' => $other->id,
+        'type' => 'income', 'description' => 'JUMIA ORDER refund', 'transaction_date' => '2026-10-02',
+    ]);
+
+    $this->actingAs($account->user)->post(route('import.transactions'), [
+        'file' => csvUpload("Date,Description,Amount\n2026-11-05,Jumia order refund,3500\n"),
+        'account_id' => $account->id,
+    ]);
+
+    $row = Transaction::where('description', 'Jumia order refund')->first();
+    expect($row->type)->toBe('refund')->and($row->category_id)->toBe($shopping->id);
+});
+
+test('a refund booked as income before refunds existed is not imported twice', function () {
+    $account = importAccount();
+    Transaction::factory()->create([
+        'user_id' => $account->user_id, 'account_id' => $account->id, 'category_id' => null,
+        'type' => 'income', 'amount' => 50, 'description' => 'Amazon refund', 'transaction_date' => '2026-11-03',
+    ]);
+
+    $this->actingAs($account->user)->post(route('import.transactions'), [
+        'file' => csvUpload("Date,Description,Amount\n2026-11-03,Amazon refund,50\n"),
+        'account_id' => $account->id,
+    ]);
+
+    expect(Transaction::where('account_id', $account->id)->count())->toBe(1);
+});
+
+test('only money in is read as a refund', function () {
+    $parser = new CsvTransactionParser;
+    $row = fn (string $amount) => $parser->parseRow(['2026-11-01', 'Refund fee', $amount], ['date' => 0, 'description' => 1, 'amount' => 2], 'ymd');
+
+    expect($row('-10')['type'])->toBe('expense')
+        ->and($row('10')['type'])->toBe('refund')
+        ->and(Transaction::looksLikeRefund('Prefunded wallet'))->toBeFalse()
+        ->and(Transaction::looksLikeRefund('CHARGEBACK visa'))->toBeTrue();
+});
+
+test('a reversal typed on money out stays spending', function () {
+    $parser = new CsvTransactionParser;
+    $map = ['date' => 0, 'description' => 1, 'amount' => 2, 'type' => 3];
+
+    expect($parser->parseRow(['2026-11-01', 'Deposit reversed', '-50.00', 'Reversal'], $map, 'ymd')['type'])->toBe('expense')
+        ->and($parser->parseRow(['2026-11-01', 'POS', '50.00', 'Reversal'], $map, 'ymd')['type'])->toBe('refund');
+});
+
+test('refund wording is read across separators but not inside words', function (string $description, bool $refund) {
+    expect(Transaction::looksLikeRefund($description))->toBe($refund);
+})->with([
+    ['POS_REFUND AMAZON', true],
+    ['REFUND123', true],
+    ['Charge-back visa', true],
+    ['Prefunded wallet', false],
+    ['Cashback bonus', false],
+]);
+
+test('a refund keeps the file\'s category only when it is a spending one, and never makes one', function () {
+    $account = importAccount();
+    $groceries = Category::factory()->create(['user_id' => $account->user_id, 'name' => 'Groceries', 'type' => 'expense']);
+    $csv = "Date,Description,Amount,Category\n"
+        ."2026-11-02,Shoprite refund,5,Groceries\n"
+        ."2026-11-03,Amazon refund,7,Income\n";
+
+    $this->actingAs($account->user)->post(route('import.transactions'), ['file' => csvUpload($csv), 'account_id' => $account->id]);
+
+    expect(Transaction::where('description', 'Shoprite refund')->value('category_id'))->toBe($groceries->id)
+        ->and(Category::where('name', 'Income')->where('type', 'expense')->exists())->toBeFalse();
+});
+
+test('refunds to different payees aren\'t matched on the word "refund"', function () {
+    $account = importAccount();
+    $shopping = Category::factory()->create(['user_id' => $account->user_id, 'type' => 'expense']);
+    Transaction::factory()->create([
+        'user_id' => $account->user_id, 'account_id' => $account->id, 'category_id' => $shopping->id,
+        'type' => 'refund', 'description' => 'REFUND AMAZON', 'transaction_date' => '2026-10-01',
+    ]);
+
+    expect(app(CategorySuggester::class)->suggest($account->user, 'REFUND UBER', 'refund'))->toBeNull()
+        ->and(app(CategorySuggester::class)->suggest($account->user, 'Refund Amazon order', 'refund')['category_id'])->toBe($shopping->id);
 });

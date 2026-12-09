@@ -79,6 +79,9 @@ class StatementImport
             $parsed[] = ['line' => $i + $lineOffset] + $this->parser->parseRow($row, $settings['mapping'], $settings['date_order'], $settings['positive_is_expense']);
         }
 
+        if ($statement['source'] !== 'pdf') {
+            $parsed = $this->unfitRefundCategoriesDropped($user, $parsed);
+        }
         if ($account) {
             $parsed = $this->markDuplicates($account, $parsed);
         }
@@ -155,6 +158,9 @@ class StatementImport
         // A PDF's category column holds Claude's suggestions, not the bank's: the
         // user's own history comes first, and no new categories are created from it.
         $fileCategoryIsSuggestion = $statement['source'] === 'pdf';
+        if (! $fileCategoryIsSuggestion) {
+            $parsed = $this->unfitRefundCategoriesDropped($user, $parsed);
+        }
 
         $result = DB::transaction(function () use ($parsed, $statement, $account, $user, $options, $autoCategorize, $fileCategoryIsSuggestion) {
             // Everything below reads the account's transactions and then adds to
@@ -194,8 +200,10 @@ class StatementImport
 
                 $categoryId = null;
                 if ($row['category'] !== null && ! $fileCategoryIsSuggestion) {
-                    $categoryId = $categories[$row['type'].'|'.mb_strtolower($row['category'])]
-                        ??= $this->resolveCategory($user->id, $row['category'], $row['type']);
+                    // A refund goes back to a spending category.
+                    $categoryType = Transaction::categoryTypeFor($row['type']);
+                    $categoryId = $categories[$categoryType.'|'.mb_strtolower($row['category'])]
+                        ??= $this->resolveCategory($user->id, $row['category'], $categoryType);
                 } elseif ($autoCategorize) {
                     $categoryId = $this->categorizer->suggest($user, $row['description'], $row['type'], $fileCategoryIsSuggestion ? $row['category'] : null)['category_id'] ?? null;
                     $categorized += $categoryId !== null ? 1 : 0;
@@ -488,18 +496,47 @@ class StatementImport
     }
 
     /**
-     * Reuse a matching category (the user's own or a default) before creating one.
+     * A file's category on a refund names where the money came from: kept only
+     * when it is one of the user's spending categories. Anything else ("Income",
+     * "Refunds", "Salary") would make a stray spending category, so the row is
+     * left to the categorizer instead.
+     *
+     * @template T of array
+     *
+     * @param  list<T>  $rows
+     * @return list<T>
      */
-    private function resolveCategory(string $userId, string $name, string $type): string
+    private function unfitRefundCategoriesDropped(User $user, array $rows): array
     {
-        $existing = Category::where(fn ($q) => $q->where('user_id', $userId)->orWhereNull('user_id'))
+        $fits = [];
+
+        return array_map(function ($row) use ($user, &$fits) {
+            if (! ($row['ok'] ?? false) || $row['type'] !== 'refund' || $row['category'] === null) {
+                return $row;
+            }
+            $name = mb_strtolower($row['category']);
+            $fits[$name] ??= $this->findCategory($user->id, $row['category'], 'expense') !== null;
+
+            return $fits[$name] ? $row : ['category' => null] + $row;
+        }, $rows);
+    }
+
+    private function findCategory(string $userId, string $name, string $type): ?string
+    {
+        return Category::where(fn ($q) => $q->where('user_id', $userId)->orWhereNull('user_id'))
             ->where('type', $type)
             ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
             ->orderByDesc('is_active')
             ->orderByRaw('user_id IS NULL') // prefer the user's own
-            ->first();
+            ->value('id');
+    }
 
-        return $existing->id ?? Category::create([
+    /**
+     * Reuse a matching category (the user's own or a default) before creating one.
+     */
+    private function resolveCategory(string $userId, string $name, string $type): string
+    {
+        return $this->findCategory($userId, $name, $type) ?? Category::create([
             'user_id' => $userId,
             'name' => $name,
             'type' => $type,
@@ -560,6 +597,10 @@ class StatementImport
 
     private function dedupeKey(string $type, string $date, float $amount, string $description): string
     {
+        // Income and refund are both money in: a row imported as income before
+        // refunds existed (or re-typed since) is still the same row.
+        $type = $type === 'refund' ? 'income' : $type;
+
         return implode('|', [$type, $date, (int) round($amount * 100), mb_strtolower(trim($description))]);
     }
 }

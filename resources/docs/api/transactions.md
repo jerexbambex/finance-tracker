@@ -1,4 +1,4 @@
-A transaction is money in (`income`) or out (`expense`) of one account. Three other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)), `opening` (an account's opening balance) and `adjustment` (a correction booked when a statement is imported, see [Statements](/docs/api/statements)).
+A transaction is money in (`income`) or out (`expense`) of one account, or a `refund`: money back on spending. A refund adds to the account's balance like income, but it is filed under the spending category it came from and comes off that category's spending in budgets, reports and insights; it never counts as income. A refund can't be split, and its category, if it has one, must be a spending (`expense`) category; one with no category comes off uncategorized spending. Deleting a refund puts its spending back, so budget alerts are re-checked. Three other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)), `opening` (an account's opening balance) and `adjustment` (a correction booked when a statement is imported, see [Statements](/docs/api/statements)).
 
 `amount` is never negative. For `transfer`, `opening` and `adjustment`, `transferDirection` gives the sign: a transfer leg adds to the balance when it is `in`; an opening balance or adjustment adds unless it is `out` (an overdrawn opening balance, a downward correction). `opening` and `adjustment` only set the balance: they never count as income or spending.
 
@@ -44,7 +44,7 @@ A page of the user's transactions, newest first. See [Pagination](/docs/api/resp
 | Query | |
 |---|---|
 | `accountId`, `categoryId` | Only this account or category |
-| `type` | `income`, `expense`, `transfer`, `opening` or `adjustment` |
+| `type` | `income`, `expense`, `refund`, `transfer`, `opening` or `adjustment` |
 | `currency` | 3-letter code |
 | `dateFrom`, `dateTo` | Inclusive, `YYYY-MM-DD` |
 | `search` | Part of the description |
@@ -57,14 +57,14 @@ A page of the user's transactions, newest first. See [Pagination](/docs/api/resp
 | Field | Type | |
 |---|---|---|
 | `accountId` | uuid | Required. One of the user's accounts |
-| `type` | string | Required. `income` or `expense` |
+| `type` | string | Required. `income`, `expense` or `refund` |
 | `amount` | number | Required. At least `0.01` |
 | `description` | string | Required |
 | `date` | date | Required |
-| `categoryId` | uuid | Optional. The user's own or a system category |
+| `categoryId` | uuid | Optional. The user's own or a system category. For a refund, a spending (`expense`) category |
 | `notes` | string | Optional |
 | `tags` | string[] | Optional. Names; new ones are created |
-| `splits` | object[] | Optional. `{ categoryId, amount, description? }` each |
+| `splits` | object[] | Optional. `{ categoryId, amount, description? }` each. Not allowed on a refund |
 | `receipt` | file | Optional. JPG, PNG or PDF, up to 5 MB |
 
 ```json
@@ -118,11 +118,11 @@ Moves up to 200 transactions into one category.
 { "ids": ["8c2f…", "51aa…"], "categoryId": "9b1e…" }
 ```
 
-Answers `{ "updated": 2, "skipped": 0 }`. Split transactions are skipped because their categories are on the splits. Budgets that go over send their alerts as usual.
+Answers `{ "updated": 2, "skipped": 0 }`. Split transactions are skipped because their categories are on the splits, and refunds are skipped when the category isn't a spending (`expense`) one. Budgets that go over send their alerts as usual.
 
 ### GET /transactions/suggest-category
 
-Suggests a category from what the user picked for similar descriptions before, to pre-fill quick entry. Query: `description`, `type` (`income` or `expense`).
+Suggests a category from what the user picked for similar descriptions before, to pre-fill quick entry. Query: `description`, `type` (`income`, `expense` or `refund`; a refund is suggested a spending category).
 
 ```json
 {

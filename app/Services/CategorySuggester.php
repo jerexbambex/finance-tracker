@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Transaction;
 use App\Models\User;
 
 /**
@@ -29,6 +30,8 @@ class CategorySuggester
         'the', 'and', 'for', 'from', 'with', 'pos', 'purchase', 'payment', 'pmt',
         'transfer', 'trf', 'debit', 'credit', 'card', 'online', 'web', 'www', 'com',
         'bill', 'fee', 'charge', 'paid', 'pay', 'via', 'ref', 'txn', 'nip', 'ussd',
+        // Refund wording: "REFUND Amazon" and "REFUND Uber" are different payees.
+        'refund', 'refunds', 'refunded', 'reversal', 'reversed', 'rvsl', 'chargeback', 'back',
     ];
 
     /**
@@ -72,11 +75,16 @@ class CategorySuggester
      */
     private function history(User $user, string $type): array
     {
-        return $this->history[$user->id.':'.$type] ??= $user->transactions()
-            ->where('transactions.type', $type)
+        // A refund is filed under spending, so it learns from (and teaches)
+        // the spending history, and only ever gets a spending category.
+        $categoryType = Transaction::categoryTypeFor($type);
+
+        return $this->history[$user->id.':'.$categoryType] ??= $user->transactions()
+            ->whereIn('transactions.type', $categoryType === 'income' ? ['income'] : Transaction::SPENDING_TYPES)
             ->whereNotNull('transactions.category_id')
             ->join('categories', 'transactions.category_id', '=', 'categories.id')
             ->where('categories.is_active', true)
+            ->where('categories.type', $categoryType)
             ->orderByDesc('transactions.transaction_date')
             ->orderByDesc('transactions.created_at')
             ->limit(self::HISTORY_LIMIT)

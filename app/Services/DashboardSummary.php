@@ -43,14 +43,16 @@ class DashboardSummary
         $range = in_array($range, self::RANGES, true) ? $range : 'this-month';
         [$from, $to, $prevFrom, $prevTo] = $this->periodBounds($range);
 
+        // Spending is expenses less refunds; income never includes refunds.
         $sumByCurrency = fn (string $type, Carbon $start, Carbon $end) => $user->transactions()
-            ->where('transactions.type', $type)
+            ->whereIn('transactions.type', $type === 'expense' ? Transaction::SPENDING_TYPES : [$type])
             ->whereBetween('transaction_date', [$start, $end])
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-            ->selectRaw('accounts.currency, SUM(transactions.amount) as total')
+            ->selectRaw('accounts.currency, SUM('.Transaction::sqlSpent().') as total')
             ->groupBy('accounts.currency')
             ->get()
-            ->mapWithKeys(fn ($item) => [$item->currency => $item->total / 100]);
+            // Refunds can outweigh a period's spending: that's nothing spent, not less.
+            ->mapWithKeys(fn ($item) => [$item->currency => max(0, $item->total) / 100]);
 
         $incomeByCurrency = $sumByCurrency('income', $from, $to);
         $expensesByCurrency = $sumByCurrency('expense', $from, $to);
@@ -75,7 +77,7 @@ class DashboardSummary
         $trendRaw = $user->transactions()
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->where('transactions.transaction_date', '>=', now()->startOfMonth()->subMonths(5)->toDateString())
-            ->whereIn('transactions.type', ['income', 'expense'])
+            ->whereIn('transactions.type', ['income', ...Transaction::SPENDING_TYPES])
             ->selectRaw('SUBSTR(transactions.transaction_date, 1, 7) as ym, transactions.type, accounts.currency, SUM(transactions.amount) as total')
             ->groupBy('ym', 'transactions.type', 'accounts.currency')
             ->get()
@@ -92,9 +94,14 @@ class DashboardSummary
                 if ($row->type === 'income') {
                     $income[$row->currency] = ($income[$row->currency] ?? 0) + $row->total / 100;
                 } else {
-                    $expense[$row->currency] = ($expense[$row->currency] ?? 0) + $row->total / 100;
+                    // A refund takes back spending; it isn't income.
+                    $sign = $row->type === 'refund' ? -1 : 1;
+                    $expense[$row->currency] = ($expense[$row->currency] ?? 0) + $sign * $row->total / 100;
                 }
             }
+
+            // Refunds can outweigh a month's spending: that's nothing spent, not less.
+            $expense = array_map(fn ($v) => max(0, $v), $expense);
 
             $monthlyTrend->push([
                 'month' => $date->format('M'),

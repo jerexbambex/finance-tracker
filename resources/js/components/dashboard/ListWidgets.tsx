@@ -49,7 +49,10 @@ export function RecentActivityWidget({
     currency: string;
 }) {
     const [tab, setTab] = useState<ActivityTab>('income');
-    const rows = transactions.filter((t) => t.type === tab).slice(0, 4);
+    // A refund is listed with spending, the activity it takes back from.
+    const rows = transactions
+        .filter((t) => t.type === tab || (tab === 'expense' && t.type === 'refund'))
+        .slice(0, 4);
 
     return (
         <Widget
@@ -104,7 +107,7 @@ export function RecentActivityWidget({
                             key={tx.id}
                             href={`/transactions/${tx.id}`}
                             icon={
-                                tx.type === 'income'
+                                signedAmount(tx) > 0
                                     ? ArrowDownLeft
                                     : ArrowUpRight
                             }

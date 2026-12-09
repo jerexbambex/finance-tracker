@@ -812,3 +812,35 @@ test('rows on the opening balance day are part of it too', function () {
 
     expect($account->fresh()->balance)->toEqual(504.50);
 });
+
+test('a refund on a PDF statement is booked as a refund under the spending category Claude read', function () {
+    $account = statementAccount();
+    $shopping = Category::create(['user_id' => null, 'name' => 'Shopping', 'type' => 'expense', 'is_active' => true]);
+    mockExtractor([
+        ['2026-10-03', 'POS Jumia', '9000.00', '', 'Shopping'],
+        ['2026-10-06', 'REVERSAL POS Jumia', '', '9000.00', 'Shopping'],
+    ]);
+    $pdf = fakePdf();
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])->assertStatus(202);
+    $this->actingAs($account->user)->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertOk()
+        ->assertJsonPath('rows.1.type', 'refund')
+        ->assertJsonPath('rows.1.category', 'Shopping');
+
+    $this->actingAs($account->user)->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id]);
+
+    $refund = Transaction::where('description', 'REVERSAL POS Jumia')->first();
+    expect($refund->type)->toBe('refund')
+        ->and($refund->category_id)->toBe($shopping->id)
+        ->and(Transaction::spendByCategory($account->user_id, '2026-10-01', '2026-10-31'))->toBeEmpty();
+});
+
+test('a spending category Claude gives a refund survives the read; on other money in it is dropped', function () {
+    $extractor = new PdfStatementExtractor;
+    $toRows = (new ReflectionMethod($extractor, 'toRows'))->invoke($extractor, [
+        ['date' => '2026-10-06', 'description' => 'Refund Jumia', 'amount' => 90, 'direction' => 'in', 'category' => 'Shopping'],
+        ['date' => '2026-10-07', 'description' => 'Salary', 'amount' => 900, 'direction' => 'in', 'category' => 'Shopping'],
+    ], ['Shopping'], ['Salary']);
+
+    expect($toRows[1][4])->toBe('Shopping')->and($toRows[2][4])->toBe('');
+});

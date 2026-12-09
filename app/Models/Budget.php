@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class Budget extends Model
 {
@@ -63,16 +64,16 @@ class Budget extends Model
             return $query->whereBetween($dateColumn, [$start->toDateString(), $end->toDateString()]);
         };
 
-        // Direct spend: non-split expense transactions in this category.
+        // Direct spend: non-split expenses in this category, less refunds to it.
         // Split transactions are excluded here and counted via their split rows
         // below, so a split is never double-counted under its parent category.
-        $direct = $applyPeriod(
+        $direct = (int) $applyPeriod(
             Transaction::where('user_id', $this->user_id)
                 ->where('category_id', $this->category_id)
-                ->where('type', 'expense')
+                ->whereIn('type', Transaction::SPENDING_TYPES)
                 ->where('currency', $this->currency)
                 ->whereDoesntHave('splits')
-        )->sum('amount');
+        )->sum(DB::raw(Transaction::sqlSpent('')));
 
         // Split spend: split rows assigned to this category, scoped through their
         // parent transaction for user/type/currency/period.
@@ -85,7 +86,8 @@ class Budget extends Model
             })
             ->sum('amount');
 
-        return ($direct + $split) / 100;
+        // Refunded more than was spent this period: nothing spent, not less than nothing.
+        return max(0, $direct + (int) $split) / 100;
     }
 
     public function getPercentageUsed()

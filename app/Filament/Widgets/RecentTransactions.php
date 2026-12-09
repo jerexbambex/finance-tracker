@@ -37,7 +37,7 @@ class RecentTransactions extends TableWidget
                 TextColumn::make('type')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
-                        'income' => 'success',
+                        'income', 'refund' => 'success',
                         'expense' => 'danger',
                         'transfer' => 'info',
                         default => 'gray',

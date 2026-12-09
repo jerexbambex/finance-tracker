@@ -32,8 +32,9 @@ class CategoryController extends Controller
             ->join('accounts', 'accounts.id', '=', 'transactions.account_id')
             ->where('transactions.user_id', auth()->id())
             ->whereNotNull('transactions.category_id')
+            // This month's total is spending less refunds (or income, for income categories).
             ->selectRaw('transactions.category_id, accounts.currency, COUNT(*) as cnt,
-                SUM(CASE WHEN transactions.transaction_date >= ? THEN transactions.amount ELSE 0 END) as month_total', [$monthStart])
+                SUM(CASE WHEN transactions.transaction_date >= ? THEN '.Transaction::sqlSpent().' ELSE 0 END) as month_total', [$monthStart])
             ->groupBy('transactions.category_id', 'accounts.currency')
             ->get()
             ->groupBy('category_id');
@@ -42,7 +43,8 @@ class CategoryController extends Controller
             $rows = $usage->get($category->id, collect());
             $category->setAttribute('transactions_count', (int) $rows->sum('cnt'));
             $category->setAttribute('month_totals', $rows
-                ->filter(fn ($r) => (int) $r->month_total !== 0)
+                // Refunds can outweigh a category's spending: nothing to show then.
+                ->filter(fn ($r) => (int) $r->month_total > 0)
                 ->sortByDesc('month_total')
                 ->map(fn ($r) => ['currency' => $r->currency, 'amount' => ((int) $r->month_total) / 100])
                 ->values());

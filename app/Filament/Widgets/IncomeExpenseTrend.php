@@ -48,15 +48,16 @@ class IncomeExpenseTrend extends ChartWidget
         // One grouped query, filtering on the transactions.currency column directly
         // (no join to accounts). Cached briefly — admin trend needn't be real-time.
         $rows = Cache::remember(
-            "admin.trend.v2.{$currency}",
+            "admin.trend.v3.{$currency}",
             now()->addMinutes(5),
             fn () => Transaction::query()
                 ->where('currency', $currency)
-                ->whereIn('type', ['income', 'expense'])
+                ->whereIn('type', ['income', ...Transaction::SPENDING_TYPES])
                 ->where('transaction_date', '>=', $start->toDateString())
                 // SUBSTR(date, 1, 7) -> 'YYYY-MM' is portable across MySQL and SQLite.
-                ->selectRaw('SUBSTR(transaction_date, 1, 7) as ym, type, SUM(amount) as total')
-                ->groupBy('ym', 'type')
+                // Refunds are counted with spending (taken off it), not as their own type.
+                ->selectRaw("SUBSTR(transaction_date, 1, 7) as ym, CASE WHEN type = 'income' THEN 'income' ELSE 'expense' END as kind, SUM(".Transaction::sqlSpent('').') as total')
+                ->groupBy('ym', 'kind')
                 ->get(),
         );
 
@@ -70,10 +71,10 @@ class IncomeExpenseTrend extends ChartWidget
                 continue;
             }
             $i = $indexByKey[$key];
-            if ($row->type === 'income') {
+            if ($row->kind === 'income') {
                 $income[$i] = $row->total / 100;
             } else {
-                $expense[$i] = $row->total / 100;
+                $expense[$i] = max(0, $row->total / 100);
             }
         }
 

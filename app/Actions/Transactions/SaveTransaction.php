@@ -57,6 +57,12 @@ class SaveTransaction
                 $transaction->update($fields);
             }
 
+            // A refund goes back to one category: never split, even when the
+            // request left the splits out (which would otherwise keep them).
+            if ($fields['type'] === 'refund') {
+                $splits = [];
+            }
+
             if ($splits !== null) {
                 $transaction->splits()->delete();
 
@@ -98,7 +104,8 @@ class SaveTransaction
      */
     private function budgetPairs(Transaction $transaction): array
     {
-        if ($transaction->type !== 'expense') {
+        // A refund counts too: moving or shrinking one raises its category's spend.
+        if (! in_array($transaction->type, Transaction::SPENDING_TYPES, true)) {
             return [];
         }
 
