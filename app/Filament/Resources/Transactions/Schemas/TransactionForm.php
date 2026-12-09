@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Transactions\Schemas;
 
+use App\Models\Transaction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -28,11 +29,17 @@ class TransactionForm
                     ->preload(),
                 Select::make('type')
                     ->required()
-                    ->options([
+                    ->options(fn (?Transaction $record) => [
                         'income' => 'Income',
                         'expense' => 'Expense',
                         'transfer' => 'Transfer',
+                        // Shown only on the rows that have them: they're booked by the app, not chosen here.
+                        ...(in_array($record?->type, Transaction::BALANCE_TYPES, true)
+                            ? ['opening' => 'Opening balance', 'adjustment' => 'Balance adjustment']
+                            : []),
                     ])
+                    // An opening balance or adjustment keeps its type: as income or spending it would change meaning.
+                    ->disabled(fn (?Transaction $record) => in_array($record?->type, Transaction::BALANCE_TYPES, true))
                     ->reactive(),
                 Select::make('category_id')
                     ->label('Category')

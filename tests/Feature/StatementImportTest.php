@@ -795,3 +795,20 @@ test('the web pages refuse to edit a balance adjustment', function () {
         'account_id' => $account->id, 'type' => 'income', 'amount' => 5, 'description' => 'x', 'transaction_date' => '2026-10-01',
     ])->assertForbidden();
 });
+
+test('rows on the opening balance day are part of it too', function () {
+    // Moved once already: the balance at the end of Oct 31 was 504.50.
+    $account = accountOpenedLater(504.50);
+    Transaction::where('account_id', $account->id)->where('type', 'opening')->update(['transaction_date' => '2026-10-31']);
+    $csv = fn () => UploadedFile::fake()->createWithContent('bank.csv', "Date,Description,Amount\n2026-10-20,Rent,-100\n2026-10-31,Snack,-7\n");
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $csv(), 'account_id' => $account->id])
+        ->assertJsonPath('opening_shift.rows', 2)
+        ->assertJsonPath('opening_shift.new_amount', 611.5);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $csv(), 'account_id' => $account->id, 'move_opening' => true]);
+
+    expect($account->fresh()->balance)->toEqual(504.50);
+});

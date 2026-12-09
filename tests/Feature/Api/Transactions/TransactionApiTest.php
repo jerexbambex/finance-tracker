@@ -174,3 +174,12 @@ test('an overdrawn opening balance saved as income loses its direction', functio
     expect($opening->fresh()->transfer_direction)->toBeNull()
         ->and($this->account->fresh()->balance)->toEqual(50.0);
 });
+
+test('search marks which transactions took money out', function () {
+    Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'adjustment', 'transfer_direction' => 'out', 'amount' => 20, 'description' => 'Balance adjustment down']);
+    Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'adjustment', 'amount' => 5, 'description' => 'Balance adjustment up']);
+
+    $results = collect($this->getJson('/api/v1/search?q=Balance+adjustment')->assertOk()->json('data.transactions'))->pluck('outgoing', 'label');
+
+    expect($results->all())->toEqual(['Balance adjustment down' => true, 'Balance adjustment up' => false]);
+});

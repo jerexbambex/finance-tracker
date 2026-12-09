@@ -59,6 +59,8 @@ interface ResultItem {
   amount?: number;
   currency?: string;
   type?: string;
+  /** Transactions only: whether it took money out of its account. */
+  outgoing?: boolean;
 }
 
 interface SearchResults {
@@ -180,7 +182,7 @@ export default function GlobalSearch() {
                   <ArrowUpDown className="h-4 w-4" />
                   <span className="flex-1 truncate">{t.label}</span>
                   <span className="text-muted-foreground text-xs">{t.meta}</span>
-                  <span className={`font-mono text-xs ${t.type === 'expense' ? 'text-red-600' : 'text-green-600'}`}>
+                  <span className={`font-mono text-xs ${t.outgoing ? 'text-red-600' : 'text-green-600'}`}>
                     {formatCurrency(t.amount ?? 0, t.currency)}
                   </span>
                 </CommandItem>

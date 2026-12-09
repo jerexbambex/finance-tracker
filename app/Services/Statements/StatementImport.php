@@ -282,9 +282,9 @@ class StatementImport
      * Whether the rows to import reach back before the account's opening
      * balance; null when they don't.
      *
-     * An opening balance is the balance on its date, so it already counts
-     * every transaction before then, and rows from before it would be
-     * counted twice. Offered only when the opening balance starts the
+     * An opening balance is the balance at the end of its date, so it
+     * already counts every transaction up to then, and rows from then would
+     * be counted twice. Offered only when the opening balance starts the
      * account (nothing else is dated before it): then moving it back to the
      * day before the earliest row, less what the rows before it add up to,
      * keeps the balance on its date, and every balance after, as it was.
@@ -304,7 +304,10 @@ class StatementImport
         }
         $openingDate = $opening->transaction_date->toDateString();
 
-        $before = array_values(array_filter($parsed, fn ($r) => $r['ok'] && ! ($r['duplicate'] ?? false) && $r['date'] < $openingDate));
+        // An opening balance is the balance at the end of its day (a moved one
+        // is dated the day before the rows it now precedes), so rows on that
+        // day are already in it too.
+        $before = array_values(array_filter($parsed, fn ($r) => $r['ok'] && ! ($r['duplicate'] ?? false) && $r['date'] <= $openingDate));
         if ($before === []) {
             return null;
         }
