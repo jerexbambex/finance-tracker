@@ -74,7 +74,7 @@ class PdfStatementExtractor
 
     /**
      * @param  array{expense?: list<string>, income?: list<string>}  $categories  the user's category names, to suggest one per row
-     * @return array{rows: list<list<string>>, reconciles: ?bool, currency: ?string, model: string, input_tokens: int, output_tokens: int}
+     * @return array{rows: list<list<string>>, reconciles: ?bool, opening_balance: ?float, currency: ?string, model: string, input_tokens: int, output_tokens: int}
      *
      * @throws UnreadableStatement
      */
@@ -104,7 +104,7 @@ class PdfStatementExtractor
 
     /**
      * @param  array{expense?: list<string>, income?: list<string>}  $categories
-     * @return array{rows: list<list<string>>, reconciles: ?bool, currency: ?string, model: string, input_tokens: int, output_tokens: int, reads: list<array{model: string, input_tokens: int, output_tokens: int}>}
+     * @return array{rows: list<list<string>>, reconciles: ?bool, opening_balance: ?float, currency: ?string, model: string, input_tokens: int, output_tokens: int, reads: list<array{model: string, input_tokens: int, output_tokens: int}>}
      */
     protected function readWith(string $model, string $pdf, array $categories): array
     {
@@ -157,6 +157,7 @@ class PdfStatementExtractor
         return [
             'rows' => $this->toRows($data['transactions'], $expense, $income),
             'reconciles' => $this->reconciles($data),
+            'opening_balance' => is_numeric($data['opening_balance'] ?? null) ? (float) $data['opening_balance'] : null,
             'currency' => is_string($data['currency'] ?? null) ? strtoupper($data['currency']) : null,
             // Kept with the result, so spend on statement reading can be totalled.
             'model' => (string) $message->model,

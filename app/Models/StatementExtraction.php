@@ -22,7 +22,7 @@ class StatementExtraction extends Model
     public const RETENTION_DAYS = 30;
 
     protected $fillable = [
-        'user_id', 'file_hash', 'content_hash', 'rows', 'reconciles', 'currency',
+        'user_id', 'file_hash', 'content_hash', 'rows', 'reconciles', 'opening_balance', 'currency',
         'model', 'input_tokens', 'output_tokens',
     ];
 
@@ -31,6 +31,7 @@ class StatementExtraction extends Model
         return [
             'rows' => 'encrypted:array',
             'reconciles' => 'boolean',
+            'opening_balance' => 'encrypted',
         ];
     }
 
@@ -45,10 +46,16 @@ class StatementExtraction extends Model
     }
 
     /**
-     * @return array{status: 'ready', rows: list<list<string>>, reconciles: ?bool, currency: ?string}
+     * @return array{status: 'ready', rows: list<list<string>>, reconciles: ?bool, opening_balance: ?float, currency: ?string}
      */
     public function toResult(): array
     {
-        return ['status' => 'ready', 'rows' => $this->rows, 'reconciles' => $this->reconciles, 'currency' => $this->currency];
+        return [
+            'status' => 'ready',
+            'rows' => $this->rows,
+            'reconciles' => $this->reconciles,
+            'opening_balance' => is_numeric($this->opening_balance) ? (float) $this->opening_balance : null,
+            'currency' => $this->currency,
+        ];
     }
 }

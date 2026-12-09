@@ -69,6 +69,17 @@ interface Preview {
   reconciles: boolean | null;
   /** PDFs only: the currency the statement is in, if it says. */
   statement_currency: string | null;
+  /**
+   * PDFs only: the printed opening balance, dated the day before the first row. can_add: it can start the
+   * chosen account. account_balance / difference: the account's balance that day, and the statement minus it.
+   */
+  opening_balance: {
+    amount: number;
+    date: string;
+    can_add: boolean | null;
+    account_balance: number | null;
+    difference: number | null;
+  } | null;
   columns: string[];
   guess: { date_order_certain: boolean };
   settings: Settings;
@@ -124,10 +135,20 @@ const POLL_MS = 2500;
 
 const isPdf = (file: File | null) => !!file && file.name.toLowerCase().endsWith('.pdf');
 
-function toFormData(file: File, accountId: string, settings: Settings | null, password: string, retry = false): FormData {
+function toFormData(
+  file: File,
+  accountId: string,
+  settings: Settings | null,
+  password: string,
+  retry = false,
+  addOpeningBalance = false,
+  adjustBalance = false,
+): FormData {
   const form = new FormData();
   form.append('file', file);
   if (retry) form.append('retry', '1');
+  if (addOpeningBalance) form.append('add_opening_balance', '1');
+  if (adjustBalance) form.append('adjust_balance', '1');
   if (accountId) form.append('account_id', accountId);
   if (password) form.append('password', password);
   if (settings) {
@@ -161,6 +182,8 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
   const [needsPassword, setNeedsPassword] = useState(false);
   /** The last error was a plan limit, so offer the plans page. */
   const [hitPlanLimit, setHitPlanLimit] = useState(false);
+  const [addOpeningBalance, setAddOpeningBalance] = useState(true);
+  const [adjustBalance, setAdjustBalance] = useState(false);
   const requestId = useRef(0);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Set by "Try again": the next preview asks the server to forget a failed PDF read. */
@@ -234,6 +257,8 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
     setHitPlanLimit(false);
     setPassword('');
     setPasswordDraft('');
+    setAddOpeningBalance(true);
+    setAdjustBalance(false);
   };
 
   const setMapping = (field: Field, value: string) =>
@@ -242,7 +267,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
   const handleImport = () => {
     if (!file || !settings || !preview) return;
     if (settings.has_header && preview.source !== 'pdf') save(preview.columns, settings);
-    router.post('/import/transactions', toFormData(file, accountId, settings, password), {
+    router.post('/import/transactions', toFormData(file, accountId, settings, password, false, addingOpening, adjusting), {
       forceFormData: true,
       onStart: () => setImporting(true),
       onFinish: () => setImporting(false),
@@ -256,6 +281,13 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
   const toImport = preview?.summary.valid ?? 0;
   const fromPdf = preview?.source === 'pdf';
   const currencyMismatch = fromPdf && preview.statement_currency && preview.statement_currency !== currency;
+  const opening = fromPdf && preview.opening_balance?.can_add ? preview.opening_balance : null;
+  const addingOpening = !!opening && addOpeningBalance;
+  const balanceCheck = fromPdf && preview.opening_balance?.account_balance != null ? preview.opening_balance : null;
+  const gap = balanceCheck?.difference ? balanceCheck.difference : 0;
+  const adjusting = gap !== 0 && adjustBalance;
+  const canImport = toImport > 0 || addingOpening || adjusting;
+  const dayLabel = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
   const stepState = (done: boolean, current: boolean) => (done ? 'done' : current ? 'current' : 'todo') as 'done' | 'current' | 'todo';
   const steps = [
@@ -487,7 +519,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
         {fromPdf && (
           <KravioCard innerClassName="p-4">
             <div className="flex items-start gap-2.5">
-              {preview.reconciles === false || currencyMismatch ? (
+              {preview.reconciles === false || currencyMismatch || gap !== 0 ? (
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
               ) : (
                 <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -513,6 +545,45 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
                   <p className="text-amber-700 dark:text-amber-400">
                     This statement is in {preview.statement_currency}, but the account you&rsquo;re importing into uses {currency}.
                   </p>
+                )}
+                {balanceCheck && gap === 0 && (
+                  <p className="text-muted-foreground">
+                    The statement&rsquo;s opening balance matches this account&rsquo;s balance on {dayLabel(balanceCheck.date)}.
+                  </p>
+                )}
+                {balanceCheck && gap !== 0 && (
+                  <>
+                    <p className="text-amber-700 dark:text-amber-400">
+                      On {dayLabel(balanceCheck.date)} this account shows {formatCurrency(balanceCheck.account_balance ?? 0, currency)}, but the
+                      statement says {formatCurrency(balanceCheck.amount, currency)}: {formatCurrency(Math.abs(gap), currency)}{' '}
+                      {gap > 0 ? 'short' : 'over'}. A statement that wasn&rsquo;t imported, or a transaction entered by hand and imported
+                      again, usually explains it.
+                    </p>
+                    <label className="flex items-start gap-2 pt-2">
+                      <Switch checked={adjustBalance} onCheckedChange={setAdjustBalance} />
+                      <span>
+                        <span className="font-medium text-foreground">
+                          Add a balance adjustment of {gap > 0 ? '+' : '−'}
+                          {formatCurrency(Math.abs(gap), currency)}
+                        </span>
+                        <span className="block text-muted-foreground">
+                          Booked as uncategorized {gap > 0 ? 'income' : 'spending'} on {dayLabel(balanceCheck.date)}, so the balance
+                          matches your bank.
+                        </span>
+                      </span>
+                    </label>
+                  </>
+                )}
+                {opening && (
+                  <label className="flex items-start gap-2 pt-2">
+                    <Switch checked={addOpeningBalance} onCheckedChange={setAddOpeningBalance} />
+                    <span>
+                      <span className="font-medium text-foreground">Start the account from the opening balance ({formatCurrency(opening.amount, currency)})</span>
+                      <span className="block text-muted-foreground">
+                        This account has nothing before this statement, so without it the balance would miss what the account held on day one.
+                      </span>
+                    </span>
+                  </label>
                 )}
               </div>
             </div>
@@ -625,11 +696,17 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
               </div>
               <Button
                 onClick={handleImport}
-                disabled={importing || loading || toImport === 0 || !accountId}
+                disabled={importing || loading || !canImport || !accountId}
                 className="rounded-xl text-xs px-5 font-semibold gap-1.5"
               >
                 {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                {importing ? 'Importing…' : `Import ${toImport} transaction${toImport === 1 ? '' : 's'}`}
+                {importing
+                  ? 'Importing…'
+                  : toImport === 0 && addingOpening
+                    ? 'Add opening balance'
+                    : toImport === 0 && adjusting
+                      ? 'Add balance adjustment'
+                    : `Import ${toImport} transaction${toImport === 1 ? '' : 's'}`}
               </Button>
             </div>
 

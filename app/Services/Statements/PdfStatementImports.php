@@ -48,7 +48,7 @@ class PdfStatementImports
     private const PROCESSING_TTL_MINUTES = 30;
 
     /**
-     * @return array{status: 'processing'}|array{status: 'ready', rows: list<list<string>>, reconciles: ?bool, currency: ?string}|array{status: 'failed', error: string, reason?: ?string}
+     * @return array{status: 'processing'}|array{status: 'ready', rows: list<list<string>>, reconciles: ?bool, opening_balance: ?float, currency: ?string}|array{status: 'failed', error: string, reason?: ?string}
      */
     public function status(UploadedFile $file, User $user, ?string $password = null, bool $retry = false): array
     {
@@ -106,7 +106,7 @@ class PdfStatementImports
     }
 
     /**
-     * @param  array{rows: list<list<string>>, reconciles: ?bool, currency: ?string, model?: ?string, input_tokens?: ?int, output_tokens?: ?int}  $result
+     * @param  array{rows: list<list<string>>, reconciles: ?bool, opening_balance?: ?float, currency: ?string, model?: ?string, input_tokens?: ?int, output_tokens?: ?int}  $result
      */
     public static function complete(string $userId, string $fileHash, string $contentHash, array $result): void
     {

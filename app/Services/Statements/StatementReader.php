@@ -25,7 +25,7 @@ class StatementReader
 
     /**
      * @return array{status: 'processing'}
-     *                                     |array{status: 'ready', source: 'csv'|'spreadsheet'|'pdf', rows: list<list<string>>, skipped: int, reconciles?: ?bool, currency?: ?string}
+     *                                     |array{status: 'ready', source: 'csv'|'spreadsheet'|'pdf', rows: list<list<string>>, skipped: int, reconciles?: ?bool, opening_balance?: ?float, currency?: ?string}
      *
      * @throws UnreadableStatement
      */
@@ -43,7 +43,7 @@ class StatementReader
             return match ($result['status']) {
                 'processing' => $result,
                 'failed' => throw new UnreadableStatement($result['error'], $result['reason'] ?? null),
-                'ready' => ['status' => 'ready', 'source' => 'pdf', 'rows' => $result['rows'], 'skipped' => 0, 'reconciles' => $result['reconciles'], 'currency' => $result['currency']],
+                'ready' => ['status' => 'ready', 'source' => 'pdf', 'rows' => $result['rows'], 'skipped' => 0, 'reconciles' => $result['reconciles'], 'opening_balance' => $result['opening_balance'] ?? null, 'currency' => $result['currency']],
             };
         }
 

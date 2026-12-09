@@ -70,6 +70,23 @@ class Account extends Model
         ];
     }
 
+    /**
+     * The balance at the start of a day: every transaction dated before it.
+     */
+    public function balanceBefore(string $date): float
+    {
+        $row = $this->transactions()
+            ->where('transaction_date', '<', $date.' 00:00:00')
+            ->selectRaw("
+                SUM(CASE WHEN type IN ('income', 'opening') OR (type = 'transfer' AND transfer_direction = 'in') THEN amount
+                         WHEN type = 'expense' OR type = 'transfer' THEN -amount
+                         ELSE 0 END) as balance
+            ")
+            ->first();
+
+        return round(((int) ($row->balance ?? 0)) / 100, 2);
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

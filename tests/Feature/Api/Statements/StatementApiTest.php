@@ -2,10 +2,12 @@
 
 use App\Models\Account;
 use App\Models\Category;
+use App\Models\StatementExtraction;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Statements\PageCounter;
 use App\Services\Statements\PdfStatementExtractor;
+use App\Services\Statements\PdfStatementImports;
 use App\Services\Statements\StatementUploads;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
@@ -140,4 +142,68 @@ test('uploads are deleted after a day', function () {
 
     expect($uploads->prune())->toBe(1)
         ->and($uploads->find($this->user, $id))->toBeNull();
+});
+
+test('a PDF offers its opening balance, which the import books on request', function () {
+    $content = "%PDF-1.7\nscotia\n%%EOF";
+    StatementExtraction::create([
+        'user_id' => $this->user->id,
+        'file_hash' => hash('sha256', $content),
+        'content_hash' => PdfStatementImports::contentHash($content),
+        'rows' => [PdfStatementExtractor::HEADERS, ['2026-10-13', 'Transfer out', '174.00', ''], ['2026-10-23', 'Payroll', '', '1659.31']],
+        'reconciles' => true,
+        'opening_balance' => 998.43,
+        'currency' => 'NGN',
+    ]);
+    $id = apiUpload(UploadedFile::fake()->createWithContent('statement.pdf', $content));
+
+    $this->postJson("/api/v1/statements/{$id}/preview")
+        ->assertOk()
+        ->assertJsonPath('data.openingBalance', ['amount' => 998.43, 'date' => '2026-10-12', 'canAdd' => null, 'accountBalance' => null, 'difference' => null]);
+
+    $this->postJson("/api/v1/statements/{$id}/preview", ['accountId' => $this->account->id])
+        ->assertJsonPath('data.openingBalance.canAdd', true);
+
+    $this->postJson("/api/v1/statements/{$id}/import", ['accountId' => $this->account->id, 'addOpeningBalance' => true])
+        ->assertOk()
+        ->assertJsonPath('data.imported', 2)
+        ->assertJsonPath('data.openingBalance', 998.43);
+
+    expect($this->account->transactions()->where('type', 'opening')->count())->toBe(1)
+        ->and($this->account->fresh()->balance)->toEqual(2483.74);
+});
+
+test('another user cannot import into an account that is not theirs', function () {
+    $other = Account::factory()->create();
+
+    $this->postJson('/api/v1/statements/'.apiUpload(apiCsv()).'/import', ['accountId' => $other->id, 'addOpeningBalance' => true])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('accountId');
+});
+
+test('a later statement is checked against the account balance, and the gap adjusted on request', function () {
+    $this->account->transactions()->create(['user_id' => $this->user->id, 'type' => 'opening', 'amount' => 100, 'currency' => 'NGN', 'description' => 'Opening balance', 'transaction_date' => '2026-10-01']);
+    $content = "%PDF-1.7\ndecember\n%%EOF";
+    StatementExtraction::create([
+        'user_id' => $this->user->id,
+        'file_hash' => hash('sha256', $content),
+        'content_hash' => PdfStatementImports::contentHash($content),
+        'rows' => [PdfStatementExtractor::HEADERS, ['2026-11-12', 'Groceries', '20.00', '']],
+        'reconciles' => true,
+        'opening_balance' => 150.50,
+        'currency' => 'NGN',
+    ]);
+    $id = apiUpload(UploadedFile::fake()->createWithContent('statement.pdf', $content));
+
+    $this->postJson("/api/v1/statements/{$id}/preview", ['accountId' => $this->account->id])
+        ->assertOk()
+        ->assertJsonPath('data.openingBalance.canAdd', false)
+        ->assertJsonPath('data.openingBalance.accountBalance', 100)
+        ->assertJsonPath('data.openingBalance.difference', 50.5);
+
+    $this->postJson("/api/v1/statements/{$id}/import", ['accountId' => $this->account->id, 'adjustBalance' => true])
+        ->assertOk()
+        ->assertJsonPath('data.balanceAdjustment', 50.5);
+
+    expect($this->account->fresh()->balance)->toEqual(130.50);
 });
