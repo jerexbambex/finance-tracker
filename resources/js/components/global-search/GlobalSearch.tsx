@@ -9,6 +9,7 @@ import {
   PieChart,
   Repeat,
   Settings,
+  Sparkles,
   Target,
   TrendingUp,
   Wallet,
@@ -16,9 +17,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { openAssistant } from '@/components/assistant/assistant-shortcut';
 import {
   CommandDialog,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -137,15 +138,27 @@ export default function GlobalSearch() {
     router.visit(href);
   };
 
-  const hasEntityResults = effectiveResults.transactions.length + effectiveResults.accounts.length + effectiveResults.budgets.length + effectiveResults.goals.length + effectiveResults.categories.length > 0;
 
   return (
     <CommandDialog open={open} onOpenChange={handleOpenChange} title="Search" description="Search pages, transactions, accounts, budgets, goals, and categories">
       <CommandInput placeholder="Search or jump to..." value={query} onValueChange={setQuery} />
       <CommandList>
-        {!loading && query.trim().length >= 2 && !hasEntityResults && filteredPages.length === 0 && (
-          <CommandEmpty>No results found.</CommandEmpty>
-        )}
+
+        {loading && <p className="px-3 py-2 text-xs text-muted-foreground">Searching…</p>}
+
+        <CommandGroup heading="Assistant">
+          <CommandItem
+            value={`assistant ask ai chat ${query}`}
+            onSelect={() => {
+              setOpen(false);
+              openAssistant(query);
+            }}
+          >
+            <Sparkles className="h-4 w-4 text-primary" />
+            <span className="flex-1 truncate">{query.trim() ? `Ask the assistant: “${query.trim()}”` : 'Ask the assistant'}</span>
+            <span className="text-muted-foreground text-xs">⏎</span>
+          </CommandItem>
+        </CommandGroup>
 
         {filteredPages.length > 0 && (
           <CommandGroup heading="Pages">

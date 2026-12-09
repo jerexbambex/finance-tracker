@@ -1,11 +1,14 @@
 import type { ChatComposerBindings } from '@laravel/converse-react';
 import {
+    useEffect,
     useRef,
     type ChangeEvent,
     type ClipboardEvent,
     type KeyboardEvent,
     type ReactNode,
 } from 'react';
+
+import { FOCUS_COMPOSER_EVENT } from '@/components/assistant/assistant-shortcut';
 
 type ChatComposerProps = {
     composer: ChatComposerBindings;
@@ -29,6 +32,21 @@ export function ChatComposer({
     footer,
 }: ChatComposerProps) {
     const textarea = useRef<HTMLTextAreaElement>(null);
+
+    // Focus on arrival (the shortcut brings people here to type) and when
+    // the shortcut is pressed while already on the page.
+    useEffect(() => {
+        const focus = () => {
+            const box = textarea.current;
+            if (!box) return;
+            box.focus();
+            box.setSelectionRange(box.value.length, box.value.length);
+        };
+
+        focus();
+        window.addEventListener(FOCUS_COMPOSER_EVENT, focus);
+        return () => window.removeEventListener(FOCUS_COMPOSER_EVENT, focus);
+    }, []);
 
     function submitOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
         if (

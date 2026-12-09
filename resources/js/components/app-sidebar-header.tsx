@@ -1,6 +1,10 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Bell, Search } from 'lucide-react';
+import { Bell, Search, Sparkles } from 'lucide-react';
 
+import {
+    assistantShortcutLabel,
+    openAssistant,
+} from '@/components/assistant/assistant-shortcut';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { type BreadcrumbItem as BreadcrumbItemType } from '@/types';
@@ -37,6 +41,19 @@ export function AppSidebarHeader({
                     <span className="hidden sm:inline">Search...</span>
                     <kbd className="ml-auto hidden sm:inline-flex h-4 items-center rounded border border-border/70 bg-muted/60 px-1 font-mono text-[9px] font-semibold text-muted-foreground">
                         {shortcutLabel}
+                    </kbd>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => openAssistant()}
+                    aria-label="Ask the assistant"
+                    title={`Ask the assistant (${assistantShortcutLabel})`}
+                    className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+                >
+                    <Sparkles className="h-[18px] w-[18px]" />
+                    <span className="hidden lg:inline">Ask AI</span>
+                    <kbd className="hidden lg:inline-flex h-4 items-center rounded border border-border/70 bg-muted/60 px-1 font-mono text-[9px] font-semibold text-muted-foreground">
+                        {assistantShortcutLabel}
                     </kbd>
                 </button>
                 <Link

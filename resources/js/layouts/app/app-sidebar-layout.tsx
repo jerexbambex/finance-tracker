@@ -6,6 +6,8 @@ import { AppContent } from '@/components/app-content';
 import { AppShell } from '@/components/app-shell';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppSidebarHeader } from '@/components/app-sidebar-header';
+import { AssistantFab } from '@/components/assistant/assistant-fab';
+import { AssistantShortcut } from '@/components/assistant/assistant-shortcut';
 import GlobalSearch from '@/components/global-search/GlobalSearch';
 import { MobileTabBar } from '@/components/mobile-tab-bar';
 import { type BreadcrumbItem } from '@/types';
@@ -42,6 +44,8 @@ export default function AppSidebarLayout({
                 {children}
             </AppContent>
             <GlobalSearch />
+            <AssistantShortcut />
+            <AssistantFab />
             <MobileTabBar />
         </AppShell>
     );

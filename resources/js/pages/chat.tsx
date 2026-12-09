@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { FOCUS_COMPOSER_EVENT } from '@/components/assistant/assistant-shortcut';
 import { ChatComposer } from '@/components/converse/chat-composer';
 import { ChatMessage } from '@/components/converse/chat-message';
 import {
@@ -116,6 +117,9 @@ export default function ChatPage({ chat, chats, allowance }: Props) {
                                 <>
                                     <RefreshHistoryWhenDone
                                         streaming={streaming}
+                                    />
+                                    <PrefillFromUrl
+                                        setDraft={composer.setDraft}
                                     />
 
                                     <header className="flex h-10 shrink-0 items-center gap-2 md:hidden">
@@ -452,6 +456,34 @@ function ChatHistory({
             </Form>
         </div>
     );
+}
+
+/**
+ * Puts a question asked from the search palette (/chat?prompt=…) into the
+ * box, unsent, then drops it from the URL so a reload doesn't bring it back.
+ */
+function PrefillFromUrl({
+    setDraft,
+}: {
+    setDraft: (value: string) => void;
+}): ReactNode {
+    const done = useRef(false);
+
+    useEffect(() => {
+        if (done.current) return;
+        done.current = true;
+
+        const url = new URL(window.location.href);
+        const prompt = url.searchParams.get('prompt')?.trim();
+        if (!prompt) return;
+
+        setDraft(prompt.slice(0, MAX_MESSAGE_LENGTH));
+        url.searchParams.delete('prompt');
+        window.history.replaceState(window.history.state, '', url);
+        window.dispatchEvent(new CustomEvent(FOCUS_COMPOSER_EVENT));
+    }, [setDraft]);
+
+    return null;
 }
 
 /** Refreshes the chat list once a reply finishes, so a new chat appears in it. */
