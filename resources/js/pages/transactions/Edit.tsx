@@ -1,10 +1,10 @@
 import { Head, useForm, Link } from '@inertiajs/react';
 import { Split as SplitIcon, Receipt } from 'lucide-react';
-import React, { useState } from 'react';
+import React from 'react';
 
 import { FormFooter, FormShell } from '@/components/form-shell';
-import { RefundOfNotice, type RefundPurchase } from '@/components/refund-of-notice';
-import { TransactionTypePicker, categoryTypeFor, type EntryType } from '@/components/transaction-type-picker';
+import { type RefundPurchase, useRefundLink } from '@/components/refund-of-notice';
+import { TransactionTypePicker, categoryTypeFor } from '@/components/transaction-type-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -66,7 +66,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 export default function Edit({ transaction, accounts, categories, refundOf: purchase }: Props) {
-  const [refundOf, setRefundOf] = useState<RefundPurchase | null>(purchase);
   const existingSplits = transaction.splits?.map((s) => ({
     category_id: s.category_id,
     amount: s.amount.toString(),
@@ -87,6 +86,7 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
     receipt: null as File | null,
     refund_of_id: purchase?.id ?? '',
   });
+  const { setType, accountOptions, notice: refundNotice } = useRefundLink(purchase, accounts, data, setData, errors.refund_of_id);
 
   const addSplit = () => setData('splits', [...data.splits, { category_id: '', amount: '', description: '' }]);
   const removeSplit = (i: number) => setData('splits', data.splits.filter((_, idx) => idx !== i));
@@ -105,28 +105,6 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
 
   const filteredCategories = categories.filter((cat) => cat.type === categoryTypeFor(data.type));
 
-  // Switching between income and spending invalidates the category (the lists
-  // differ); expense and refund share spending categories. A refund isn't split.
-  const setType = (type: EntryType) => {
-    if (type === data.type) return;
-    setData((prev) => ({
-      ...prev,
-      type,
-      category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
-      // The link only means something on a refund; switching back restores it.
-      refund_of_id: type === 'refund' ? (refundOf?.id ?? '') : '',
-      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
-    }));
-  };
-
-  // A linked refund goes to an account in the purchase's currency.
-  const linked = refundOf !== null && data.type === 'refund';
-  const accountOptions = linked ? accounts.filter((a) => a.currency === refundOf.currency) : accounts;
-
-  const unlinkPurchase = () => {
-    setRefundOf(null);
-    setData('refund_of_id', '');
-  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -141,16 +119,7 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
           <form onSubmit={handleSubmit} className="space-y-6">
             <TransactionTypePicker value={data.type} onChange={setType} />
 
-            {linked && (
-              <RefundOfNotice
-                purchase={refundOf}
-                onUnlink={unlinkPurchase}
-                error={
-                  errors.refund_of_id ??
-                  (accountOptions.length === 0 ? `You have no active ${refundOf.currency} account to put this refund in.` : undefined)
-                }
-              />
-            )}
+            {refundNotice}
 
             {/* Account and Category row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

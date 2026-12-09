@@ -1,7 +1,9 @@
-import { Link } from '@inertiajs/react';
+import { Link, type InertiaFormProps } from '@inertiajs/react';
 import { Undo2, X } from 'lucide-react';
+import { useState } from 'react';
 
 import InputError from '@/components/input-error';
+import { categoryTypeFor, type EntryType } from '@/components/transaction-type-picker';
 import { formatCurrency } from '@/lib/formatCurrency';
 
 /** The purchase a refund gives money back on, as the server summarises it. */
@@ -46,4 +48,58 @@ export function RefundOfNotice({ purchase, onUnlink, error }: { purchase: Refund
       <InputError message={error} className="mt-2" />
     </div>
   );
+}
+
+interface RefundFormFields {
+  type: string;
+  category_id: string;
+  refund_of_id: string;
+  is_split: boolean;
+  splits: unknown[];
+}
+
+/**
+ * The refund-to-purchase link on the transaction forms: switching type
+ * (keeping the link for when it's a refund again), unlinking, the accounts a
+ * linked refund can go to, and the notice to show above the fields.
+ */
+export function useRefundLink<T extends RefundFormFields, A extends { currency: string }>(
+  purchase: RefundPurchase | null,
+  accounts: A[],
+  data: T,
+  setData: InertiaFormProps<T>['setData'],
+  error?: string,
+) {
+  const [refundOf, setRefundOf] = useState<RefundPurchase | null>(purchase);
+
+  // Switching between income and spending invalidates the category (the lists
+  // differ); expense and refund share spending categories. A refund isn't split.
+  const setType = (type: EntryType) => {
+    if (type === data.type) return;
+    setData((prev) => ({
+      ...prev,
+      type,
+      category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
+      // The link only means something on a refund; switching back restores it.
+      refund_of_id: type === 'refund' ? (refundOf?.id ?? '') : '',
+      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
+    }));
+  };
+
+  // A linked refund goes to an account in the purchase's currency.
+  const linked = refundOf !== null && data.type === 'refund';
+  const accountOptions = linked ? accounts.filter((a) => a.currency === refundOf.currency) : accounts;
+
+  const notice = linked ? (
+    <RefundOfNotice
+      purchase={refundOf}
+      onUnlink={() => {
+        setRefundOf(null);
+        setData((prev) => ({ ...prev, refund_of_id: '' }));
+      }}
+      error={error ?? (accountOptions.length === 0 ? `You have no active ${refundOf.currency} account to put this refund in.` : undefined)}
+    />
+  ) : null;
+
+  return { setType, accountOptions, notice };
 }
