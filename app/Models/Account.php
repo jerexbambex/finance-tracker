@@ -58,10 +58,10 @@ class Account extends Model
     {
         $totals = $this->transactions()
             ->whereBetween('transaction_date', [$from, $to])
-            ->selectRaw("
-                SUM(CASE WHEN type IN ('income', 'opening') OR (type = 'transfer' AND transfer_direction = 'in') THEN amount ELSE 0 END) as money_in,
-                SUM(CASE WHEN type = 'expense' OR (type = 'transfer' AND (transfer_direction IS NULL OR transfer_direction <> 'in')) THEN amount ELSE 0 END) as money_out
-            ")
+            ->selectRaw('
+                SUM(CASE WHEN '.Transaction::SQL_MONEY_IN.' THEN amount ELSE 0 END) as money_in,
+                SUM(CASE WHEN '.Transaction::SQL_MONEY_OUT.' THEN amount ELSE 0 END) as money_out
+            ')
             ->first();
 
         return [
@@ -72,19 +72,20 @@ class Account extends Model
 
     /**
      * The balance at the start of a day: every transaction dated before it.
+     * Summed as two positive totals: amounts are unsigned, and MySQL
+     * rejects negative results of unsigned arithmetic.
      */
     public function balanceBefore(string $date): float
     {
-        $row = $this->transactions()
+        $totals = $this->transactions()
             ->where('transaction_date', '<', $date.' 00:00:00')
-            ->selectRaw("
-                SUM(CASE WHEN type IN ('income', 'opening') OR (type = 'transfer' AND transfer_direction = 'in') THEN amount
-                         WHEN type = 'expense' OR type = 'transfer' THEN -amount
-                         ELSE 0 END) as balance
-            ")
+            ->selectRaw('
+                SUM(CASE WHEN '.Transaction::SQL_MONEY_IN.' THEN amount ELSE 0 END) as money_in,
+                SUM(CASE WHEN '.Transaction::SQL_MONEY_OUT.' THEN amount ELSE 0 END) as money_out
+            ')
             ->first();
 
-        return round(((int) ($row->balance ?? 0)) / 100, 2);
+        return round(((int) ($totals->money_in ?? 0) - (int) ($totals->money_out ?? 0)) / 100, 2);
     }
 
     public function getActivitylogOptions(): LogOptions

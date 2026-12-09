@@ -46,6 +46,7 @@ Every field is optional. Anything left out uses what was guessed from the file.
 | `autoCategorize` | boolean | Suggest categories from the user's history. Default `true` |
 | `addOpeningBalance` | boolean | Import only. Book the statement's opening balance (see below). Default `false` |
 | `adjustBalance` | boolean | Import only. Book the gap between the account and the statement (see below). Default `false` |
+| `moveOpening` | boolean | Import only. Move the account's opening balance back before the rows (see below). Default `false` |
 | `password` | string | For password-protected PDFs |
 | `retry` | boolean | Read a PDF again after a failed read |
 
@@ -59,6 +60,7 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
     "source": "csv",
     "reconciles": null,
     "openingBalance": null,
+    "openingShift": null,
     "statementCurrency": null,
     "columns": ["Date", "Description", "Amount", "Category"],
     "guess": { "hasHeader": true, "mapping": { "date": 0, "description": 1, "amount": 2, "debit": null, "credit": null, "type": null, "category": 3 }, "dateOrder": "ymd" },
@@ -77,6 +79,7 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
 - **`reconciles`** (PDFs only) is `true` when the rows add up to the statement's printed opening and closing balances. When it's `false`, ask the user to check the rows.
 - **`statementCurrency`** (PDFs only) is the currency printed on the statement, to warn when it doesn't match the account.
 - **`openingBalance`** (PDFs only) is the balance printed at the start of the statement, checked against the account, or `null` when the statement doesn't print one. See below.
+- **`openingShift`** (any file, with `accountId`) is set when rows reach back before the account's opening balance. See below.
 
 #### Opening balance and balance check
 
@@ -87,11 +90,23 @@ Imported rows only move the account's balance, so the preview compares the state
 ```
 
 - **`date`** is the day before the statement's first transaction.
-- **`canAdd`** is `true` when the account has no history (no opening balance, nothing dated before the statement) and `amount` is above zero. Offer to start the account from it, and send `addOpeningBalance: true` with the import. It is booked as an `opening` transaction.
-- **`accountBalance`** and **`difference`** are set when the account has transactions dated before the statement: its balance on `date`, and the statement minus it. `0` means they match. Otherwise show the gap (a statement that wasn't imported, or a transaction entered by hand and imported again, usually explains it) and offer `adjustBalance: true`. That books an uncategorized `income` (gap above zero) or `expense` (below) called "Balance adjustment" on `date`.
+- **`canAdd`** is `true` when the account has no history (no opening balance, nothing dated before the statement). `amount` can be below zero for an overdrawn account. Offer to start the account from it, and send `addOpeningBalance: true` with the import. It is booked as an `opening` transaction.
+- **`accountBalance`** and **`difference`** are set when the account has transactions dated before the statement: its balance on `date`, and the statement minus it. `0` means they match. Otherwise show the gap (a statement that wasn't imported, or a transaction entered by hand and imported again, usually explains it) and offer `adjustBalance: true`. That books an `adjustment` transaction called "Balance adjustment" on `date`, with `transferDirection: "out"` when the gap is below zero. Adjustments correct the balance only and never count as income or spending.
 - All three are `null` when no `accountId` was sent. Card accounts get `canAdd: false` and no check, as their statements print what is owed; so does a statement in another currency than the account.
 
 Both are dated on `date`, so previewing the same statement again counts them: neither is offered twice, and sending the flags again does nothing.
+
+#### Rows from before the opening balance
+
+An account opened with the balance it had on a day already counts everything before that day. Importing older rows on top would count them twice. When the rows to import reach back before the opening balance, and nothing else in the account is dated before it, the preview says so:
+
+```json
+"openingShift": { "date": "2026-12-09", "amount": 2483.74, "newDate": "2026-10-12", "newAmount": 998.43, "rows": 2, "matchesStatement": true }
+```
+
+Send `moveOpening: true` with the import to move the opening balance to `newDate` (the day before the earliest of those rows) and set it to `newAmount` (the old amount less what those `rows` add up to). The balance on `date`, and so today's, stays the same. `newAmount` can be below zero; at zero the opening balance is removed. `matchesStatement` (PDFs) is `false` when `newAmount` differs from the statement's opening balance, which means rows between the statement and the opening balance haven't been imported yet. Strongly suggest moving: without it, the balance comes out too high or too low by what the rows add up to.
+
+The import checks everything again under a lock on the account, so two imports of the same file at once add each row, opening balance and adjustment once.
 
 ### POST /statements/{id}/import
 
@@ -107,13 +122,14 @@ Takes the same fields as preview, with `accountId` **required**. Rows already in
     "categorized": 37,
     "openingBalance": null,
     "balanceAdjustment": 57.53,
+    "openingMoved": null,
     "errors": ["Row 4: Unrecognised date \"not a date\""],
     "errorCount": 1
   }
 }
 ```
 
-`openingBalance` and `balanceAdjustment` are the amounts booked (the adjustment signed: below zero was booked as spending), or `null` when none was. `errors` lists at most 50 unreadable rows; `errorCount` has the total. Budgets the new transactions go over send their alerts as usual. The upload is deleted afterwards.
+`openingBalance` and `balanceAdjustment` are the amounts booked, signed (below zero was booked `out`), or `null` when none was. `openingMoved` is `{ "date", "amount" }` when the opening balance was moved, else `null`. `errors` lists at most 50 unreadable rows; `errorCount` has the total. Budgets the new transactions go over send their alerts as usual. The upload is deleted afterwards.
 
 ### DELETE /statements/{id}
 

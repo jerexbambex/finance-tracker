@@ -74,6 +74,8 @@ class TransactionController extends ApiController
 
         // Transfers are two linked rows; they are edited through their own endpoints.
         abort_if($transaction->type === 'transfer', 403, 'Transfers cannot be edited here.');
+        // It only corrects a balance; saving it as income or spending would change what it is.
+        abort_if($transaction->type === 'adjustment', 403, 'Balance adjustments cannot be edited. Delete it instead.');
 
         $transaction = $saver->handle(
             $request->user(),

@@ -150,3 +150,27 @@ test('bulk delete removes only the user\'s own, and transfer pairs once', functi
         ->and($theirs->fresh())->not->toBeNull()
         ->and($this->account->fresh()->balance)->toEqual(0);
 });
+
+test('balance adjustments can\'t be edited, but can be deleted and listed by type', function () {
+    $adjustment = Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'adjustment', 'transfer_direction' => 'out', 'amount' => 20, 'category_id' => null]);
+    expect($this->account->fresh()->balance)->toEqual(-20.0);
+
+    $this->putJson("/api/v1/transactions/{$adjustment->id}", apiTransactionPayload())->assertForbidden();
+
+    $this->getJson('/api/v1/transactions?type=adjustment')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $adjustment->id)
+        ->assertJsonPath('data.0.transferDirection', 'out');
+
+    $this->deleteJson("/api/v1/transactions/{$adjustment->id}")->assertOk();
+    expect($this->account->fresh()->balance)->toEqual(0.0);
+});
+
+test('an overdrawn opening balance saved as income loses its direction', function () {
+    $opening = Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'opening', 'transfer_direction' => 'out', 'amount' => 50, 'category_id' => null]);
+
+    $this->putJson("/api/v1/transactions/{$opening->id}", apiTransactionPayload(['type' => 'income', 'amount' => 50, 'categoryId' => null]))->assertOk();
+
+    expect($opening->fresh()->transfer_direction)->toBeNull()
+        ->and($this->account->fresh()->balance)->toEqual(50.0);
+});

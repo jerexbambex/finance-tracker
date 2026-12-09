@@ -25,19 +25,24 @@ use Illuminate\Validation\ValidationException;
  * Options (all optional; anything left out falls back to the parser's guess):
  * has_header, mapping (field => column index), date_order,
  * positive_is_expense, auto_categorize (default true), password, retry,
- * add_opening_balance, adjust_balance (both default false).
+ * add_opening_balance, adjust_balance, move_opening (default false).
  *
- * A PDF statement prints the balance the account started the period with,
- * and imported rows only move the balance. So the preview compares the two
- * (opening_balance):
- * - an account with no history can start from it: the import books it as an
- *   "opening" transaction when asked to (add_opening_balance);
- * - an account with history should already hold it. When it doesn't (a
- *   skipped statement, a hand-entered duplicate, a misread row), the gap is
- *   shown, and the import books a "Balance adjustment" when asked to
- *   (adjust_balance).
- * Both are dated the day before the statement's first row, so a later
- * preview of the same statement counts them and doesn't offer them again.
+ * Imported rows only move an account's balance, so the preview also checks
+ * the balance the rows will start from:
+ * - opening_balance (PDFs, which print it): an account with no history can
+ *   start from the statement's opening balance (add_opening_balance); an
+ *   account with history should already hold it, and a gap (a skipped
+ *   statement, a hand-entered duplicate, a misread row) can be booked as a
+ *   balance adjustment (adjust_balance). Both are dated the day before the
+ *   statement's first row, so a later preview counts them and doesn't
+ *   offer them again.
+ * - opening_shift (any file): an account opened with the balance it had on
+ *   a day already counts every earlier transaction. Rows from before that
+ *   day would be counted twice, so the opening balance can be moved back
+ *   before them and reduced by what they add up to (move_opening), which
+ *   keeps the balance on that day, and so today's, unchanged.
+ * The import works these out again under a lock on the account, so two
+ * imports at once can't both book them.
  */
 class StatementImport
 {
@@ -95,6 +100,10 @@ class StatementImport
             'reconciles' => $statement['reconciles'] ?? null,
             // PDFs only: the printed opening balance, checked against the account's.
             'opening_balance' => $this->openingBalance($statement, $parsed, $account),
+            // Any file: whether the rows reach back before the account's opening balance.
+            'opening_shift' => $account && ($shift = $this->openingShift($account, $parsed, $statement['opening_balance'] ?? null))
+                ? array_diff_key($shift, ['transaction' => true])
+                : null,
             'statement_currency' => $statement['currency'] ?? null,
             'columns' => $settings['has_header']
                 ? $rows[0]
@@ -113,7 +122,7 @@ class StatementImport
 
     /**
      * @param  array<string, mixed>  $options
-     * @return array{status: 'processing'}|array{status: 'imported', imported: int, skipped: int, categorized: int, opening_balance: ?float, balance_adjustment: ?float, errors: list<string>}
+     * @return array{status: 'processing'}|array{status: 'imported', imported: int, skipped: int, categorized: int, opening_balance: ?float, balance_adjustment: ?float, opening_moved: ?array{date: string, amount: float}, errors: list<string>}
      *
      * @throws ValidationException
      */
@@ -143,48 +152,39 @@ class StatementImport
             }
         }
 
-        $parsed = $this->markDuplicates($account, $parsed);
-        // Worked out before any row is saved: the rows themselves would count as history.
-        $check = $this->openingBalance($statement, $parsed, $account);
-        $opening = ($options['add_opening_balance'] ?? false) && $check && $check['can_add'] ? $check : null;
-        $adjustment = ($options['adjust_balance'] ?? false) && $check && ($check['difference'] ?? 0.0) != 0.0 ? $check : null;
-        $categories = [];
-        $imported = 0;
-        $skipped = 0;
-        $categorized = 0;
-        $created = [];
-
         // A PDF's category column holds Claude's suggestions, not the bank's: the
         // user's own history comes first, and no new categories are created from it.
         $fileCategoryIsSuggestion = $statement['source'] === 'pdf';
 
-        DB::transaction(function () use ($parsed, $account, $user, $opening, $adjustment, $autoCategorize, $fileCategoryIsSuggestion, &$categories, &$imported, &$skipped, &$categorized, &$created) {
+        $result = DB::transaction(function () use ($parsed, $statement, $account, $user, $options, $autoCategorize, $fileCategoryIsSuggestion) {
+            // Everything below reads the account's transactions and then adds to
+            // them: the lock makes a second import of the same file wait, then
+            // see this one's rows as duplicates and its balances as booked.
+            Account::whereKey($account->id)->lockForUpdate()->first();
+
+            $parsed = $this->markDuplicates($account, $parsed);
+            // Worked out before any row is saved: the rows themselves would count as history.
+            $check = $this->openingBalance($statement, $parsed, $account);
+            $opening = ($options['add_opening_balance'] ?? false) && $check && $check['can_add'] ? $check : null;
+            $adjustment = ($options['adjust_balance'] ?? false) && $check && ($check['difference'] ?? 0.0) != 0.0 ? $check : null;
+            $shift = ($options['move_opening'] ?? false) ? $this->openingShift($account, $parsed, $statement['opening_balance'] ?? null) : null;
+
             if ($opening) {
-                Transaction::create([
-                    'user_id' => $user->id,
-                    'account_id' => $account->id,
-                    'type' => 'opening',
-                    'amount' => $opening['amount'],
-                    'description' => 'Opening balance',
-                    'transaction_date' => $opening['date'],
-                    'currency' => $account->currency,
-                ]);
+                $this->bookBalance($user, $account, 'opening', $opening['amount'], $opening['date'], 'Opening balance');
             }
-
             if ($adjustment) {
-                // Uncategorized income or spending: the gap is money the app never saw move.
-                Transaction::create([
-                    'user_id' => $user->id,
-                    'account_id' => $account->id,
-                    'type' => $adjustment['difference'] > 0 ? 'income' : 'expense',
-                    'amount' => abs($adjustment['difference']),
-                    'description' => 'Balance adjustment',
-                    'notes' => "So the balance matches the statement's opening balance of {$adjustment['amount']}.",
-                    'transaction_date' => $adjustment['date'],
-                    'currency' => $account->currency,
-                ]);
+                $this->bookBalance($user, $account, 'adjustment', $adjustment['difference'], $adjustment['date'], 'Balance adjustment',
+                    "So the balance matches the statement's opening balance of {$adjustment['amount']} on {$adjustment['date']}.");
+            }
+            if ($shift) {
+                $this->moveOpening($shift);
             }
 
+            $categories = [];
+            $imported = 0;
+            $skipped = 0;
+            $categorized = 0;
+            $created = [];
             foreach ($parsed as $row) {
                 if ($row['duplicate']) {
                     $skipped++;
@@ -214,19 +214,119 @@ class StatementImport
                 $created[] = ['category_id' => $categoryId, 'date' => $row['date'], 'type' => $row['type']];
                 $imported++;
             }
+
+            return [
+                'imported' => $imported,
+                'skipped' => $skipped,
+                'categorized' => $categorized,
+                'created' => $created,
+                'opening_balance' => $opening ? $opening['amount'] : null,
+                'balance_adjustment' => $adjustment ? $adjustment['difference'] : null,
+                'opening_moved' => $shift ? ['date' => $shift['new_date'], 'amount' => $shift['new_amount']] : null,
+            ];
         });
+        $created = $result['created'];
 
         // One pass over the budgets this import touched, after everything is saved.
         $this->alerts->checkMany($user, array_map(fn ($row) => [$row['category_id'], $row['date']], array_filter($created, fn ($row) => $row['type'] === 'expense')));
 
+        unset($result['created']);
+
+        return ['status' => 'imported', ...$result, 'errors' => $errors];
+    }
+
+    /**
+     * Books an opening balance or adjustment. Amounts are stored unsigned:
+     * a negative one (an overdrawn opening, a downward correction) is booked
+     * 'out', which Transaction::signedBalanceDelta subtracts.
+     */
+    private function bookBalance(User $user, Account $account, string $type, float $amount, string $date, string $description, ?string $notes = null): void
+    {
+        Transaction::create([
+            'user_id' => $user->id,
+            'account_id' => $account->id,
+            'type' => $type,
+            'transfer_direction' => $amount < 0 ? 'out' : null,
+            'amount' => abs($amount),
+            'description' => $description,
+            'notes' => $notes,
+            'transaction_date' => $date,
+            'currency' => $account->currency,
+        ]);
+    }
+
+    /**
+     * Moves the account's opening balance back before the rows being
+     * imported, reduced by what they add up to. Deleted when that leaves
+     * nothing: the rows alone then explain the balance.
+     *
+     * @param  array{transaction: Transaction, new_date: string, new_amount: float}  $shift
+     */
+    private function moveOpening(array $shift): void
+    {
+        $opening = $shift['transaction'];
+        if ($shift['new_amount'] == 0.0) {
+            $opening->delete();
+
+            return;
+        }
+
+        $opening->update([
+            'amount' => abs($shift['new_amount']),
+            'transfer_direction' => $shift['new_amount'] < 0 ? 'out' : null,
+            'transaction_date' => $shift['new_date'],
+        ]);
+    }
+
+    /**
+     * Whether the rows to import reach back before the account's opening
+     * balance; null when they don't.
+     *
+     * An opening balance is the balance on its date, so it already counts
+     * every transaction before then, and rows from before it would be
+     * counted twice. Offered only when the opening balance starts the
+     * account (nothing else is dated before it): then moving it back to the
+     * day before the earliest row, less what the rows before it add up to,
+     * keeps the balance on its date, and every balance after, as it was.
+     *
+     * matches_statement: whether the moved opening balance equals the
+     * statement's printed one (PDFs; null otherwise). When it doesn't, rows
+     * between the statement and the opening balance haven't been imported.
+     *
+     * @param  list<array<string, mixed>>  $parsed  rows marked with markDuplicates
+     * @return array{transaction: Transaction, date: string, amount: float, new_date: string, new_amount: float, rows: int, matches_statement: ?bool}|null
+     */
+    private function openingShift(Account $account, array $parsed, mixed $printedOpening): ?array
+    {
+        $opening = $account->transactions()->where('type', 'opening')->orderBy('transaction_date')->first();
+        if ($opening === null) {
+            return null;
+        }
+        $openingDate = $opening->transaction_date->toDateString();
+
+        $before = array_values(array_filter($parsed, fn ($r) => $r['ok'] && ! ($r['duplicate'] ?? false) && $r['date'] < $openingDate));
+        if ($before === []) {
+            return null;
+        }
+        if ($account->transactions()->whereKeyNot($opening->id)->where('transaction_date', '<', $openingDate.' 00:00:00')->exists()) {
+            return null;
+        }
+
+        $netCents = 0;
+        foreach ($before as $row) {
+            $netCents += Transaction::signedBalanceDelta($row['type'], null, (int) round($row['amount'] * 100));
+        }
+        $currentCents = Transaction::signedBalanceDelta('opening', $opening->transfer_direction, (int) $opening->getRawOriginal('amount'));
+        $newAmount = round(($currentCents - $netCents) / 100, 2);
+
         return [
-            'status' => 'imported',
-            'imported' => $imported,
-            'skipped' => $skipped,
-            'categorized' => $categorized,
-            'opening_balance' => $opening ? $opening['amount'] : null,
-            'balance_adjustment' => $adjustment ? $adjustment['difference'] : null,
-            'errors' => $errors,
+            'transaction' => $opening,
+            'date' => $openingDate,
+            'amount' => round($currentCents / 100, 2),
+            'new_date' => Carbon::parse(min(array_column($before, 'date')))->subDay()->toDateString(),
+            'new_amount' => $newAmount,
+            'rows' => count($before),
+            'matches_statement' => is_numeric($printedOpening) ? abs(round((float) $printedOpening, 2) - $newAmount) < 0.005 : null,
         ];
     }
 
@@ -236,8 +336,8 @@ class StatementImport
      * Dated the day before the statement's first row.
      *
      * - can_add: the account has no opening transaction and nothing dated
-     *   before the statement, so it can start from this balance (only above
-     *   zero). Null when no account was chosen.
+     *   before the statement, so it can start from this balance (overdrawn
+     *   included). Null when no account was chosen.
      * - account_balance / difference: when the account has transactions dated
      *   before the statement, its balance on that date and how far the statement is from it
      *   (statement minus account). Null otherwise.
@@ -276,7 +376,7 @@ class StatementImport
             // balance) already starts the account: nothing to add or compare.
             $hasOpening = $account->transactions()->where('type', 'opening')->exists();
 
-            return [...$result, 'can_add' => ! $hasOpening && $amount > 0];
+            return [...$result, 'can_add' => ! $hasOpening && $amount != 0.0];
         }
 
         $balance = $account->balanceBefore(min($dates));

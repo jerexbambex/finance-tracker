@@ -207,3 +207,19 @@ test('a later statement is checked against the account balance, and the gap adju
 
     expect($this->account->fresh()->balance)->toEqual(130.50);
 });
+
+test('rows from before the opening balance can move it back', function () {
+    $this->account->transactions()->create(['user_id' => $this->user->id, 'type' => 'opening', 'amount' => 500, 'currency' => 'NGN', 'description' => 'Opening balance', 'transaction_date' => '2026-12-09']);
+    $csv = fn () => UploadedFile::fake()->createWithContent('bank.csv', "Date,Description,Amount\n2026-11-02,Coffee,-4.50\n");
+    $id = apiUpload($csv());
+
+    $this->postJson("/api/v1/statements/{$id}/preview", ['accountId' => $this->account->id])
+        ->assertOk()
+        ->assertJsonPath('data.openingShift', ['date' => '2026-12-09', 'amount' => 500, 'newDate' => '2026-11-01', 'newAmount' => 504.5, 'rows' => 1, 'matchesStatement' => null]);
+
+    $this->postJson("/api/v1/statements/{$id}/import", ['accountId' => $this->account->id, 'moveOpening' => true])
+        ->assertOk()
+        ->assertJsonPath('data.openingMoved', ['date' => '2026-11-01', 'amount' => 504.5]);
+
+    expect($this->account->fresh()->balance)->toEqual(500.0);
+});

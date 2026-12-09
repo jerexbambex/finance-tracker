@@ -177,6 +177,8 @@ class TransactionController extends Controller
     public function edit(Transaction $transaction)
     {
         $this->authorize('update', $transaction);
+        // The income/expense form would turn it into one; it only corrects a balance.
+        abort_if($transaction->type === 'adjustment', 403, 'Balance adjustments cannot be edited. Delete it instead.');
 
         $accounts = auth()->user()->accounts()->where('is_active', true)->get();
         $categories = Category::where(function ($q) {
@@ -197,6 +199,7 @@ class TransactionController extends Controller
         // Transfers are managed only through TransferController (paired legs);
         // the generic path must not create or convert one-sided transfers.
         abort_if($transaction->type === 'transfer', 403, 'Transfers cannot be edited here.');
+        abort_if($transaction->type === 'adjustment', 403, 'Balance adjustments cannot be edited. Delete it instead.');
 
         $validated = $request->validate([
             'account_id' => ['required', $this->ownedAccountExists()],

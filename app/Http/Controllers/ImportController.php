@@ -59,7 +59,7 @@ class ImportController extends Controller
             throw ValidationException::withMessages(['file' => 'This statement is still being read. Wait for the preview, then import.']);
         }
 
-        ['imported' => $imported, 'skipped' => $skipped, 'categorized' => $categorized, 'opening_balance' => $opening, 'balance_adjustment' => $adjustment, 'errors' => $errors] = $result;
+        ['imported' => $imported, 'skipped' => $skipped, 'categorized' => $categorized, 'opening_balance' => $opening, 'balance_adjustment' => $adjustment, 'opening_moved' => $moved, 'errors' => $errors] = $result;
 
         $message = "Imported {$imported} transaction".($imported !== 1 ? 's' : '');
         if ($opening !== null) {
@@ -67,6 +67,9 @@ class ImportController extends Controller
         }
         if ($adjustment !== null) {
             $message .= ' and a balance adjustment';
+        }
+        if ($moved !== null) {
+            $message .= ' and moved the opening balance back';
         }
         if ($categorized > 0) {
             $message .= " ({$categorized} auto-categorized)";
@@ -79,7 +82,7 @@ class ImportController extends Controller
         }
 
         return to_route('import.index')
-            ->with($imported > 0 || $opening !== null || $adjustment !== null || $errors === [] ? 'success' : 'error', $message)
+            ->with($imported > 0 || $opening !== null || $adjustment !== null || $moved !== null || $errors === [] ? 'success' : 'error', $message)
             ->with('importErrors', array_slice($errors, 0, self::MAX_ERRORS_SHOWN));
     }
 
@@ -98,6 +101,7 @@ class ImportController extends Controller
             'auto_categorize' => 'sometimes|boolean',
             'add_opening_balance' => 'sometimes|boolean',
             'adjust_balance' => 'sometimes|boolean',
+            'move_opening' => 'sometimes|boolean',
             'mapping' => 'sometimes|array',
             'mapping.*' => 'nullable|integer|min:0',
         ]);
@@ -118,6 +122,7 @@ class ImportController extends Controller
             'auto_categorize' => $request->boolean('auto_categorize', true),
             'add_opening_balance' => $request->boolean('add_opening_balance'),
             'adjust_balance' => $request->boolean('adjust_balance'),
+            'move_opening' => $request->boolean('move_opening'),
             'password' => $request->input('password'),
             'retry' => $request->boolean('retry'),
         ], fn ($value) => $value !== null);

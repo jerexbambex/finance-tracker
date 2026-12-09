@@ -243,6 +243,7 @@ const TYPE_LABEL: Record<string, string> = {
     expense: 'Expense',
     transfer: 'Transfer',
     opening: 'Opening balance',
+    adjustment: 'Balance adjustment',
 };
 
 export function TransactionsTableWidget({

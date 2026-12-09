@@ -34,6 +34,7 @@ class StatementOptionsRequest extends FormRequest
             'autoCategorize' => ['sometimes', 'boolean'],
             'addOpeningBalance' => ['sometimes', 'boolean'],
             'adjustBalance' => ['sometimes', 'boolean'],
+            'moveOpening' => ['sometimes', 'boolean'],
             'password' => ['nullable', 'string', 'max:255'],
             'retry' => ['sometimes', 'boolean'],
         ];
@@ -49,6 +50,7 @@ class StatementOptionsRequest extends FormRequest
             'positiveIsExpense' => 'positive_is_expense', 'autoCategorize' => 'auto_categorize',
             'addOpeningBalance' => 'add_opening_balance',
             'adjustBalance' => 'adjust_balance',
+            'moveOpening' => 'move_opening',
             'password' => 'password', 'retry' => 'retry',
         ];
 

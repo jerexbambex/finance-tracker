@@ -54,17 +54,36 @@ class Transaction extends Model implements HasMedia
     }
 
     /**
+     * Types that only set or correct an account's balance: they never count
+     * as income or spending in reports and budgets.
+     */
+    public const BALANCE_TYPES = ['opening', 'adjustment'];
+
+    /**
+     * SQL conditions for a row that adds to / takes from its account's
+     * balance, matching signedBalanceDelta. Amounts are stored unsigned, so
+     * the sign comes from the type and transfer_direction.
+     */
+    public const SQL_MONEY_IN = "(type = 'income' OR (type IN ('opening', 'adjustment') AND (transfer_direction IS NULL OR transfer_direction <> 'out')) OR (type = 'transfer' AND transfer_direction = 'in'))";
+
+    public const SQL_MONEY_OUT = "(type = 'expense' OR (type IN ('opening', 'adjustment') AND transfer_direction = 'out') OR (type = 'transfer' AND (transfer_direction IS NULL OR transfer_direction <> 'in')))";
+
+    /**
      * Signed effect (in cents) a transaction of this shape has on its
-     * account's balance: income/opening add, expense subtracts, transfer
-     * uses its leg direction. This is the single source of truth for that
-     * rule — TransactionObserver applies it live, NetWorthReconstructor
-     * replays it over history, and they must never disagree.
+     * account's balance: income adds, expense subtracts. transfer_direction
+     * gives the sign of the rest: a transfer leg adds when it is 'in'; an
+     * opening balance or adjustment adds unless it is 'out' (an overdrawn
+     * opening, a downward correction). This is the single source of truth
+     * for that rule — TransactionObserver applies it live,
+     * NetWorthReconstructor replays it over history, SQL_MONEY_IN/OUT sum it
+     * in the database, and they must never disagree.
      */
     public static function signedBalanceDelta(?string $type, ?string $transferDirection, int $cents): int
     {
         return match ($type) {
-            'income', 'opening' => $cents,
+            'income' => $cents,
             'expense' => -$cents,
+            'opening', 'adjustment' => $transferDirection === 'out' ? -$cents : $cents,
             'transfer' => $transferDirection === 'in' ? $cents : -$cents,
             default => 0,
         };

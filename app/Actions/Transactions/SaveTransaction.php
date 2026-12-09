@@ -44,6 +44,9 @@ class SaveTransaction
         $fields = collect($data)
             ->only(['account_id', 'category_id', 'type', 'amount', 'description', 'transaction_date', 'notes'])
             ->put('currency', $account->currency)
+            // Saved as income or spending, whose sign is the type: a direction
+            // left from an opening balance would mean nothing.
+            ->put('transfer_direction', null)
             ->all();
 
         // Atomic: the row, the observer's balance change, splits and tags commit together.
