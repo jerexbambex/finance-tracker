@@ -1151,20 +1151,23 @@ export default function Index({
                                                                 View details
                                                             </Link>
                                                         </DropdownMenuItem>
+                                                        {/* Transfers and adjustments can't be edited: the income/expense form would turn them into income or spending. */}
                                                         {tx.type !==
-                                                            'adjustment' && (
-                                                            <DropdownMenuItem
-                                                                asChild
-                                                            >
-                                                                <Link
-                                                                    href={`/transactions/${tx.id}/edit`}
-                                                                    className="cursor-pointer"
+                                                            'adjustment' &&
+                                                            tx.type !==
+                                                                'transfer' && (
+                                                                <DropdownMenuItem
+                                                                    asChild
                                                                 >
-                                                                    <Pencil className="mr-2 h-4 w-4 text-muted-foreground" />
-                                                                    Edit
-                                                                </Link>
-                                                            </DropdownMenuItem>
-                                                        )}
+                                                                    <Link
+                                                                        href={`/transactions/${tx.id}/edit`}
+                                                                        className="cursor-pointer"
+                                                                    >
+                                                                        <Pencil className="mr-2 h-4 w-4 text-muted-foreground" />
+                                                                        Edit
+                                                                    </Link>
+                                                                </DropdownMenuItem>
+                                                            )}
                                                         <DropdownMenuItem
                                                             asChild
                                                         >

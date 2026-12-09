@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Transaction;
 use App\Models\User;
 
 /**
@@ -45,8 +46,8 @@ class OnboardingChecklist
                 'id' => 'transaction',
                 'title' => 'Record your spending',
                 'description' => 'Add a transaction, or upload a statement from your bank (PDF, Excel or CSV).',
-                // Opening balances are created with the account, so they don't count.
-                'done' => $user->transactions()->where('type', '!=', 'opening')->exists(),
+                // Opening balances and adjustments only set a balance, so they don't count.
+                'done' => $user->transactions()->whereNotIn('type', Transaction::BALANCE_TYPES)->exists(),
                 'href' => '/transactions/create',
                 'action' => 'Add transaction',
                 'secondary' => ['href' => '/import/transactions', 'action' => 'Upload statement'],
