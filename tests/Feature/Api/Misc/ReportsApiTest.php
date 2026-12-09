@@ -4,6 +4,7 @@ use App\Models\Account;
 use App\Models\Transaction;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
+use Spatie\LaravelPdf\Facades\Pdf;
 
 beforeEach(function () {
     $this->travelTo('2026-12-08 12:00:00');
@@ -68,4 +69,22 @@ test('all of the user\'s data downloads as JSON', function () {
     expect($json['user']['email'])->toBe($this->user->email)
         ->and($json['accounts'])->toHaveCount(1)
         ->and($json['transactions'][0]['description'])->toBe('Shoprite');
+});
+
+test('exports sign opening balances and adjustments by their direction', function () {
+    apiReportTxn(['type' => 'adjustment', 'transfer_direction' => 'out', 'amount' => 57.53, 'description' => 'Balance adjustment', 'transaction_date' => '2026-12-03']);
+    apiReportTxn(['type' => 'opening', 'amount' => 1200, 'description' => 'Opening balance', 'transaction_date' => '2026-12-01']);
+
+    $csv = $this->get('/api/v1/exports/transactions')->assertOk()->streamedContent();
+    expect($csv)->toContain('Adjustment,GTBank,Uncategorized,"Balance adjustment",-57.53')
+        ->and($csv)->toContain('Opening,GTBank,Uncategorized,"Opening balance","1,200.00"');
+
+    Pdf::fake();
+    $this->get('/api/v1/exports/statement?dateFrom=2026-12-01&dateTo=2026-12-31')->assertOk();
+    Pdf::assertRespondedWithPdf(function ($pdf) {
+        $html = view($pdf->viewName, $pdf->viewData)->render();
+
+        return preg_match('/class="num neg">-[^<]*57\.53</', $html) === 1
+            && preg_match('/class="num pos">\+[^<]*1,200\.00</', $html) === 1;
+    });
 });

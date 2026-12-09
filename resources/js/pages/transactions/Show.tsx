@@ -44,7 +44,7 @@ interface Media {
 
 interface Transaction {
   id: string;
-  type: 'income' | 'expense' | 'transfer' | 'opening' | string;
+  type: 'income' | 'expense' | 'transfer' | 'opening' | 'adjustment' | string;
   transfer_direction?: 'in' | 'out' | null;
   amount: number;
   description: string;
@@ -87,15 +87,21 @@ export default function Show({ transaction }: Props) {
 
   const currency = transaction.currency || transaction.account.currency || 'USD';
   const isTransfer = transaction.type === 'transfer';
-  // Same rule as the account balance: expenses and outgoing transfer legs reduce it.
-  const outgoing = transaction.type === 'expense' || (isTransfer && transaction.transfer_direction !== 'in');
+  // Same rule as the account balance (Transaction::signedBalanceDelta).
+  const isBalance = transaction.type === 'opening' || transaction.type === 'adjustment';
+  const outgoing =
+    transaction.type === 'expense' ||
+    (isTransfer && transaction.transfer_direction !== 'in') ||
+    (isBalance && transaction.transfer_direction === 'out');
   const typeLabel = isTransfer
     ? transaction.transfer_direction === 'in'
       ? 'Transfer in'
       : 'Transfer out'
     : transaction.type === 'opening'
       ? 'Opening balance'
-      : transaction.type === 'income'
+      : transaction.type === 'adjustment'
+        ? 'Balance adjustment'
+        : transaction.type === 'income'
         ? 'Income'
         : 'Expense';
   const TypeIcon = isTransfer ? ArrowLeftRight : outgoing ? ArrowUpRight : ArrowDownLeft;
@@ -188,12 +194,15 @@ export default function Show({ transaction }: Props) {
                 </Link>
               </Button>
             )}
-            <Button asChild size="sm" className="h-8 gap-1.5 rounded-lg">
-              <Link href={`/transactions/${transaction.id}/edit`}>
-                <Pencil className="h-4 w-4" />
-                Edit
-              </Link>
-            </Button>
+            {/* An adjustment only corrects the balance; the income/expense form would turn it into one. Delete it instead. */}
+            {transaction.type !== 'adjustment' && (
+              <Button asChild size="sm" className="h-8 gap-1.5 rounded-lg">
+                <Link href={`/transactions/${transaction.id}/edit`}>
+                  <Pencil className="h-4 w-4" />
+                  Edit
+                </Link>
+              </Button>
+            )}
             <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={handleDelete} aria-label="Delete transaction">
               <Trash2 className="h-4 w-4" />
             </Button>

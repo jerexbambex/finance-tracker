@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Category;
+use App\Models\Transaction;
 use App\Models\User;
 
 /**
@@ -38,7 +39,7 @@ class GlobalSearch
             ->whereRaw("description LIKE ? ESCAPE '\\'", [$like])
             ->latest('transaction_date')
             ->limit(self::PER_TYPE_LIMIT)
-            ->get(['id', 'description', 'amount', 'currency', 'transaction_date', 'type'])
+            ->get(['id', 'description', 'amount', 'currency', 'transaction_date', 'type', 'transfer_direction'])
             ->map(fn ($t) => [
                 'id' => $t->id,
                 'label' => $t->description,
@@ -46,6 +47,8 @@ class GlobalSearch
                 'amount' => $t->amount,
                 'currency' => $t->currency,
                 'type' => $t->type,
+                // Amounts are unsigned: whether this one took money out of its account.
+                'outgoing' => Transaction::signedBalanceDelta($t->type, $t->transfer_direction, 1) < 0,
             ]);
 
         $accounts = $user->accounts()

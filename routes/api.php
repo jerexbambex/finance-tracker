@@ -72,6 +72,7 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
 // Finance data: signed in, with a verified email, as on the web.
 Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function () {
     Route::apiResource('accounts', AccountController::class);
+    Route::put('/accounts/{account}/opening-balance', [AccountController::class, 'openingBalance'])->name('accounts.opening-balance');
     Route::apiResource('categories', CategoryController::class)->except('show');
 
     Route::get('/transactions/suggest-category', [TransactionController::class, 'suggestCategory'])

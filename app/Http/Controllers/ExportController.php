@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Currency;
 use App\Models\GoalContribution;
 use App\Models\Tag;
+use App\Models\Transaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
@@ -50,6 +51,7 @@ class ExportController extends Controller
                     'categories.name as category_name',
                     'transactions.description',
                     'transactions.amount',
+                    'transactions.transfer_direction',
                 ]),
             $request,
         );
@@ -69,7 +71,10 @@ class ExportController extends Controller
                     $row->account_name,
                     $row->category_name ?? 'Uncategorized',
                     $row->description,
-                    number_format($row->amount / 100, 2),
+                    // Unsigned, as the type says which way it went; an opening balance or
+                    // adjustment can go either way, so a downward one is written negative.
+                    (in_array($row->type, Transaction::BALANCE_TYPES, true) && $row->transfer_direction === 'out' ? '-' : '')
+                        .number_format($row->amount / 100, 2),
                 ]);
 
                 // Flush periodically so the connection stays alive on huge exports

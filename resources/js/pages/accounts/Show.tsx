@@ -66,7 +66,19 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
 
 /** Matches Transaction::signedBalanceDelta: what the row did to this balance. */
 function isOutgoing(t: Transaction) {
-  return t.type === 'expense' || (t.type === 'transfer' && t.transfer_direction !== 'in');
+  return (
+    t.type === 'expense' ||
+    (t.type === 'transfer' && t.transfer_direction !== 'in') ||
+    ((t.type === 'opening' || t.type === 'adjustment') && t.transfer_direction === 'out')
+  );
+}
+
+/** What the row is, under its description: its category, or what kind of row it is. */
+function rowLabel(t: Transaction) {
+  if (t.type === 'transfer') return 'Transfer';
+  if (t.type === 'opening') return 'Opening balance';
+  if (t.type === 'adjustment') return 'Balance adjustment';
+  return t.category?.name || 'Uncategorized';
 }
 
 function formatDate(value: string) {
@@ -282,7 +294,7 @@ export default function Show({ account, monthStats }: Props) {
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium text-foreground">{t.description}</span>
                             <span className="block truncate text-xs text-muted-foreground">
-                              {t.type === 'transfer' ? 'Transfer' : t.category?.name || 'Uncategorized'}
+                              {rowLabel(t)}
                             </span>
                           </span>
                           <span className="shrink-0 text-right">

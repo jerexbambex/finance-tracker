@@ -99,7 +99,11 @@ export default function Create({ currencies = [], defaultCurrency }: Props) {
                   placeholder="0.00"
                   className={`mt-1.5 h-10 font-mono text-sm rounded-xl bg-background/80 ${errors.balance ? 'border-destructive' : 'border-border/70'}`}
                 />
-                {errors.balance && <p className="text-destructive text-xs mt-1">{errors.balance}</p>}
+                {errors.balance ? (
+                  <p className="text-destructive text-xs mt-1">{errors.balance}</p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-muted-foreground">Use a minus for an overdraft or what you owe on a card.</p>
+                )}
               </div>
 
               <div>

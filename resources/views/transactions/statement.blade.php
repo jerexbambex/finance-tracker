@@ -80,8 +80,10 @@
                 @foreach ($transactions as $t)
                     @php
                         $currency = $t->account->currency ?? 'USD';
-                        $sign = $t->type === 'expense' ? '-' : ($t->type === 'income' ? '+' : '');
-                        $amtClass = $t->type === 'expense' ? 'neg' : ($t->type === 'income' ? 'pos' : 'muted');
+                        // Transfers stay unsigned and muted: they move money between the user's own accounts.
+                        $delta = \App\Models\Transaction::signedBalanceDelta($t->type, $t->transfer_direction, 1);
+                        $sign = $t->type === 'transfer' ? '' : ($delta < 0 ? '-' : '+');
+                        $amtClass = $t->type === 'transfer' ? 'muted' : ($delta < 0 ? 'neg' : 'pos');
                     @endphp
                     <tr>
                         <td>{{ $t->transaction_date->format('M j, Y') }}</td>

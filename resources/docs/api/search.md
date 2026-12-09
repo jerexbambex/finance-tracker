@@ -7,7 +7,7 @@ Finds the user's transactions, accounts, budgets, goals and categories whose nam
   "success": true,
   "data": {
     "transactions": [
-      { "id": "8c2f…", "label": "Shoprite Lekki", "meta": "Dec 3, 2026", "amount": 4500, "currency": "NGN", "type": "expense" }
+      { "id": "8c2f…", "label": "Shoprite Lekki", "meta": "Dec 3, 2026", "amount": 4500, "currency": "NGN", "type": "expense", "outgoing": true }
     ],
     "accounts": [
       { "id": "c0b1…", "label": "GTBank Savings", "meta": "Savings", "amount": 254300.5, "currency": "NGN" }
@@ -21,7 +21,7 @@ Finds the user's transactions, accounts, budgets, goals and categories whose nam
 }
 ```
 
-`label` is the thing's name and `meta` is a short line to show under it. Open the result with the matching endpoint, for example [`GET /transactions/{id}`](/docs/api/transactions).
+`label` is the thing's name and `meta` is a short line to show under it. A transaction's `amount` is never negative; `outgoing` says whether it took money out of its account (spending, a transfer out, a downward balance adjustment). Open the result with the matching endpoint, for example [`GET /transactions/{id}`](/docs/api/transactions).
 
 ## Saved filters
 

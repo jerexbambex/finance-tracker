@@ -598,7 +598,7 @@ test('the next statement is checked against the account balance and matches', fu
         ->assertJsonPath('opening_balance', ['amount' => 2483.74, 'date' => '2026-11-11', 'can_add' => false, 'account_balance' => 2483.74, 'difference' => 0]);
 });
 
-test('a gap between the account and the statement is shown, and adjusted on request, once', function (float $printed, string $type) {
+test('a gap between the account and the statement is shown, and adjusted on request, once', function (float $printed, ?string $direction) {
     $account = accountWithNovember();
     $pdf = storedPdf($account, $printed, decemberRows(), 'december');
     $import = fn (bool $adjust) => $this->actingAs($account->user)
@@ -612,7 +612,9 @@ test('a gap between the account and the statement is shown, and adjusted on requ
     $import(true)->assertSessionHas('success', 'Imported 1 transaction and a balance adjustment');
 
     $adjustment = Transaction::where('account_id', $account->id)->where('description', 'Balance adjustment')->sole();
-    expect($adjustment->type)->toBe($type)
+    expect($adjustment->type)->toBe('adjustment')
+        ->and($adjustment->transfer_direction)->toBe($direction)
+        ->and($adjustment->amount)->toEqual(abs(round($printed - 2483.74, 2)))
         ->and($adjustment->category_id)->toBeNull()
         ->and(substr((string) $adjustment->transaction_date, 0, 10))->toBe('2026-11-11')
         // The account now follows the statement: its opening, less December's groceries.
@@ -625,8 +627,8 @@ test('a gap between the account and the statement is shown, and adjusted on requ
     $import(true);
     expect(Transaction::where('account_id', $account->id)->where('description', 'Balance adjustment')->count())->toBe(1);
 })->with([
-    'statement higher' => [2541.27, 'income'],
-    'statement lower' => [2400.00, 'expense'],
+    'statement higher' => [2541.27, null],
+    'statement lower' => [2400.00, 'out'],
 ]);
 
 test('a gap is left alone unless the adjustment is asked for', function () {
@@ -637,4 +639,176 @@ test('a gap is left alone unless the adjustment is asked for', function () {
 
     expect(Transaction::where('account_id', $account->id)->where('description', 'Balance adjustment')->exists())->toBeFalse()
         ->and($account->fresh()->balance)->toEqual(2400.00);
+});
+
+test('an overdrawn statement can start an empty account below zero', function () {
+    $account = statementAccount();
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf = storedPdf($account, -250.00, openingRows()), 'account_id' => $account->id])
+        ->assertJsonPath('opening_balance.can_add', true);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'add_opening_balance' => true]);
+
+    $opening = Transaction::where('account_id', $account->id)->where('type', 'opening')->sole();
+    expect($opening->amount)->toEqual(250.00)
+        ->and($opening->transfer_direction)->toBe('out')
+        // -250.00 - 174.00 + 1659.31
+        ->and($account->fresh()->balance)->toEqual(1235.31)
+        ->and($account->fresh()->balanceBefore('2026-10-13'))->toEqual(-250.00);
+});
+
+test('balance adjustments stay out of income and spending', function () {
+    $account = accountWithNovember();
+    $this->actingAs($account->user)->post(route('import.transactions'), [
+        'file' => storedPdf($account, 2541.27, decemberRows(), 'december'),
+        'account_id' => $account->id,
+        'adjust_balance' => true,
+    ]);
+
+    $income = $account->user->transactions()->where('type', 'income')->sum('amount') / 100;
+    expect($income)->toEqual(1659.31)
+        ->and($account->moneyInOut('2026-11-01', '2026-11-30'))->toEqual(['in' => 57.53, 'out' => 83.74]);
+});
+
+// ── Opening balance dated after the rows ───────────────────────────────────
+
+/** Opened on Dec 9 with the balance it had that day. */
+function accountOpenedLater(float $balance = 2483.74): Account
+{
+    $account = statementAccount();
+    $account->transactions()->create(['user_id' => $account->user_id, 'type' => 'opening', 'amount' => $balance, 'currency' => 'NGN', 'description' => 'Opening balance', 'transaction_date' => '2026-12-09']);
+
+    return $account->fresh();
+}
+
+test('rows from before the opening balance move it back, keeping the balance', function () {
+    $account = accountOpenedLater();
+    $pdf = storedPdf($account, 998.43, openingRows());
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertJsonPath('opening_shift', [
+            'date' => '2026-12-09',
+            'amount' => 2483.74,
+            'new_date' => '2026-10-12',
+            'new_amount' => 998.43,
+            'rows' => 2,
+            'matches_statement' => true,
+        ]);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $pdf, 'account_id' => $account->id, 'move_opening' => true])
+        ->assertSessionHas('success', 'Imported 2 transactions and moved the opening balance back');
+
+    $opening = Transaction::where('account_id', $account->id)->where('type', 'opening')->sole();
+    expect(substr((string) $opening->transaction_date, 0, 10))->toBe('2026-10-12')
+        ->and($opening->amount)->toEqual(998.43)
+        // Unchanged: the rows were already part of the balance it was opened with.
+        ->and($account->fresh()->balance)->toEqual(2483.74);
+
+    // Nothing left to move on a second look.
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $pdf, 'account_id' => $account->id])
+        ->assertJsonPath('opening_shift', null);
+});
+
+test('without moving the opening balance, older rows are added on top of it', function () {
+    $account = accountOpenedLater();
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => storedPdf($account, 998.43, openingRows()), 'account_id' => $account->id]);
+
+    expect($account->fresh()->balance)->toEqual(3969.05);
+});
+
+test('a moved opening balance can go below zero, or away', function (float $balance, ?float $amount, ?string $direction) {
+    $account = accountOpenedLater($balance);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => storedPdf($account, null, openingRows()), 'account_id' => $account->id, 'move_opening' => true]);
+
+    $opening = Transaction::where('account_id', $account->id)->where('type', 'opening')->first();
+    expect($opening?->amount)->toEqual($amount)
+        ->and($opening?->transfer_direction)->toBe($direction)
+        ->and($account->fresh()->balance)->toEqual($balance);
+})->with([
+    'below zero' => [1000.00, 485.31, 'out'],
+    'to nothing' => [1485.31, null, null],
+]);
+
+test('the opening balance is not moved when something else predates it', function () {
+    $account = accountOpenedLater();
+    Transaction::factory()->for($account)->create(['user_id' => $account->user_id, 'type' => 'expense', 'amount' => 10, 'transaction_date' => '2026-11-01']);
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => storedPdf($account, 998.43, openingRows()), 'account_id' => $account->id])
+        ->assertJsonPath('opening_shift', null);
+});
+
+test('CSV rows from before the opening balance can move it too', function () {
+    $account = accountOpenedLater(500);
+    $csv = fn () => UploadedFile::fake()->createWithContent('bank.csv', "Date,Description,Amount\n2026-11-02,Coffee,-4.50\n2026-12-10,Lunch,-12.00\n");
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $csv(), 'account_id' => $account->id])
+        ->assertJsonPath('opening_shift.new_amount', 504.5)
+        ->assertJsonPath('opening_shift.rows', 1)
+        ->assertJsonPath('opening_shift.matches_statement', null);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $csv(), 'account_id' => $account->id, 'move_opening' => true]);
+
+    // Only the row after the opening balance changes it.
+    expect($account->fresh()->balance)->toEqual(488.00);
+});
+
+// ── Ledger rules ────────────────────────────────────────────────────────────
+
+test('the balance computed in SQL agrees with the stored balance for every type', function () {
+    $account = statementAccount();
+    $make = fn (string $type, float $amount, ?string $direction = null) => Transaction::factory()->for($account)->create([
+        'user_id' => $account->user_id, 'type' => $type, 'amount' => $amount, 'transfer_direction' => $direction, 'transaction_date' => '2026-10-01',
+    ]);
+    $make('opening', 100);
+    $make('opening', 30, 'out');
+    $make('adjustment', 12.5);
+    $make('adjustment', 2.25, 'out');
+    $make('income', 40);
+    $make('expense', 15);
+    $make('transfer', 20, 'in');
+    $make('transfer', 5, 'out');
+
+    // 100 - 30 + 12.50 - 2.25 + 40 - 15 + 20 - 5
+    expect($account->fresh()->balance)->toEqual(120.25)
+        ->and($account->fresh()->balanceBefore('2026-10-02'))->toEqual(120.25)
+        ->and($account->moneyInOut('2026-10-01', '2026-10-01 23:59:59'))->toEqual(['in' => 172.5, 'out' => 52.25]);
+});
+
+test('the web pages refuse to edit a balance adjustment', function () {
+    $account = statementAccount();
+    $adjustment = Transaction::factory()->for($account)->create(['user_id' => $account->user_id, 'type' => 'adjustment', 'amount' => 5]);
+
+    $this->actingAs($account->user)->get(route('transactions.edit', $adjustment))->assertForbidden();
+    $this->actingAs($account->user)->put(route('transactions.update', $adjustment), [
+        'account_id' => $account->id, 'type' => 'income', 'amount' => 5, 'description' => 'x', 'transaction_date' => '2026-10-01',
+    ])->assertForbidden();
+});
+
+test('rows on the opening balance day are part of it too', function () {
+    // Moved once already: the balance at the end of Oct 31 was 504.50.
+    $account = accountOpenedLater(504.50);
+    Transaction::where('account_id', $account->id)->where('type', 'opening')->update(['transaction_date' => '2026-10-31']);
+    $csv = fn () => UploadedFile::fake()->createWithContent('bank.csv', "Date,Description,Amount\n2026-10-20,Rent,-100\n2026-10-31,Snack,-7\n");
+
+    $this->actingAs($account->user)
+        ->post(route('import.preview'), ['file' => $csv(), 'account_id' => $account->id])
+        ->assertJsonPath('opening_shift.rows', 2)
+        ->assertJsonPath('opening_shift.new_amount', 611.5);
+
+    $this->actingAs($account->user)
+        ->post(route('import.transactions'), ['file' => $csv(), 'account_id' => $account->id, 'move_opening' => true]);
+
+    expect($account->fresh()->balance)->toEqual(504.50);
 });

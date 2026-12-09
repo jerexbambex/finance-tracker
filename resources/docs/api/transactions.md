@@ -1,4 +1,6 @@
-A transaction is money in (`income`) or out (`expense`) of one account. Two other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)) and `opening` (an account's opening balance).
+A transaction is money in (`income`) or out (`expense`) of one account. Three other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)), `opening` (an account's opening balance) and `adjustment` (a correction booked when a statement is imported, see [Statements](/docs/api/statements)).
+
+`amount` is never negative. For `transfer`, `opening` and `adjustment`, `transferDirection` gives the sign: a transfer leg adds to the balance when it is `in`; an opening balance or adjustment adds unless it is `out` (an overdrawn opening balance, a downward correction). `opening` and `adjustment` only set the balance: they never count as income or spending.
 
 Adding, editing or deleting a transaction updates the account's balance straight away, and checks the user's budgets: going over one sends the same alert as on the web.
 
@@ -42,7 +44,7 @@ A page of the user's transactions, newest first. See [Pagination](/docs/api/resp
 | Query | |
 |---|---|
 | `accountId`, `categoryId` | Only this account or category |
-| `type` | `income`, `expense`, `transfer` or `opening` |
+| `type` | `income`, `expense`, `transfer`, `opening` or `adjustment` |
 | `currency` | 3-letter code |
 | `dateFrom`, `dateTo` | Inclusive, `YYYY-MM-DD` |
 | `search` | Part of the description |
@@ -94,7 +96,7 @@ One transaction.
 
 Same fields as creating. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. A new `receipt` replaces the old one.
 
-Moving a transaction to another account moves its effect on the balances too. Transfers can't be edited here and answer `403`.
+Moving a transaction to another account moves its effect on the balances too. Transfers, opening balances and balance adjustments can't be edited here and answer `403`. Set an opening balance with [`PUT /accounts/{id}/opening-balance`](/docs/api/accounts); delete an adjustment instead.
 
 ### DELETE /transactions/{id}
 

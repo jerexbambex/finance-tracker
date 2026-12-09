@@ -44,9 +44,17 @@ class FindTransactions extends FinanceTool
             ->when($data['category_id'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
             ->when($data['search'] ?? null, fn ($q, $s) => $q->where('description', 'like', '%'.addcslashes($s, '%_\\').'%'));
 
-        $totals = (clone $query)->selectRaw('currency, type, count(*) as n, sum(amount) as total')
-            ->groupBy('currency', 'type')->get()
-            ->map(fn ($r) => ['currency' => $r->currency, 'type' => $r->type, 'count' => (int) $r->n, 'total' => $r->total / 100]);
+        // Split by direction too: amounts are unsigned, and transfers, opening
+        // balances and adjustments go either way.
+        $totals = (clone $query)->selectRaw('currency, type, transfer_direction, count(*) as n, sum(amount) as total')
+            ->groupBy('currency', 'type', 'transfer_direction')->get()
+            ->map(fn ($r) => array_filter([
+                'currency' => $r->currency,
+                'type' => $r->type,
+                'direction' => $r->transfer_direction,
+                'count' => (int) $r->n,
+                'total' => $r->total / 100,
+            ], fn ($v) => $v !== null));
 
         $transactions = $query->with(['account:id,name', 'category:id,name'])
             ->orderByDesc('transaction_date')->orderByDesc('created_at')
@@ -57,6 +65,8 @@ class FindTransactions extends FinanceTool
                 'date' => $t->transaction_date->toDateString(),
                 'description' => $t->description,
                 'type' => $t->type,
+                // Amounts are unsigned: 'out' is money leaving (a transfer out, a downward adjustment).
+                'direction' => $t->transfer_direction,
                 'amount' => (float) $t->amount,
                 'currency' => $t->currency,
                 'account' => $t->account?->name,

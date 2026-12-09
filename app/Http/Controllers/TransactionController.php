@@ -177,6 +177,12 @@ class TransactionController extends Controller
     public function edit(Transaction $transaction)
     {
         $this->authorize('update', $transaction);
+        // The income/expense form would turn it into one; it only corrects a balance.
+        abort_if($transaction->type === 'adjustment', 403, 'Balance adjustments cannot be edited. Delete it instead.');
+        // An opening balance is set on its account's page.
+        if ($transaction->type === 'opening') {
+            return redirect()->route('accounts.edit', $transaction->account_id);
+        }
 
         $accounts = auth()->user()->accounts()->where('is_active', true)->get();
         $categories = Category::where(function ($q) {
@@ -197,6 +203,8 @@ class TransactionController extends Controller
         // Transfers are managed only through TransferController (paired legs);
         // the generic path must not create or convert one-sided transfers.
         abort_if($transaction->type === 'transfer', 403, 'Transfers cannot be edited here.');
+        abort_if($transaction->type === 'adjustment', 403, 'Balance adjustments cannot be edited. Delete it instead.');
+        abort_if($transaction->type === 'opening', 403, 'Opening balances are set on the account.');
 
         $validated = $request->validate([
             'account_id' => ['required', $this->ownedAccountExists()],

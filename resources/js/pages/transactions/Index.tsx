@@ -115,11 +115,14 @@ const TYPE_LABEL: Record<string, string> = {
     expense: 'Expense',
     transfer: 'Transfer',
     opening: 'Opening balance',
+    adjustment: 'Balance adjustment',
 };
 
+/** Same rule as the server's Transaction::signedBalanceDelta. */
 const signed = (tx: Transaction) =>
     tx.type === 'income' ||
-    tx.type === 'opening' ||
+    ((tx.type === 'opening' || tx.type === 'adjustment') &&
+        tx.transfer_direction !== 'out') ||
     (tx.type === 'transfer' && tx.transfer_direction === 'in')
         ? tx.amount
         : -tx.amount;
@@ -1148,17 +1151,20 @@ export default function Index({
                                                                 View details
                                                             </Link>
                                                         </DropdownMenuItem>
-                                                        <DropdownMenuItem
-                                                            asChild
-                                                        >
-                                                            <Link
-                                                                href={`/transactions/${tx.id}/edit`}
-                                                                className="cursor-pointer"
+                                                        {tx.type !==
+                                                            'adjustment' && (
+                                                            <DropdownMenuItem
+                                                                asChild
                                                             >
-                                                                <Pencil className="mr-2 h-4 w-4 text-muted-foreground" />
-                                                                Edit
-                                                            </Link>
-                                                        </DropdownMenuItem>
+                                                                <Link
+                                                                    href={`/transactions/${tx.id}/edit`}
+                                                                    className="cursor-pointer"
+                                                                >
+                                                                    <Pencil className="mr-2 h-4 w-4 text-muted-foreground" />
+                                                                    Edit
+                                                                </Link>
+                                                            </DropdownMenuItem>
+                                                        )}
                                                         <DropdownMenuItem
                                                             asChild
                                                         >

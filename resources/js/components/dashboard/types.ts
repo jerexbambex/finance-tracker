@@ -70,11 +70,17 @@ export interface Subscription {
     status: 'active' | 'due_soon' | 'overdue' | 'paused';
 }
 
-/** Signed amount as it affects the account: income and inbound transfers are positive. */
+/**
+ * Signed amount as it affects the account, the same rule as the server's
+ * Transaction::signedBalanceDelta: income and inbound transfers add; an
+ * opening balance or adjustment adds unless its direction is 'out'.
+ */
 export function signedAmount(
     tx: Pick<DashboardTransaction, 'type' | 'amount' | 'transfer_direction'>,
 ): number {
-    if (tx.type === 'income' || tx.type === 'opening') return tx.amount;
+    if (tx.type === 'income') return tx.amount;
+    if (tx.type === 'opening' || tx.type === 'adjustment')
+        return tx.transfer_direction === 'out' ? -tx.amount : tx.amount;
     if (tx.type === 'transfer')
         return tx.transfer_direction === 'in' ? tx.amount : -tx.amount;
     return -tx.amount;

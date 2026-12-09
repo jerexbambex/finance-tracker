@@ -150,3 +150,37 @@ test('bulk delete removes only the user\'s own, and transfer pairs once', functi
         ->and($theirs->fresh())->not->toBeNull()
         ->and($this->account->fresh()->balance)->toEqual(0);
 });
+
+test('balance adjustments can\'t be edited, but can be deleted and listed by type', function () {
+    $adjustment = Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'adjustment', 'transfer_direction' => 'out', 'amount' => 20, 'category_id' => null]);
+    expect($this->account->fresh()->balance)->toEqual(-20.0);
+
+    $this->putJson("/api/v1/transactions/{$adjustment->id}", apiTransactionPayload())->assertForbidden();
+
+    $this->getJson('/api/v1/transactions?type=adjustment')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $adjustment->id)
+        ->assertJsonPath('data.0.transferDirection', 'out');
+
+    $this->deleteJson("/api/v1/transactions/{$adjustment->id}")->assertOk();
+    expect($this->account->fresh()->balance)->toEqual(0.0);
+});
+
+test('opening balances can\'t be edited as income or spending', function () {
+    $opening = Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'opening', 'transfer_direction' => 'out', 'amount' => 50, 'category_id' => null]);
+
+    $this->putJson("/api/v1/transactions/{$opening->id}", apiTransactionPayload(['type' => 'income', 'amount' => 50, 'categoryId' => null]))
+        ->assertForbidden();
+
+    expect($opening->fresh()->type)->toBe('opening')
+        ->and($this->account->fresh()->balance)->toEqual(-50.0);
+});
+
+test('search marks which transactions took money out', function () {
+    Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'adjustment', 'transfer_direction' => 'out', 'amount' => 20, 'description' => 'Balance adjustment down']);
+    Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'adjustment', 'amount' => 5, 'description' => 'Balance adjustment up']);
+
+    $results = collect($this->getJson('/api/v1/search?q=Balance+adjustment')->assertOk()->json('data.transactions'))->pluck('outgoing', 'label');
+
+    expect($results->all())->toEqual(['Balance adjustment down' => true, 'Balance adjustment up' => false]);
+});

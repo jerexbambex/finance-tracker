@@ -80,6 +80,15 @@ interface Preview {
     account_balance: number | null;
     difference: number | null;
   } | null;
+  /** Any file: the rows reach back before the account's opening balance, which can move back before them. */
+  opening_shift: {
+    date: string;
+    amount: number;
+    new_date: string;
+    new_amount: number;
+    rows: number;
+    matches_statement: boolean | null;
+  } | null;
   columns: string[];
   guess: { date_order_certain: boolean };
   settings: Settings;
@@ -143,12 +152,14 @@ function toFormData(
   retry = false,
   addOpeningBalance = false,
   adjustBalance = false,
+  moveOpening = false,
 ): FormData {
   const form = new FormData();
   form.append('file', file);
   if (retry) form.append('retry', '1');
   if (addOpeningBalance) form.append('add_opening_balance', '1');
   if (adjustBalance) form.append('adjust_balance', '1');
+  if (moveOpening) form.append('move_opening', '1');
   if (accountId) form.append('account_id', accountId);
   if (password) form.append('password', password);
   if (settings) {
@@ -184,6 +195,8 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
   const [hitPlanLimit, setHitPlanLimit] = useState(false);
   const [addOpeningBalance, setAddOpeningBalance] = useState(true);
   const [adjustBalance, setAdjustBalance] = useState(false);
+  // On by default: left off, rows already counted in the opening balance are counted again.
+  const [moveOpening, setMoveOpening] = useState(true);
   const requestId = useRef(0);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Set by "Try again": the next preview asks the server to forget a failed PDF read. */
@@ -259,6 +272,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
     setPasswordDraft('');
     setAddOpeningBalance(true);
     setAdjustBalance(false);
+    setMoveOpening(true);
   };
 
   // The opening balance and gap differ per account: choices made for another account don't carry over.
@@ -266,6 +280,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
     setAccountId(next);
     setAddOpeningBalance(true);
     setAdjustBalance(false);
+    setMoveOpening(true);
   };
 
   const setMapping = (field: Field, value: string) =>
@@ -274,7 +289,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
   const handleImport = () => {
     if (!file || !settings || !preview) return;
     if (settings.has_header && preview.source !== 'pdf') save(preview.columns, settings);
-    router.post('/import/transactions', toFormData(file, accountId, settings, password, false, addingOpening, adjusting), {
+    router.post('/import/transactions', toFormData(file, accountId, settings, password, false, addingOpening, adjusting, movingOpening), {
       forceFormData: true,
       onStart: () => setImporting(true),
       onFinish: () => setImporting(false),
@@ -293,6 +308,8 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
   const balanceCheck = fromPdf && preview.opening_balance?.account_balance != null ? preview.opening_balance : null;
   const gap = balanceCheck?.difference ? balanceCheck.difference : 0;
   const adjusting = gap !== 0 && adjustBalance;
+  const shift = preview?.opening_shift ?? null;
+  const movingOpening = !!shift && moveOpening;
   const canImport = toImport > 0 || addingOpening || adjusting;
   const dayLabel = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -592,6 +609,37 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
                     </span>
                   </label>
                 )}
+              </div>
+            </div>
+          </KravioCard>
+        )}
+
+        {shift && (
+          <KravioCard innerClassName="p-4">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+              <div className="min-w-0 space-y-1 text-xs">
+                <p className="text-sm font-semibold">
+                  {shift.rows} row{shift.rows === 1 ? ' is' : 's are'} from before this account&rsquo;s opening balance
+                </p>
+                <p className="text-muted-foreground">
+                  The account was opened with {formatCurrency(shift.amount, currency)} on {dayLabel(shift.date)}, which already
+                  includes everything before that day. Added on top, these rows would be counted twice.
+                </p>
+                <label className="flex items-start gap-2 pt-2">
+                  <Switch checked={moveOpening} onCheckedChange={setMoveOpening} />
+                  <span>
+                    <span className="font-medium text-foreground">
+                      Move the opening balance to {dayLabel(shift.new_date)} as {formatCurrency(shift.new_amount, currency)}
+                    </span>
+                    <span className="block text-muted-foreground">
+                      Your balance on {dayLabel(shift.date)}, and today, stays the same.
+                      {shift.matches_statement === true && ' This matches the statement’s opening balance.'}
+                      {shift.matches_statement === false &&
+                        ' This differs from the statement’s opening balance: transactions between this statement and the opening balance haven’t been imported yet.'}
+                    </span>
+                  </span>
+                </label>
               </div>
             </div>
           </KravioCard>
