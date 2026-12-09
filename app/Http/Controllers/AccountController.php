@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Accounts\CreateAccount;
+use App\Actions\Accounts\SetOpeningBalance;
 use App\Currency;
+use App\Http\Requests\Api\Accounts\SetOpeningBalanceRequest;
 use App\Models\Account;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
@@ -44,7 +46,8 @@ class AccountController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'type' => 'required|string|in:checking,savings,credit_card,investment,cash',
-            'balance' => 'required|numeric|min:0',
+            // Below zero for an overdraft, or what is owed on a card.
+            'balance' => 'required|numeric|between:-'.SetOpeningBalanceRequest::MAX.','.SetOpeningBalanceRequest::MAX,
             'currency' => 'required|string|size:3',
             'description' => 'nullable|string',
         ]);
@@ -82,6 +85,7 @@ class AccountController extends Controller
 
         return Inertia::render('accounts/Edit', [
             'account' => $account,
+            'openingBalance' => $account->openingBalance(),
             'currencies' => collect(Currency::cases())->map(fn ($currency) => [
                 'value' => $currency->value,
                 'label' => $currency->label(),
@@ -107,6 +111,24 @@ class AccountController extends Controller
         $account->update($validated);
 
         return redirect()->route('accounts.index');
+    }
+
+    /**
+     * Where the account starts. The balance follows from it and the
+     * transactions; the generic transaction edit refuses opening balances.
+     */
+    public function openingBalance(Request $request, Account $account, SetOpeningBalance $setter)
+    {
+        $this->authorize('update', $account);
+
+        $validated = $request->validate([
+            'amount' => 'required|numeric|between:-'.SetOpeningBalanceRequest::MAX.','.SetOpeningBalanceRequest::MAX,
+            'date' => 'required|date_format:Y-m-d',
+        ]);
+
+        $setter->handle($account, (float) $validated['amount'], $validated['date']);
+
+        return back()->with('success', (float) $validated['amount'] == 0.0 ? 'Opening balance removed.' : 'Opening balance updated.');
     }
 
     public function destroy(Account $account)

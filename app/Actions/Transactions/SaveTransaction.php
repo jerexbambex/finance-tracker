@@ -44,8 +44,8 @@ class SaveTransaction
         $fields = collect($data)
             ->only(['account_id', 'category_id', 'type', 'amount', 'description', 'transaction_date', 'notes'])
             ->put('currency', $account->currency)
-            // Saved as income or spending, whose sign is the type: a direction
-            // left from an opening balance would mean nothing.
+            // Saved as income or spending, whose sign is the type: never keep a
+            // direction, which only transfers, openings and adjustments use.
             ->put('transfer_direction', null)
             ->all();
 

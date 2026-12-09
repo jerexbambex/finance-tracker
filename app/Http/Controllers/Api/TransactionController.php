@@ -76,6 +76,7 @@ class TransactionController extends ApiController
         abort_if($transaction->type === 'transfer', 403, 'Transfers cannot be edited here.');
         // It only corrects a balance; saving it as income or spending would change what it is.
         abort_if($transaction->type === 'adjustment', 403, 'Balance adjustments cannot be edited. Delete it instead.');
+        abort_if($transaction->type === 'opening', 403, 'Opening balances are set with PUT /accounts/{id}/opening-balance.');
 
         $transaction = $saver->handle(
             $request->user(),

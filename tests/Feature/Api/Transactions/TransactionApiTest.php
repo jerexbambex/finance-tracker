@@ -166,13 +166,14 @@ test('balance adjustments can\'t be edited, but can be deleted and listed by typ
     expect($this->account->fresh()->balance)->toEqual(0.0);
 });
 
-test('an overdrawn opening balance saved as income loses its direction', function () {
+test('opening balances can\'t be edited as income or spending', function () {
     $opening = Transaction::factory()->for($this->user)->for($this->account)->create(['type' => 'opening', 'transfer_direction' => 'out', 'amount' => 50, 'category_id' => null]);
 
-    $this->putJson("/api/v1/transactions/{$opening->id}", apiTransactionPayload(['type' => 'income', 'amount' => 50, 'categoryId' => null]))->assertOk();
+    $this->putJson("/api/v1/transactions/{$opening->id}", apiTransactionPayload(['type' => 'income', 'amount' => 50, 'categoryId' => null]))
+        ->assertForbidden();
 
-    expect($opening->fresh()->transfer_direction)->toBeNull()
-        ->and($this->account->fresh()->balance)->toEqual(50.0);
+    expect($opening->fresh()->type)->toBe('opening')
+        ->and($this->account->fresh()->balance)->toEqual(-50.0);
 });
 
 test('search marks which transactions took money out', function () {

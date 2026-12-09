@@ -49,6 +49,30 @@ class Account extends Model
     }
 
     /**
+     * The account's opening balance transaction: the earliest, should there
+     * be more than one.
+     */
+    public function openingTransaction(): ?Transaction
+    {
+        return $this->transactions()->where('type', 'opening')->orderBy('transaction_date')->orderBy('created_at')->first();
+    }
+
+    /**
+     * The opening balance, signed, and the day it is the balance at the end of.
+     *
+     * @return array{amount: float, date: string}|null
+     */
+    public function openingBalance(): ?array
+    {
+        $opening = $this->openingTransaction();
+
+        return $opening ? [
+            'amount' => round(Transaction::signedBalanceDelta('opening', $opening->transfer_direction, (int) $opening->getRawOriginal('amount')) / 100, 2),
+            'date' => $opening->transaction_date->toDateString(),
+        ] : null;
+    }
+
+    /**
      * Money in and out over a date range, signed the way the balance is:
      * incoming transfer legs count as in, outgoing legs as out.
      *

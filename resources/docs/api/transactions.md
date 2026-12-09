@@ -96,7 +96,7 @@ One transaction.
 
 Same fields as creating. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. A new `receipt` replaces the old one.
 
-Moving a transaction to another account moves its effect on the balances too. Transfers and balance adjustments can't be edited here and answer `403`; delete an adjustment instead.
+Moving a transaction to another account moves its effect on the balances too. Transfers, opening balances and balance adjustments can't be edited here and answer `403`. Set an opening balance with [`PUT /accounts/{id}/opening-balance`](/docs/api/accounts); delete an adjustment instead.
 
 ### DELETE /transactions/{id}
 

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Actions\Accounts\CreateAccount;
+use App\Actions\Accounts\SetOpeningBalance;
+use App\Http\Requests\Api\Accounts\SetOpeningBalanceRequest;
 use App\Http\Requests\Api\Accounts\StoreAccountRequest;
 use App\Http\Requests\Api\Accounts\UpdateAccountRequest;
 use App\Http\Resources\Api\AccountResource;
@@ -37,6 +39,20 @@ class AccountController extends ApiController
         return response()->apiSuccess([
             ...AccountResource::make($account)->resolve($request),
             'thisMonth' => $account->moneyInOut(now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()),
+            'openingBalance' => $account->openingBalance(),
+        ]);
+    }
+
+    /** Sets where the account starts; the balance follows. 0 removes it. */
+    public function openingBalance(SetOpeningBalanceRequest $request, string $account, SetOpeningBalance $setter): JsonResponse
+    {
+        $account = $request->user()->accounts()->findOrFail($account);
+        $setter->handle($account, (float) $request->validated('amount'), $request->validated('date'));
+        $account->refresh();
+
+        return response()->apiSuccess([
+            ...AccountResource::make($account)->resolve($request),
+            'openingBalance' => $account->openingBalance(),
         ]);
     }
 

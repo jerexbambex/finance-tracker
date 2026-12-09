@@ -30,10 +30,10 @@ The user's accounts, oldest first, each with `transactionsCount`. Add `?activeOn
 | `name` | string | Required |
 | `type` | string | Required. See above |
 | `currency` | string | Required. See above |
-| `openingBalance` | number | Optional, at least 0 |
+| `openingBalance` | number | Optional. Below zero for an overdraft, or what is owed on a card |
 | `description` | string | Optional |
 
-An opening balance is recorded as an `opening` transaction dated today, so the balance always adds up from the transaction history. Answers `201` with the account.
+An opening balance is recorded as an `opening` transaction dated today, so the balance always adds up from the transaction history. Answers `201` with the account. Change it later with [`PUT /accounts/{id}/opening-balance`](#put-accounts-id-opening-balance).
 
 ### GET /accounts/{id}
 
@@ -47,16 +47,28 @@ The account, plus money in and out this month:
     "name": "GTBank Savings",
     "balance": 254300.5,
     "…": "…",
-    "thisMonth": { "in": 350000, "out": 95699.5 }
+    "thisMonth": { "in": 350000, "out": 95699.5 },
+    "openingBalance": { "amount": 120000, "date": "2026-10-31" }
   }
 }
 ```
 
-Incoming transfers count as money in, outgoing ones as money out.
+Incoming transfers count as money in, outgoing ones as money out. `openingBalance` is signed and is the balance at the end of `date`, or `null` when the account has none.
 
 ### PATCH /accounts/{id}
 
 Changes only the fields sent: `name`, `type`, `currency`, `description`, `isActive`. The balance can't be changed here; add or correct transactions instead.
+
+### PUT /accounts/{id}/opening-balance
+
+Sets where the account starts: what it held at the end of `date`. The balance follows from it and the transactions after it.
+
+| Field | Type | |
+|---|---|---|
+| `amount` | number | Required. Below zero for an overdraft, or what is owed on a card. `0` removes the opening balance |
+| `date` | date | Required. `YYYY-MM-DD` |
+
+Answers with the account and its `openingBalance`, as `GET /accounts/{id}` does. This is the only way to change an opening balance: `PUT /transactions/{id}` answers `403` for one.
 
 ### DELETE /accounts/{id}
 

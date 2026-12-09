@@ -65,6 +65,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('onboarding/dismiss', [OnboardingController::class, 'dismiss'])->name('onboarding.dismiss');
 
     Route::resource('accounts', AccountController::class);
+    Route::put('accounts/{account}/opening-balance', [AccountController::class, 'openingBalance'])->name('accounts.opening-balance');
     // Before the resource route so it isn't captured as transactions/{transaction}.
     Route::get('transactions/suggest-category', [TransactionController::class, 'suggestCategory'])
         ->middleware('throttle:120,1')
