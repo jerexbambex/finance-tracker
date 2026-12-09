@@ -113,10 +113,15 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
       ...prev,
       type,
       category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
-      ...(type === 'refund' ? { is_split: false, splits: [] } : { refund_of_id: '' }),
+      // The link only means something on a refund; switching back restores it.
+      refund_of_id: type === 'refund' ? (refundOf?.id ?? '') : '',
+      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
     }));
-    if (type !== 'refund') setRefundOf(null);
   };
+
+  // A linked refund goes to an account in the purchase's currency.
+  const linked = refundOf !== null && data.type === 'refund';
+  const accountOptions = linked ? accounts.filter((a) => a.currency === refundOf.currency) : accounts;
 
   const unlinkPurchase = () => {
     setRefundOf(null);
@@ -136,7 +141,16 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
           <form onSubmit={handleSubmit} className="space-y-6">
             <TransactionTypePicker value={data.type} onChange={setType} />
 
-            {refundOf && data.type === 'refund' && <RefundOfNotice purchase={refundOf} onUnlink={unlinkPurchase} error={errors.refund_of_id} />}
+            {linked && (
+              <RefundOfNotice
+                purchase={refundOf}
+                onUnlink={unlinkPurchase}
+                error={
+                  errors.refund_of_id ??
+                  (accountOptions.length === 0 ? `You have no active ${refundOf.currency} account to put this refund in.` : undefined)
+                }
+              />
+            )}
 
             {/* Account and Category row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -149,7 +163,7 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
                     <SelectValue placeholder="Select account" />
                   </SelectTrigger>
                   <SelectContent>
-                    {accounts.map((account) => (
+                    {accountOptions.map((account) => (
                       <SelectItem key={account.id} value={account.id} className="text-xs">
                         {account.name} <span className="text-muted-foreground font-mono">({account.currency})</span>
                       </SelectItem>

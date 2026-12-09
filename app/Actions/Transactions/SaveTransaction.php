@@ -60,6 +60,8 @@ class SaveTransaction
             ->all();
 
         // Atomic: the row, the observer's balance change, splits and tags commit together.
+        // Retried on deadlock: a refund locks itself then its purchase, while
+        // deleting a purchase locks it then (via the foreign key) its refunds.
         $transaction = DB::transaction(function () use ($user, $data, $fields, $transaction, $tags, $splits, $fail) {
             // Checked under row locks, so two refunds saved at once can't
             // together give back more than the purchase cost.
@@ -97,7 +99,7 @@ class SaveTransaction
             }
 
             return $transaction;
-        });
+        }, attempts: 3);
 
         // Stored outside the database transaction: it's a file, not balance-critical.
         if ($receipt !== null) {
@@ -126,12 +128,18 @@ class SaveTransaction
      */
     private function guardRefundedPurchase(?Transaction $transaction, array $fields, Closure $fail): void
     {
-        if ($transaction === null || ! $transaction->refunds()->exists()) {
+        if ($transaction === null) {
             return;
         }
 
+        // Lock the row first, and read its refunds with a locking read: a
+        // plain read here would fix MySQL's snapshot (REPEATABLE READ) before
+        // the lock, and miss a refund another request has just committed.
         Transaction::whereKey($transaction->id)->lockForUpdate()->first();
-        $refunds = $transaction->refunds()->get(['amount', 'currency', 'transaction_date']);
+        $refunds = $transaction->refunds()->lockForUpdate()->get(['amount', 'currency', 'transaction_date']);
+        if ($refunds->isEmpty()) {
+            return;
+        }
         $refunded = $refunds->sum('amount');
         $currency = $transaction->currency;
 
@@ -188,14 +196,25 @@ class SaveTransaction
             $fail('transaction_date', "The purchase was on {$purchaseDate}: a refund can't come before it.");
         }
 
-        $left = round($purchase->amount - $purchase->refundedAmount($transaction?->id), 2);
+        // A locking read, for the same reason as in guardRefundedPurchase().
+        $refunded = (int) $purchase->refunds()
+            ->when($transaction, fn ($q) => $q->whereKeyNot($transaction->id))
+            ->lockForUpdate()
+            ->get(['amount'])
+            ->sum(fn ($r) => (int) $r->getAttributes()['amount']);
+        $left = round($purchase->amount - $refunded / 100, 2);
         if (round((float) $fields['amount'], 2) > $left) {
             $fail('amount', $left > 0
                 ? "Only {$purchase->currency} ".number_format($left, 2).' of this purchase is left to refund.'
                 : 'This purchase has already been refunded in full.');
         }
 
-        if (empty($fields['category_id']) && ! $purchase->splits()->exists()) {
+        if (empty($fields['category_id'])) {
+            // A split purchase has no one category to hand down: the refund
+            // would come off nobody's spending.
+            if ($purchase->splits()->exists()) {
+                $fail('category_id', 'The purchase is split: choose which category this refund goes back to.');
+            }
             $fields['category_id'] = $purchase->category_id;
         }
 

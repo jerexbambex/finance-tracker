@@ -157,10 +157,10 @@ class Transaction extends Model implements HasMedia
         return $this->belongsTo(self::class, 'refund_of_id');
     }
 
-    /** Refunds linked to this purchase. */
+    /** Refunds linked to this purchase (only refunds ever count, whatever else points here). */
     public function refunds()
     {
-        return $this->hasMany(self::class, 'refund_of_id');
+        return $this->hasMany(self::class, 'refund_of_id')->where('type', 'refund');
     }
 
     /** How much of this purchase has been refunded, in dollars. */

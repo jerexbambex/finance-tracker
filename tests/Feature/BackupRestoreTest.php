@@ -200,3 +200,21 @@ it('keeps a refund linked to its purchase, even when the refund comes first in t
     $copy = Transaction::where('user_id', $fresh->id)->where('type', 'expense')->first();
     expect($refund->refund_of_id)->toBe($copy->id)->not->toBe($purchase->id);
 });
+
+it('restores a refund\'s link only as the app would allow it', function () {
+    $original = User::factory()->create();
+    $account = Account::factory()->create(['user_id' => $original->id, 'name' => 'Card', 'currency' => 'USD']);
+    $purchase = Transaction::factory()->create(['user_id' => $original->id, 'account_id' => $account->id, 'type' => 'expense', 'amount' => 50, 'currency' => 'USD', 'transaction_date' => '2026-10-01']);
+    $income = Transaction::factory()->create(['user_id' => $original->id, 'account_id' => $account->id, 'type' => 'income', 'amount' => 50, 'currency' => 'USD', 'transaction_date' => '2026-10-01']);
+    foreach (['To income' => $income, 'Fits' => $purchase, 'Too much' => $purchase] as $description => $target) {
+        Transaction::factory()->create(['user_id' => $original->id, 'account_id' => $account->id, 'type' => 'refund', 'amount' => 40, 'currency' => 'USD', 'description' => $description, 'transaction_date' => '2026-10-05', 'refund_of_id' => $target->id]);
+    }
+
+    $fresh = User::factory()->create();
+    restoreBackup($this, $fresh, exportBackup($this, $original));
+
+    $linked = fn (string $description) => Transaction::where('user_id', $fresh->id)->where('description', $description)->value('refund_of_id');
+    expect($linked('To income'))->toBeNull()
+        ->and($linked('Fits'))->not->toBeNull()
+        ->and($linked('Too much'))->toBeNull();
+});

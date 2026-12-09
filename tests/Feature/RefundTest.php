@@ -161,3 +161,11 @@ test('the list marks refunded purchases', function () {
     $this->actingAs($this->user)->get('/transactions?type=expense')
         ->assertInertia(fn ($page) => $page->where('transactions.data.0.refunded_cents', fn ($v) => (int) $v === 10000));
 });
+
+test('a fully refunded purchase opens a plain form, not a refund that can\'t be saved', function () {
+    $purchase = refundTxn('expense', 100);
+    refundTxn('refund', 100)->update(['refund_of_id' => $purchase->id]);
+
+    $this->actingAs($this->user)->get("/transactions/create?refund_of={$purchase->id}")
+        ->assertInertia(fn ($page) => $page->where('refundOf', null));
+});

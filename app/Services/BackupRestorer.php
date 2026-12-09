@@ -326,10 +326,19 @@ class BackupRestorer
         });
 
         // A refund may come before its purchase in the file: link them once
-        // every row is in, and only to a purchase this restore knows.
+        // every row is in, and only as the app would: a refund of one of this
+        // user's expenses, in its currency, never past what it cost.
         foreach ($links as $refundId => $oldPurchaseId) {
-            if ($purchaseId = $this->mapped('transactions', $oldPurchaseId)) {
-                Transaction::whereKey($refundId)->update(['refund_of_id' => $purchaseId]);
+            $refund = Transaction::where('user_id', $this->user->id)->where('type', 'refund')->find($refundId);
+            $purchase = Transaction::where('user_id', $this->user->id)->where('type', 'expense')
+                ->find($this->mapped('transactions', $oldPurchaseId));
+            if (! $refund || ! $purchase || $purchase->currency !== $refund->currency) {
+                continue;
+            }
+
+            $refunded = (int) $purchase->refunds()->sum('amount');
+            if ($refunded + (int) $refund->getAttributes()['amount'] <= (int) $purchase->getAttributes()['amount']) {
+                $refund->newQuery()->whereKey($refundId)->update(['refund_of_id' => $purchase->id]);
             }
         }
     }

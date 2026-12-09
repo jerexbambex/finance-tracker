@@ -109,3 +109,23 @@ test('deleting the purchase keeps its refunds, unlinked', function () {
     expect(Transaction::find($refund))->not->toBeNull()
         ->and(Transaction::find($refund)->refund_of_id)->toBeNull();
 });
+
+test('a refund of a split purchase must say which category it goes back to', function () {
+    $food = Category::factory()->for($this->user)->create(['type' => 'expense']);
+    $split = $this->postJson('/api/v1/transactions', [
+        'accountId' => $this->account->id, 'type' => 'expense', 'amount' => 100, 'description' => 'Market', 'date' => '2026-11-10',
+        'splits' => [['categoryId' => $food->id, 'amount' => 60], ['categoryId' => $this->shopping->id, 'amount' => 40]],
+    ])->json('data.id');
+
+    $this->postJson('/api/v1/transactions', linkedRefund(['refundOfId' => $split]))
+        ->assertUnprocessable()->assertJsonValidationErrors('categoryId');
+    $this->postJson('/api/v1/transactions', linkedRefund(['refundOfId' => $split, 'categoryId' => $food->id]))->assertCreated();
+});
+
+test('only refunds count as refunded, whatever else points at the purchase', function () {
+    $this->postJson('/api/v1/transactions', linkedRefund(['amount' => 40]))->assertCreated();
+    // A row changed behind the app's back (admin, old data): no longer a refund.
+    Transaction::where('refund_of_id', $this->purchase)->update(['type' => 'income']);
+
+    $this->getJson("/api/v1/transactions/{$this->purchase}")->assertJsonPath('data.refundedAmount', 0);
+});

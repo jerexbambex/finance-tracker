@@ -134,6 +134,10 @@ class TransactionController extends Controller
         if ($request->filled('refund_of')) {
             $purchase = auth()->user()->transactions()->where('type', 'expense')->find($request->input('refund_of'));
             $refundOf = $purchase ? $this->purchaseSummary($purchase) : null;
+            // Nothing left to refund: open a plain form rather than one that can't be saved.
+            if ($refundOf !== null && $refundOf['left'] <= 0) {
+                $refundOf = null;
+            }
         }
 
         return Inertia::render('transactions/Create', [

@@ -173,3 +173,57 @@ test('two refunds of one purchase saved at once can\'t give back more than it co
         ->and($refund->getErrorOutput().$refund->getOutput())->toContain('left to refund')
         ->and((int) Transaction::where('refund_of_id', $purchase->id)->sum('amount'))->toBe(7000);
 });
+
+/** A committed purchase, a committed refund of it, and the other session booking a second refund under the purchase's lock. */
+function purchaseWithRacingRefund(int $firstRefundCents, int $otherRefundCents): array
+{
+    $purchase = Transaction::create([
+        'user_id' => test()->user->id, 'account_id' => test()->account->id, 'type' => 'expense',
+        'amount' => 100, 'currency' => 'CAD', 'description' => 'Shoes', 'transaction_date' => '2026-11-10',
+    ]);
+    $first = Transaction::create([
+        'user_id' => test()->user->id, 'account_id' => test()->account->id, 'type' => 'refund', 'refund_of_id' => $purchase->id,
+        'amount' => $firstRefundCents / 100, 'currency' => 'CAD', 'description' => 'First', 'transaction_date' => '2026-11-20',
+    ]);
+
+    test()->other->beginTransaction();
+    test()->other->table('transactions')->where('id', $purchase->id)->lockForUpdate()->first();
+    test()->other->table('transactions')->insert([
+        'id' => (string) Str::uuid7(), 'user_id' => test()->user->id, 'account_id' => test()->account->id,
+        'type' => 'refund', 'amount' => $otherRefundCents, 'currency' => 'CAD', 'description' => 'Second',
+        'transaction_date' => '2026-11-21', 'refund_of_id' => $purchase->id, 'is_recurring' => false,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    return [$purchase, $first];
+}
+
+test('editing a refund up while another refund of the purchase commits can\'t over-refund', function () {
+    [$purchase, $first] = purchaseWithRacingRefund(5000, 5000);
+
+    $edit = startBlocked(sprintf(
+        'app(%s::class)->handle(%s::find(%s), ["account_id" => %s, "type" => "refund", "amount" => 100, "description" => "First", "transaction_date" => "2026-11-20"], %s::find(%s));',
+        SaveTransaction::class, User::class, var_export($this->user->id, true), var_export($this->account->id, true),
+        Transaction::class, var_export($first->id, true),
+    ));
+    $this->other->commit();
+    $edit->wait();
+
+    expect($edit->isSuccessful())->toBeFalse()
+        ->and((int) Transaction::where('refund_of_id', $purchase->id)->sum('amount'))->toBe(10000);
+});
+
+test('making a purchase cheaper while a refund of it commits can\'t leave it over-refunded', function () {
+    [$purchase] = purchaseWithRacingRefund(5000, 5000);
+
+    $edit = startBlocked(sprintf(
+        'app(%s::class)->handle(%s::find(%s), ["account_id" => %s, "type" => "expense", "amount" => 60, "description" => "Shoes", "transaction_date" => "2026-11-10"], %s::find(%s));',
+        SaveTransaction::class, User::class, var_export($this->user->id, true), var_export($this->account->id, true),
+        Transaction::class, var_export($purchase->id, true),
+    ));
+    $this->other->commit();
+    $edit->wait();
+
+    expect($edit->isSuccessful())->toBeFalse()
+        ->and(Transaction::find($purchase->id)->amount)->toEqual(100.0);
+});
