@@ -11,7 +11,7 @@ Each device gets its own pair. Store both in the platform's secure storage (Keyc
 
 Registering, signing in, finishing a two-factor challenge and refreshing all answer with the same shape:
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -40,7 +40,7 @@ Registering, signing in, finishing a two-factor challenge and refreshing all ans
 
 Creates an account with the same rules as the web sign-up and signs the user in. A verification email is sent straight away.
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `name` | string | Required. Letters, spaces, hyphens, apostrophes and periods |
 | `email` | string | Required. Unique |
@@ -52,7 +52,7 @@ Answers `201` with a [token response](#token-response).
 
 ### POST /auth/login
 
-```json
+```json request
 {
   "email": "ada@example.com",
   "password": "correct horse battery staple",
@@ -62,7 +62,7 @@ Answers `201` with a [token response](#token-response).
 
 Answers with a [token response](#token-response), unless the account has two-factor authentication on. Then it answers:
 
-```json
+```json response 200 Two-factor required
 {
   "success": true,
   "data": {
@@ -73,42 +73,87 @@ Answers with a [token response](#token-response), unless the account has two-fac
 }
 ```
 
-A wrong email or password answers `422` with the error on `email`.
+A wrong email or password answers `422` with the error on `email`:
+
+```json response 422
+{
+  "success": false,
+  "message": "These credentials do not match our records.",
+  "errors": {
+    "email": ["These credentials do not match our records."]
+  }
+}
+```
 
 ### POST /auth/two-factor-challenge
 
 Finishes a sign-in for an account with two-factor authentication. Send the `challengeToken` from the login response and either the 6-digit `code` from the authenticator app or one of the user's `recoveryCode`s.
 
-```json
+| Body field | Type | |
+|---|---|---|
+| `challengeToken` | string | Required. From the login response |
+| `code` | string | The 6-digit code from the authenticator app. Required without `recoveryCode` |
+| `recoveryCode` | string | One of the user's recovery codes, if they've lost their phone. Required without `code` |
+
+```json request With an authenticator code
 {
   "challengeToken": "pX0q...",
   "code": "482913"
 }
 ```
 
-Answers with a [token response](#token-response). A wrong code answers `422` and the challenge can be tried again, up to 5 wrong codes; after that, or after 5 minutes, it answers `401`: start again from `/auth/login`. A recovery code works only once.
+```json request With a recovery code
+{
+  "challengeToken": "pX0q...",
+  "recoveryCode": "Xq3hT9wB2k-p7LmA4cZr"
+}
+```
+
+Answers with a [token response](#token-response). A wrong code answers `422`, on `code` or `recoveryCode`, and the challenge can be tried again, up to 5 wrong codes; after that, or after 5 minutes, it answers `401`: start again from `/auth/login`. A recovery code works only once.
+
+```json response 401 Challenge expired
+{
+  "success": false,
+  "message": "This sign-in has expired. Please sign in again."
+}
+```
 
 An account takes at most 10 wrong codes an hour, across all its sign-ins. Past that the challenge answers `429` with a `Retry-After` header, even for a right code. If two requests for the same account arrive at once, the second waits for the first and may answer `429`: try again.
 
 ### POST /auth/refresh
 
-```json
+```json request
 {
   "refreshToken": "9b1c3c1e-7a0e-4b8e-9d0f-2f5e8c1a4d77|Yx81..."
 }
 ```
 
-Answers with a new [token response](#token-response). The old refresh token and its access token stop working at once, so always save the new pair.
+Answers with a new [token response](#token-response). An unknown, expired or already used refresh token answers `401`: sign in again.
+
+```json response 401
+{
+  "success": false,
+  "message": "Invalid or expired refresh token."
+}
+```
+
+The old refresh token and its access token stop working at once, so always save the new pair.
 
 > **Warning** A refresh token works once. If a used one is sent again, the API assumes it was copied and ends that sign-in everywhere: every token from it stops working and the user has to sign in again. Make sure two requests never refresh at the same time.
 
+> **Note** Changing or resetting the password, on the website or in the app, signs the app out on every device (except the one that changed it in the app). Their refresh tokens answer `401`: send the user to sign in again.
+
 ### POST /auth/logout
 
-Ends the sign-in on this device only. Other devices stay signed in.
+Ends the sign-in on this device only: its access and refresh tokens stop working. Other devices stay signed in. No body.
+
+```json response 200
+{ "success": true, "data": null, "message": "Signed out." }
+```
 
 ### GET /auth/me
 
-The signed-in user, in the `user` shape above. Works before the email is verified.
+The signed-in user, in the `user` shape of the [token response](#token-response), as `data`. Works before the email is verified.
 
 ### POST /auth/email/verification-notification
 
@@ -116,4 +161,4 @@ Sends a new verification email. Limited to 6 a minute.
 
 ## Rate limits
 
-Register, login, two-factor and refresh allow 5 attempts a minute per email (or token) and IP address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).
+Register, login, two-factor, refresh, forgot-password and reset-password allow 5 attempts a minute per email (or token) and IP address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).

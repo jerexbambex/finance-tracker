@@ -5,7 +5,7 @@ Categories label income and expenses. There are two kinds:
 
 ## The category object
 
-```json
+```json object
 {
   "id": "4f6c2a1e-8b3d-4c5e-9f0a-1b2c3d4e5f60",
   "name": "Food & groceries",
@@ -23,7 +23,7 @@ The user's categories and the system ones, sorted by name. When the user has the
 
 ### POST /categories
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `name` | string | Required |
 | `type` | string | Required. `income` or `expense` |

@@ -162,19 +162,28 @@ class AuthController extends Controller
     {
         $token = RefreshToken::findByPlainText($request->validated('refreshToken'));
 
-        if ($token === null || ! $token->isActive()) {
-            // A revoked token coming back means someone kept a copy: end that sign-in everywhere.
-            if ($token?->revoked_at !== null) {
+        if ($token === null) {
+            return $this->refreshRefused();
+        }
+
+        if (! $token->claim()) {
+            // Already used (or used by another request this instant) means someone kept
+            // a copy: end that sign-in everywhere. An expired one is simply refused.
+            if ($token->fresh()?->revoked_at !== null) {
                 $token->revokeFamily();
             }
 
-            return response()->apiError('Invalid or expired refresh token.', 401);
+            return $this->refreshRefused();
         }
 
-        $token->revoke();
         $pair = RefreshToken::issuePair($token->user, $token->device_name, $token->family_id);
 
         return response()->apiSuccess($this->pairPayload($pair, $token->user));
+    }
+
+    private function refreshRefused(): JsonResponse
+    {
+        return response()->apiError('Invalid or expired refresh token.', 401);
     }
 
     /** Signs out this device only. */

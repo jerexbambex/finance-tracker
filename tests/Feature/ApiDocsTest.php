@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Docs\ApiDocs;
+use App\Support\Docs\CodeBlockRenderer;
 use Illuminate\Support\Facades\Route;
 
 test('every page in the sidebar renders', function (string $slug) {
@@ -47,4 +48,25 @@ test('every API route is documented', function () {
         ->all();
 
     expect($missing)->toBe([]);
+});
+
+test('code samples are labelled as request, response or object', function () {
+    $this->get(route('docs.api', 'transfers'))
+        ->assertSee('<div class="code code-request"><div class="code-head"><span class="code-role">Request body</span>', false)
+        ->assertSee('<span class="code-role">Response</span><span class="code-status code-status-2xx">201</span>', false);
+});
+
+test('every json and bash sample says whether it is a request, a response or an object', function () {
+    $unlabelled = collect(glob(resource_path('docs/api/*.md')))
+        ->flatMap(function (string $file) {
+            preg_match_all('/^```(json|bash)(?: (\w+))?.*$/m', file_get_contents($file), $matches, PREG_SET_ORDER);
+
+            return collect($matches)
+                ->reject(fn (array $match) => in_array($match[2] ?? null, CodeBlockRenderer::ROLES, true))
+                ->map(fn (array $match) => basename($file).': '.$match[0]);
+        })
+        ->values()
+        ->all();
+
+    expect($unlabelled)->toBe([]);
 });

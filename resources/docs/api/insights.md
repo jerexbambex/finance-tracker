@@ -2,7 +2,7 @@ Two kinds of insight: quick rule-based ones worked out from the user's transacti
 
 ### GET /insights
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -44,7 +44,7 @@ AI insights take a few seconds, so they run in the background: start them, then 
 
 Starts a run. Answers `202`:
 
-```json
+```json response 202
 { "success": true, "data": { "status": "processing" } }
 ```
 
@@ -59,7 +59,7 @@ It answers `429` instead when a limit is reached. `data.status` says which:
 
 The latest run:
 
-```json
+```json response 200
 {
   "success": true,
   "data": {

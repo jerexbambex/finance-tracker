@@ -2,7 +2,7 @@ A recurring transaction is a schedule, like rent or a subscription. Each morning
 
 ## The recurring transaction object
 
-```json
+```json object
 {
   "id": "2e8f…",
   "type": "expense",
@@ -29,7 +29,7 @@ Active schedules first, then by next due date.
 
 ### POST /recurring-transactions
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `accountId` | uuid | Required |
 | `type` | string | Required. `income` or `expense` |

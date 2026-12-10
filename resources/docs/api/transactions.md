@@ -6,7 +6,7 @@ Adding, editing or deleting a transaction updates the account's balance straight
 
 ## The transaction object
 
-```json
+```json object
 {
   "id": "8d2e…",
   "type": "expense",
@@ -51,7 +51,7 @@ While refunds are linked to a purchase, the purchase must stay an expense, in th
 
 A page of the user's transactions, newest first. See [Pagination](/docs/api/responses#pagination).
 
-| Query | |
+| Query parameter | |
 |---|---|
 | `accountId`, `categoryId` | Only this account or category |
 | `type` | `income`, `expense`, `refund`, `transfer`, `opening` or `adjustment` |
@@ -68,7 +68,7 @@ A page of the user's transactions, newest first. See [Pagination](/docs/api/resp
 
 For a feed that loads older transactions as the user scrolls, page by cursor. Each page continues after the last transaction of the one before, so a page deep into a long history costs the same as the first, and nothing is skipped or repeated when new transactions arrive meanwhile. There's no `total`: count the matches separately if you need one.
 
-```json
+```json response 200 Excerpt: pagination
 "pagination": {
   "perPage": 20,
   "nextCursor": "eyJ0cmFuc2FjdGlvbl9kYXRlIjoi…",
@@ -80,7 +80,7 @@ For a feed that loads older transactions as the user scrolls, page by cursor. Ea
 
 ### POST /transactions
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `accountId` | uuid | Required. One of the user's accounts |
 | `type` | string | Required. `income`, `expense` or `refund` |
@@ -94,7 +94,7 @@ For a feed that loads older transactions as the user scrolls, page by cursor. Ea
 | `refundOfId` | uuid | Optional, refunds only. The purchase this refunds; see [Refunds of a purchase](#refunds-of-a-purchase) |
 | `receipt` | file | Optional. JPG, PNG or PDF, up to 5 MB |
 
-```json
+```json request
 {
   "accountId": "c0b1f6c2-3a64-4f0e-9b7e-0a6f2d1c8e55",
   "type": "expense",
@@ -131,7 +131,7 @@ Deletes the transaction and reverses its effect on the balance. Deleting either 
 
 ### POST /transactions/bulk-delete
 
-```json
+```json request
 { "ids": ["8d2e…", "9f3a…"] }
 ```
 
@@ -141,7 +141,7 @@ Deletes up to 200 at once. IDs that aren't the user's are ignored. Answers with 
 
 Moves up to 200 transactions into one category.
 
-```json
+```json request
 { "ids": ["8c2f…", "51aa…"], "categoryId": "9b1e…" }
 ```
 
@@ -151,7 +151,7 @@ Answers `{ "updated": 2, "skipped": 0 }`. Split transactions are skipped because
 
 Suggests a category from what the user picked for similar descriptions before, to pre-fill quick entry. Query: `description`, `type` (`income`, `expense` or `refund`; a refund is suggested a spending category).
 
-```json
+```json response 200
 {
   "success": true,
   "data": {

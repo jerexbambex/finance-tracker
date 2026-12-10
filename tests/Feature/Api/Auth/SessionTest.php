@@ -4,17 +4,7 @@ use App\Models\RefreshToken;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
-
-function apiSignIn(User $user, string $device = 'phone'): array
-{
-    $data = test()->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password', 'deviceName' => $device])
-        ->assertOk()
-        ->json('data');
-
-    app('auth')->forgetGuards();
-
-    return $data;
-}
+use Illuminate\Support\Facades\Password;
 
 test('a refresh token is traded for a new pair and the old access token stops working', function () {
     $user = User::factory()->create();
@@ -97,4 +87,57 @@ test('old refresh tokens are pruned a week after they expire', function () {
     $this->artisan('model:prune', ['--model' => [RefreshToken::class]]);
 
     expect(RefreshToken::count())->toBe(1);
+});
+
+test('of two requests refreshing with the same token at once, only one wins', function () {
+    $user = User::factory()->create();
+    apiSignIn($user);
+
+    // Both requests loaded the token before either used it.
+    $first = RefreshToken::sole();
+    $second = RefreshToken::sole();
+
+    expect($first->claim())->toBeTrue()
+        ->and($second->claim())->toBeFalse();
+});
+
+test('a refresh that loses the race ends that sign-in', function () {
+    $user = User::factory()->create();
+    $session = apiSignIn($user);
+
+    // Another request used the token between this one's lookup and its claim.
+    RefreshToken::query()->update(['revoked_at' => now()]);
+
+    $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $session['refreshToken']])->assertUnauthorized();
+    expect(RefreshToken::whereNull('revoked_at')->exists())->toBeFalse();
+});
+
+test('changing the password on the website signs the app out everywhere', function () {
+    $user = User::factory()->create();
+    $session = apiSignIn($user);
+
+    $this->actingAs($user)->put(route('user-password.update'), [
+        'current_password' => 'password',
+        'password' => 'N3w-passw0rd!',
+        'password_confirmation' => 'N3w-passw0rd!',
+    ])->assertSessionHasNoErrors();
+
+    app('auth')->forgetGuards();
+    $this->withToken($session['accessToken'])->getJson('/api/v1/auth/me')->assertUnauthorized();
+    $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $session['refreshToken']])->assertUnauthorized();
+});
+
+test('resetting a forgotten password signs the app out everywhere', function () {
+    $user = User::factory()->create();
+    $session = apiSignIn($user);
+
+    $this->post(route('password.update'), [
+        'token' => Password::createToken($user),
+        'email' => $user->email,
+        'password' => 'N3w-passw0rd!',
+        'password_confirmation' => 'N3w-passw0rd!',
+    ])->assertSessionHasNoErrors();
+
+    $this->withToken($session['accessToken'])->getJson('/api/v1/auth/me')->assertUnauthorized();
+    $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $session['refreshToken']])->assertUnauthorized();
 });

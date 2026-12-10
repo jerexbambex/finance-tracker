@@ -15,13 +15,13 @@ Uploads are kept for 24 hours, or until they are imported.
 
 Send the file as `multipart/form-data` in `file`.
 
-```bash
+```bash request
 curl https://penniepal.com/api/v1/statements \
   -H "Authorization: Bearer $TOKEN" \
   -F "file=@gtbank-november.csv"
 ```
 
-```json
+```json response 201
 {
   "success": true,
   "data": {
@@ -36,7 +36,7 @@ curl https://penniepal.com/api/v1/statements \
 
 Every field is optional. Anything left out uses what was guessed from the file.
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `accountId` | uuid | Marks rows already in this account as duplicates |
 | `hasHeader` | boolean | Whether the first row holds column names |
@@ -52,7 +52,7 @@ Every field is optional. Anything left out uses what was guessed from the file.
 
 While a PDF is being read it answers `202` with `{ "status": "processing" }`. When ready:
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -86,7 +86,7 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
 
 Imported rows only move the account's balance, so the preview compares the statement's opening balance with the account:
 
-```json
+```json response 200 Excerpt: data.openingBalance
 "openingBalance": { "amount": 2483.74, "date": "2026-11-11", "canAdd": false, "accountBalance": 2426.21, "difference": 57.53 }
 ```
 
@@ -101,7 +101,7 @@ Both are dated on `date`, so previewing the same statement again counts them: ne
 
 An account opened with the balance it had on a day already counts everything before that day. Importing older rows on top would count them twice. When the rows to import reach back before the opening balance, and nothing else in the account is dated before it, the preview says so:
 
-```json
+```json response 200 Excerpt: data.openingShift
 "openingShift": { "date": "2026-12-09", "amount": 2483.74, "newDate": "2026-10-12", "newAmount": 998.43, "rows": 2, "matchesStatement": true }
 ```
 
@@ -113,7 +113,7 @@ The import checks everything again under a lock on the account, so two imports o
 
 Takes the same fields as preview, with `accountId` **required**. Rows already in the account are skipped, so importing an overlapping statement is safe.
 
-```json
+```json response 200
 {
   "success": true,
   "data": {

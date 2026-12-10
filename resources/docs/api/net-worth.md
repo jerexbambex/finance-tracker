@@ -4,11 +4,11 @@ Where the user's money has been, and where it's heading.
 
 Net worth over time, in the user's base currency.
 
-| Query | |
+| Query parameter | |
 |---|---|
 | `range` | Days of history: `30`, `90` (default) or `365` |
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -38,7 +38,7 @@ Net worth over time, in the user's base currency.
 
 Each currency's balance over the next 90 days, starting from today's balances and adding every active [recurring transaction](/docs/api/recurring-transactions) as it falls due.
 
-```json
+```json response 200
 {
   "success": true,
   "data": {

@@ -2,7 +2,7 @@ A transfer moves money between two of the user's accounts. It is stored as two l
 
 ### POST /transfers
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `fromAccountId` | uuid | Required. One of the user's accounts |
 | `toAccountId` | uuid | Required. Another of the user's accounts |
@@ -10,7 +10,7 @@ A transfer moves money between two of the user's accounts. It is stored as two l
 | `date` | date | Required |
 | `description` | string | Optional. Defaults to "Transfer to …" / "Transfer from …" |
 
-```json
+```json request
 {
   "fromAccountId": "c0b1…",
   "toAccountId": "e7d9…",
@@ -21,7 +21,7 @@ A transfer moves money between two of the user's accounts. It is stored as two l
 
 Answers `201` with both sides, the outgoing one first:
 
-```json
+```json response 201
 {
   "success": true,
   "data": {

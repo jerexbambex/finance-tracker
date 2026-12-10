@@ -2,7 +2,7 @@ Reminders are bills to pay by a date: rent, school fees, a subscription renewal.
 
 ## The reminder object
 
-```json
+```json object
 {
   "id": "3d0c…",
   "title": "DSTV",
@@ -35,14 +35,14 @@ Reminders are bills to pay by a date: rent, school fees, a subscription renewal.
 
 Every reminder, soonest due first.
 
-| Query | |
+| Query parameter | |
 |---|---|
 | `status` | Only reminders with this status |
 | `completed` | `true` or `false` |
 
 ### POST /reminders
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `title` | string | Required |
 | `dueDate` | date | Required |
@@ -68,7 +68,7 @@ Deletes the reminder.
 
 Marks the reminder done. For a recurring one, the next reminder is created and returned as `next`. It falls on the same day of the month, or the month's last day when that month is shorter: a reminder on the 31st goes Jan 31, Feb 28, Mar 31.
 
-```json
+```json response 200
 {
   "success": true,
   "data": {

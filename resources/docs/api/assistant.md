@@ -17,7 +17,7 @@ Chats from the app and from the website are kept apart: each lists only its own.
 
 The chat to continue: the latest one, or a new, empty one when the user hasn't written for 3 hours. Every message sends the chat's history to the AI, so old chats are left behind rather than growing forever.
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -56,7 +56,7 @@ Starts a new, empty chat. Answers `201` with the same body as `GET /chats/curren
 
 The user's chats from the app, newest first (at most 50). Titles come from each chat's first question.
 
-```json
+```json response 200
 {
   "success": true,
   "data": [
@@ -73,7 +73,7 @@ Reopens a past chat. Same body as `GET /chats/current`; `404` if it isn't one of
 
 `POST /converse/assistant/mobile`
 
-```json
+```json request
 {
   "threadId": "01a25677-9fe9-71fb-8dd7-8936324e8a22",
   "messages": [
@@ -84,7 +84,7 @@ Reopens a past chat. Same body as `GET /chats/current`; `404` if it isn't one of
 
 Give each message a new `id` (a UUID). Sending the same `id` twice answers `409` and nothing is sent again, so retrying after a dropped connection is safe.
 
-```json
+```json response 202
 { "threadId": "01a25677-9fe9-…", "runId": "01a25677-9ff2-…", "offset": 0 }
 ```
 
@@ -104,7 +104,7 @@ To stop an answer part way, `POST /converse/assistant/mobile/{threadId}/runs/{ru
 
 Server-sent events. Each event has an `id` (its offset) and a JSON `data` line. On reconnecting, send the last `id` you read in the `Last-Event-ID` header, or as `offset`.
 
-```text
+```text response 200 Event stream
 id: 4
 data: {"type":"RUN_STARTED","threadId":"01a25677-…","runId":"01a25677-…"}
 
@@ -142,7 +142,7 @@ Ignore event types you don't know; new ones may be added.
 
 The assistant never adds a transaction or budget on its own. It asks first, and the chat's `interrupts` (or the `RUN_FINISHED` event's `outcome.interrupts`) list what it wants to do, with the details in `metadata.input`:
 
-```json
+```json object Interrupt
 {
   "id": "toolu_01A…",
   "reason": "approval_required",
@@ -156,7 +156,7 @@ The assistant never adds a transaction or budget on its own. It asks first, and 
 
 Show it with Approve and Reject buttons, then post the decision to the same send endpoint:
 
-```json
+```json request Approve or reject
 {
   "threadId": "01a25677-9fe9-…",
   "resume": [

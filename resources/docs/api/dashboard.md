@@ -2,11 +2,11 @@ Everything on the web dashboard, in one request.
 
 ### GET /dashboard
 
-| Query | |
+| Query parameter | |
 |---|---|
 | `range` | `this-month` (default), `last-30` or `6-months`. Sets the period for `income`, `expenses` and `categorySpending` |
 
-```json
+```json response 200
 {
   "success": true,
   "data": {

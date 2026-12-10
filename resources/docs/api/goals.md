@@ -2,7 +2,7 @@ A goal is an amount the user is saving towards. Its progress (`currentAmount`) i
 
 ## The goal object
 
-```json
+```json object
 {
   "id": "6c1d…",
   "name": "Emergency fund",
@@ -28,7 +28,7 @@ The user's active goals.
 
 ### POST /goals
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `name` | string | Required |
 | `targetAmount` | number | Required. At least `0.01` |
@@ -42,7 +42,7 @@ The user's active goals.
 
 The goal with its `contributions` (every entry, deposits and withdrawals), newest first:
 
-```json
+```json response 200 Excerpt: data.contributions
 "contributions": [
   { "id": "…", "type": "withdrawal", "amount": -50000, "date": "2026-12-05", "note": "Car repair" },
   { "id": "…", "type": "deposit", "amount": 70000, "date": "2026-12-01", "note": "December" },
@@ -62,7 +62,7 @@ Deletes the goal and its contributions.
 
 ### POST /goals/{id}/contributions
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `amount` | number | Required. At least `0.01` |
 | `date` | date | Required |

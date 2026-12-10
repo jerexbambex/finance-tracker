@@ -44,6 +44,7 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
         Route::post('/two-factor-challenge', [AuthController::class, 'twoFactorChallenge'])->name('two-factor');
         Route::post('/refresh', [AuthController::class, 'refresh'])->name('refresh');
         Route::post('/forgot-password', [AccountSettingsController::class, 'forgotPassword'])->name('forgot-password');
+        Route::post('/reset-password', [AccountSettingsController::class, 'resetPassword'])->name('reset-password');
     });
 
     Route::middleware('auth:sanctum')->group(function () {

@@ -2,17 +2,22 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Auth\SignOutAppDevices;
 use App\Actions\Fortify\PasswordValidationRules;
 use App\Currency;
 use App\Http\Resources\Api\UserResource;
 use App\Models\RefreshToken;
 use App\Models\User;
 use DateTimeZone;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Laravel\Fortify\Contracts\ResetsUserPasswords;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -66,7 +71,7 @@ class AccountSettingsController extends ApiController
     }
 
     /** Changes the password and signs out every other device. */
-    public function updatePassword(Request $request): JsonResponse
+    public function updatePassword(Request $request, SignOutAppDevices $signOut): JsonResponse
     {
         $validated = $request->validate([
             'currentPassword' => ['required', 'string', 'current_password:sanctum'],
@@ -75,7 +80,8 @@ class AccountSettingsController extends ApiController
 
         $user = $request->user();
         $user->update(['password' => $validated['password']]);
-        $this->signOutOtherDevices($user, $request);
+        $current = $user->currentAccessToken();
+        $signOut($user, $current instanceof PersonalAccessToken ? $current : null);
 
         return response()->apiSuccess(message: 'Password changed. Other devices have been signed out.');
     }
@@ -88,6 +94,44 @@ class AccountSettingsController extends ApiController
         Password::sendResetLink(['email' => $validated['email']]);
 
         return response()->apiSuccess(message: 'If that address has an account, a reset link is on its way.');
+    }
+
+    /**
+     * Sets a new password with the token from the reset email, as the website's
+     * reset page does, so the app can finish a reset without a browser. Through
+     * ResetUserPassword, which signs the app out on every device.
+     */
+    public function resetPassword(Request $request, ResetsUserPasswords $reset): JsonResponse
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => [...array_filter($this->passwordRules(), fn ($rule) => $rule !== 'confirmed'), 'confirmed:passwordConfirmation'],
+        ]);
+
+        $status = Password::broker(config('fortify.passwords'))->reset(
+            [
+                'email' => Str::lower($validated['email']),
+                'token' => $validated['token'],
+                'password' => $validated['password'],
+            ],
+            function (User $user) use ($reset, $validated) {
+                $reset->reset($user, ['password' => $validated['password'], 'password_confirmation' => $validated['password']]);
+
+                // As Fortify's CompletePasswordReset: end "remember me" logins on the web too.
+                $user->setRememberToken(Str::random(60));
+                $user->save();
+
+                event(new PasswordReset($user));
+            },
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            // Same answer for an unknown address and a bad token, so it can't be used to find accounts.
+            throw ValidationException::withMessages(['token' => [__('This password reset link is invalid or has expired.')]]);
+        }
+
+        return response()->apiSuccess(message: 'Your password has been reset. Sign in with your new password.');
     }
 
     /** Each device signed in to the app: one per sign-in, kept alive by its refresh token. */
@@ -137,20 +181,6 @@ class AccountSettingsController extends ApiController
         });
 
         return response()->apiSuccess(message: 'Your account has been deleted.');
-    }
-
-    private function signOutOtherDevices(User $user, Request $request): void
-    {
-        $current = $this->currentFamily($request);
-
-        RefreshToken::where('user_id', $user->id)
-            ->when($current, fn ($query) => $query->where('family_id', '!=', $current))
-            ->get()
-            ->unique('family_id')
-            ->each->revokeFamily();
-
-        $keep = $user->currentAccessToken() instanceof PersonalAccessToken ? $user->currentAccessToken()->getKey() : null;
-        $user->tokens()->when($keep, fn ($query) => $query->whereKeyNot($keep))->delete();
     }
 
     private function currentFamily(Request $request): ?string

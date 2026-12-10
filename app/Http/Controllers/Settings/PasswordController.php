@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\Auth\SignOutAppDevices;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use Illuminate\Http\RedirectResponse;
@@ -19,13 +20,16 @@ class PasswordController extends Controller
     }
 
     /**
-     * Update the user's password.
+     * Update the user's password, and sign the mobile app out everywhere.
      */
-    public function update(PasswordUpdateRequest $request): RedirectResponse
+    public function update(PasswordUpdateRequest $request, SignOutAppDevices $signOut): RedirectResponse
     {
         $request->user()->update([
             'password' => $request->password,
         ]);
+
+        // A new password signs the mobile app out on every device.
+        $signOut($request->user());
 
         return back();
     }

@@ -4,7 +4,7 @@ The signed-in user's own account. These endpoints don't need a verified email, s
 
 Send only what changes.
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `name` | string | Letters, spaces, hyphens, apostrophes and periods |
 | `email` | string | Must not belong to another account |
@@ -17,7 +17,7 @@ Answers with the [user](/docs/api/authentication#token-response). Changing the e
 
 ### PUT /auth/password
 
-```json
+```json request
 { "currentPassword": "…", "password": "…", "passwordConfirmation": "…" }
 ```
 
@@ -25,17 +25,63 @@ Changes the password and signs out every other device. This device stays signed 
 
 ### POST /auth/forgot-password
 
-```json
+```json request
 { "email": "ada@example.com" }
 ```
 
-Emails a link to reset the password on the website. It answers the same way whether or not the address has an account, so it can't be used to find out who uses Penniepal. Rate limited like sign-in.
+Emails a link to reset the password. It answers the same way whether or not the address has an account, so it can't be used to find out who uses Penniepal. Rate limited like sign-in.
+
+The link looks like `https://penniepal.com/reset-password/{token}?email=ada%40example.com` and works for 60 minutes. Without the app installed it opens the reset page on the website. To finish the reset in the app instead, have the app open these links (Universal Links on iOS, App Links on Android), read `token` from the path and `email` from the query, and send them to [`POST /auth/reset-password`](#post-auth-reset-password).
+
+### POST /auth/reset-password
+
+Sets a new password with the token from the reset email. Doesn't need a sign-in.
+
+| Body field | Type | |
+|---|---|---|
+| `token` | string | Required. From the reset link's path |
+| `email` | string | Required. From the reset link's `email` query |
+| `password` | string | Required. Must meet the password rules |
+| `passwordConfirmation` | string | Required. Same as `password` |
+
+```json request
+{
+  "token": "8f14e45fceea167a5a36dedd4bea2543…",
+  "email": "ada@example.com",
+  "password": "N3w-passw0rd!",
+  "passwordConfirmation": "N3w-passw0rd!"
+}
+```
+
+```json response 200
+{
+  "success": true,
+  "data": null,
+  "message": "Your password has been reset. Sign in with your new password."
+}
+```
+
+The reset doesn't sign the user in: go to the sign-in screen, then the [two-factor challenge](/docs/api/authentication#post-auth-two-factor-challenge) if it's on. Every device signed in to the app is signed out.
+
+A token works once. A used, expired or wrong token, or an address with no account, all answer the same `422` on `token`: offer to send a new link.
+
+```json response 422 Link invalid or expired
+{
+  "success": false,
+  "message": "This password reset link is invalid or has expired.",
+  "errors": {
+    "token": ["This password reset link is invalid or has expired."]
+  }
+}
+```
+
+A password that breaks the rules answers `422` on `password`, and the token still works. Rate limited like sign-in.
 
 ### GET /auth/devices
 
 Every device signed in to the app. Each sign-in is one device, and stays one while its refresh token is renewed.
 
-```json
+```json response 200
 {
   "success": true,
   "data": [
@@ -53,7 +99,7 @@ Signs that device out: its access and refresh tokens stop working at once. To si
 
 ### DELETE /auth/account
 
-```json
+```json request
 { "password": "…" }
 ```
 
@@ -65,13 +111,13 @@ With two-factor on, signing in also asks for a code from an authenticator app (s
 
 ### POST /auth/two-factor
 
-```json
+```json request
 { "password": "…" }
 ```
 
 Starts setup. Show the QR code, or the secret for typing in by hand, and ask for the first code from the app. Two-factor isn't on until that code is confirmed.
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -86,35 +132,54 @@ On a phone, open `otpauthUrl` to hand the secret straight to an authenticator ap
 
 ### POST /auth/two-factor/confirm
 
-```json
+```json request
 { "code": "123456" }
 ```
 
-Turns two-factor on and returns 8 recovery codes. Ask the user to keep them somewhere safe: each one signs in once if the phone is lost. A wrong code answers `422` on `code`. Answers `409` if setup wasn't started or two-factor is already on.
+Turns two-factor on and returns 8 recovery codes:
+
+```json response 200
+{
+  "success": true,
+  "data": {
+    "recoveryCodes": ["Xq3hT9wB2k-p7LmA4cZr", "Lm8vR2pQ6n-a9KdT3sWy", "…"]
+  },
+  "message": "Two-factor authentication is on."
+}
+```
+
+Ask the user to keep them somewhere safe: each one signs in once if the phone is lost. A wrong code answers `422` on `code`. Answers `409` if setup wasn't started or two-factor is already on.
 
 ### POST /auth/two-factor/recovery-codes
 
-```json
+```json request
 { "password": "…" }
 ```
 
-Shows the current recovery codes again. Answers `409` if two-factor is off.
+Shows the current recovery codes again, in the same `recoveryCodes` shape as confirming. Answers `409` if two-factor is off.
 
 ### POST /auth/two-factor/recovery-codes/regenerate
 
-```json
+```json request
 { "password": "…" }
 ```
 
-Replaces the recovery codes; the old ones stop working. Answers `409` if two-factor is off.
+Replaces the recovery codes; the old ones stop working. Answers with the new `recoveryCodes`, or `409` if two-factor is off.
+
+```json response 409
+{
+  "success": false,
+  "message": "Two-factor authentication is not on."
+}
+```
 
 ### DELETE /auth/two-factor
 
-```json
+```json request
 { "password": "…" }
 ```
 
-Turns two-factor off.
+Turns two-factor off. Signing in asks only for the password again. A wrong password answers `422` on `password`.
 
 > **Note** Endpoints that check the password allow 10 tries a minute.
 
@@ -128,7 +193,7 @@ The user's own testimonials, newest first, each with `id`, `content`, `rating`, 
 
 ### POST /testimonials
 
-```json
+```json request
 { "content": "Finally I know where my money goes.", "rating": 5 }
 ```
 
