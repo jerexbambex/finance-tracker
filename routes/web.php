@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ApiDocsController;
+use App\Http\Controllers\AppLinksController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BudgetRecommendationController;
@@ -28,6 +29,10 @@ use App\Models\Testimonial;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
+
+// Let the mobile app open penniepal.com links (password reset) itself.
+Route::get('/.well-known/apple-app-site-association', [AppLinksController::class, 'apple'])->name('app-links.apple');
+Route::get('/.well-known/assetlinks.json', [AppLinksController::class, 'android'])->name('app-links.android');
 
 Route::get('/', function () {
     $testimonials = Testimonial::with('user')

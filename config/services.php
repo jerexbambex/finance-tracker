@@ -68,4 +68,18 @@ return [
         'url' => env('EXCHANGE_RATE_API_URL', 'https://open.er-api.com/v6/latest/USD'),
     ],
 
+    // The mobile app's identity, for the files that let it open penniepal.com
+    // links (password reset) instead of the browser. Until they're set, the
+    // files answer 404 and links open the website.
+    'mobile_app' => [
+        // "TEAMID.bundle.id", comma-separated for more than one app.
+        'ios_app_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('IOS_APP_IDS', ''))))),
+        'android_package' => env('ANDROID_PACKAGE_NAME'),
+        // SHA-256 signing certificate fingerprints ("AB:CD:…"), comma-separated:
+        // the upload key and Play App Signing's key both, when Play re-signs.
+        'android_sha256_fingerprints' => array_values(array_filter(array_map('trim', explode(',', (string) env('ANDROID_SHA256_FINGERPRINTS', ''))))),
+        // Paths the app opens.
+        'paths' => ['/reset-password/*'],
+    ],
+
 ];
