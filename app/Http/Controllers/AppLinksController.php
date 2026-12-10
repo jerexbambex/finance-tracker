@@ -34,7 +34,8 @@ class AppLinksController extends Controller
     public function android(): JsonResponse
     {
         $package = config('services.mobile_app.android_package');
-        $fingerprints = config('services.mobile_app.android_sha256_fingerprints');
+        // Upper-cased: the form Digital Asset Links documents.
+        $fingerprints = array_map(strtoupper(...), config('services.mobile_app.android_sha256_fingerprints'));
         abort_if(empty($package) || empty($fingerprints), 404);
 
         return $this->json([[
