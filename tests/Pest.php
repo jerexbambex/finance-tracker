@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -49,4 +50,16 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/** Signs in through the mobile API and returns the token response's data. */
+function apiSignIn(User $user, string $device = 'phone'): array
+{
+    $data = test()->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password', 'deviceName' => $device])
+        ->assertOk()
+        ->json('data');
+
+    app('auth')->forgetGuards();
+
+    return $data;
 }

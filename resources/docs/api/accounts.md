@@ -2,7 +2,7 @@ An account is somewhere money lives: a bank account, a card, cash. Its **balance
 
 ## The account object
 
-```json
+```json object
 {
   "id": "c0b1f6c2-3a64-4f0e-9b7e-0a6f2d1c8e55",
   "name": "GTBank Savings",
@@ -25,7 +25,7 @@ The user's accounts, oldest first, each with `transactionsCount`. Add `?activeOn
 
 ### POST /accounts
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `name` | string | Required |
 | `type` | string | Required. See above |
@@ -39,7 +39,7 @@ An opening balance is recorded as an `opening` transaction dated today, so the b
 
 The account, plus money in and out this month:
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -63,7 +63,7 @@ Changes only the fields sent: `name`, `type`, `currency`, `description`, `isActi
 
 Sets where the account starts: what it held before its first transaction. The balance follows from it and the transactions.
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `amount` | number | Required, at most 2 decimals. Below zero for an overdraft, or what is owed on a card. `0` removes the opening balance |
 | `date` | date | Required. `YYYY-MM-DD`, no later than the account's first other transaction (else `422` on `date`) |

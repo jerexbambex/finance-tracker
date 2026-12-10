@@ -14,11 +14,11 @@ Paths in this reference are relative to it, so `GET /accounts` means `GET https:
 
 Check the API is up. This endpoint needs no token:
 
-```bash
+```bash request
 curl https://penniepal.com/api/v1/health
 ```
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -30,11 +30,23 @@ curl https://penniepal.com/api/v1/health
 
 Then [sign in](/docs/api/authentication) to get an access token, and send it with every other request:
 
-```bash
+```bash request
 curl https://penniepal.com/api/v1/accounts \
   -H "Authorization: Bearer 12|kQd8...access-token" \
   -H "Accept: application/json"
 ```
+
+## Reading this reference
+
+Every code sample says what it is in its header:
+
+| Label | What it is |
+|---|---|
+| **Request body** / **Request** | What the app sends. A blue edge. |
+| **Response** | What the API answers, with its status code (`200`, `201`, `422`…). A green edge. |
+| **Object** | The shape of a record (a transaction, an account…) as it appears inside responses. A purple edge. |
+
+Tables follow the same split: **Body field** tables list what goes in the request body, **Query parameter** tables what goes in the URL (`?page=2&perPage=50`). An endpoint with neither takes no input beyond its path. A response marked **Excerpt** shows only part of the body; the rest is as described around it.
 
 ## Conventions
 

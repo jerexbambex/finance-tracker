@@ -4,12 +4,12 @@ Notifications the app has sent the user: budget alerts, goal milestones and bill
 
 A page of notifications, newest first. See [Pagination](/docs/api/responses#pagination).
 
-| Query | |
+| Query parameter | |
 |---|---|
 | `unreadOnly` | `1` for unread only |
 | `perPage` | At most 100 |
 
-```json
+```json response 200
 {
   "success": true,
   "data": [

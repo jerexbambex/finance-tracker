@@ -2,7 +2,7 @@
 
 Every response is a JSON object with `success`. Successful responses carry `data`, and sometimes `message` or `pagination`:
 
-```json
+```json response 200 Success
 {
   "success": true,
   "data": { "id": "c0b1...", "name": "GTBank" },
@@ -12,7 +12,7 @@ Every response is a JSON object with `success`. Successful responses carry `data
 
 Errors carry `message`, and `errors` when particular fields were wrong:
 
-```json
+```json response 422 Error
 {
   "success": false,
   "message": "The amount field must be at least 0.01.",
@@ -43,12 +43,12 @@ Field names in `errors` match the request's camelCase names, so they can be show
 
 Long lists (transactions, notifications) come a page at a time. Ask with `page` and `perPage` (at most 100, default 20):
 
-```bash
+```bash request
 curl "https://penniepal.com/api/v1/transactions?page=2&perPage=50" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-```json
+```json response 200
 {
   "success": true,
   "data": [ "…50 transactions…" ],

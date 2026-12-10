@@ -4,7 +4,11 @@ namespace App\Support\Docs;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
-use League\CommonMark\GithubFlavoredMarkdownConverter;
+use League\CommonMark\Environment\Environment;
+use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
+use League\CommonMark\Extension\CommonMark\Node\Block\FencedCode;
+use League\CommonMark\Extension\GithubFlavoredMarkdownExtension;
+use League\CommonMark\MarkdownConverter;
 
 /**
  * The mobile API reference served at /docs/api: one markdown file per page
@@ -14,6 +18,8 @@ use League\CommonMark\GithubFlavoredMarkdownConverter;
  * - "## " and "### " headings get anchors and appear under "On this page".
  * - A "### GET /path" style heading becomes an endpoint title with a method badge.
  * - A blockquote starting with **Note** or **Warning** becomes a callout.
+ * - A code fence names its role after the language: ```json request,
+ *   ```json response 201, ```json object. See CodeBlockRenderer.
  */
 class ApiDocs
 {
@@ -50,6 +56,9 @@ class ApiDocs
     ];
 
     private const METHODS = 'GET|POST|PUT|PATCH|DELETE';
+
+    /** Bump when the renderer changes, so cached pages are rebuilt. */
+    private const RENDER_VERSION = 2;
 
     public static function exists(string $slug): bool
     {
@@ -95,8 +104,8 @@ class ApiDocs
     {
         $file = self::path($slug);
 
-        return Cache::remember('api-docs:'.$slug.':'.filemtime($file), now()->addDay(), function () use ($file) {
-            $html = (new GithubFlavoredMarkdownConverter)->convert(file_get_contents($file))->getContent();
+        return Cache::remember('api-docs:'.self::RENDER_VERSION.':'.$slug.':'.filemtime($file), now()->addDay(), function () use ($file) {
+            $html = self::converter()->convert(file_get_contents($file))->getContent();
 
             $toc = [];
             $used = [];
@@ -142,6 +151,16 @@ class ApiDocs
         }
 
         return $index;
+    }
+
+    private static function converter(): MarkdownConverter
+    {
+        $environment = new Environment;
+        $environment->addExtension(new CommonMarkCoreExtension);
+        $environment->addExtension(new GithubFlavoredMarkdownExtension);
+        $environment->addRenderer(FencedCode::class, new CodeBlockRenderer, 10);
+
+        return new MarkdownConverter($environment);
     }
 
     private static function path(string $slug): string

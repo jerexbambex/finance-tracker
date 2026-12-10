@@ -75,7 +75,7 @@ class TransactionList
             // the next day", which also holds where a date is stored with a time.
             ->when($dateFrom, fn ($q) => $q->where('transaction_date', '>=', $dateFrom->toDateString()))
             ->when($dateTo, fn ($q) => $q->where('transaction_date', '<', $dateTo->addDay()->toDateString()))
-            ->when($filters['search'] ?? null, fn ($q, $search) => $q->where('description', 'like', '%'.$search.'%'))
+            ->when(is_string($filters['search'] ?? null) ? $filters['search'] : null, fn ($q, $search) => $q->searchDescription($search, $user->id))
             ->when($amountMin !== null, fn ($q) => $q->where('amount', '>=', $amountMin))
             ->when($amountMax !== null, fn ($q) => $q->where('amount', '<=', $amountMax))
             ->orderBy($column, $direction)

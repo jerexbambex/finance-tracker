@@ -17,6 +17,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -38,6 +39,9 @@ class AuthController extends Controller
     /** Wrong codes one challenge takes before it is thrown away. */
     private const MAX_CODE_FAILURES_PER_CHALLENGE = 5;
 
+    /** Seconds after a refresh in which the same token coming back is taken as the app's own double refresh. */
+    private const REFRESH_GRACE_SECONDS = 10;
+
     /** Wrong codes one account takes in an hour, across all its challenges. */
     private const MAX_CODE_FAILURES_PER_HOUR = 10;
 
@@ -45,7 +49,8 @@ class AuthController extends Controller
     {
         $user = $creator->create([
             'name' => (string) $request->input('name'),
-            'email' => (string) $request->input('email'),
+            // As the web sign-up does (fortify.lowercase_usernames), so lookups by email always match.
+            'email' => Str::lower((string) $request->input('email')),
             'password' => (string) $request->input('password'),
             'password_confirmation' => (string) $request->input('passwordConfirmation'),
         ]);
@@ -162,19 +167,45 @@ class AuthController extends Controller
     {
         $token = RefreshToken::findByPlainText($request->validated('refreshToken'));
 
-        if ($token === null || ! $token->isActive()) {
-            // A revoked token coming back means someone kept a copy: end that sign-in everywhere.
-            if ($token?->revoked_at !== null) {
+        if ($token === null) {
+            return $this->refreshRefused();
+        }
+
+        // Claim and issue in one transaction: a request racing this one waits on the
+        // token's row until the new pair is saved, so revoking the family catches it.
+        $pair = DB::transaction(fn () => $token->claim()
+            ? RefreshToken::issuePair($token->user, $token->device_name, $token->family_id)
+            : null);
+
+        if ($pair === null) {
+            $revokedAt = $token->fresh()?->revoked_at;
+
+            // Renewed a moment ago, and the sign-in is still live: most likely the app
+            // refreshing twice at once. Don't end it; the other request has the new pair.
+            // (A token revoked by signing out leaves nothing live in its family.)
+            $justRenewed = $revokedAt !== null
+                && $revokedAt->gt(now()->subSeconds(self::REFRESH_GRACE_SECONDS))
+                && RefreshToken::where('family_id', $token->family_id)->whereNull('revoked_at')->where('expires_at', '>', now())->exists();
+
+            if ($justRenewed) {
+                return response()->apiError('This refresh token was just used. Use the pair that refresh returned.', 409);
+            }
+
+            // Used earlier means someone kept a copy: end that sign-in everywhere.
+            // An expired one is simply refused.
+            if ($revokedAt !== null) {
                 $token->revokeFamily();
             }
 
-            return response()->apiError('Invalid or expired refresh token.', 401);
+            return $this->refreshRefused();
         }
 
-        $token->revoke();
-        $pair = RefreshToken::issuePair($token->user, $token->device_name, $token->family_id);
-
         return response()->apiSuccess($this->pairPayload($pair, $token->user));
+    }
+
+    private function refreshRefused(): JsonResponse
+    {
+        return response()->apiError('Invalid or expired refresh token.', 401);
     }
 
     /** Signs out this device only. */

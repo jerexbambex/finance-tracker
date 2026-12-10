@@ -2,7 +2,7 @@
 
 Finds the user's transactions, accounts, budgets, goals and categories whose name or description contains `q`. Returns up to 5 of each kind. With fewer than 2 characters in `q`, every list is empty.
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -29,7 +29,7 @@ Named transaction filters the user can come back to. The app chooses what goes i
 
 ### GET /saved-filters
 
-```json
+```json response 200
 {
   "success": true,
   "data": [
@@ -40,7 +40,7 @@ Named transaction filters the user can come back to. The app chooses what goes i
 
 ### POST /saved-filters
 
-```json
+```json request
 { "name": "Food this year", "filters": { "categoryId": "9b1e…", "dateFrom": "2026-01-01" } }
 ```
 

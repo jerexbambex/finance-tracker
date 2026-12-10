@@ -2,7 +2,7 @@ A budget caps spending in one expense category for a month or a year. Each budge
 
 ## The budget object
 
-```json
+```json object
 {
   "id": "b7e1…",
   "categoryId": "4f6c…",
@@ -27,14 +27,14 @@ Only spending in the budget's `currency` counts towards it. Yearly budgets have 
 
 Budgets for one month: that month's monthly budgets plus the year's yearly ones. Defaults to this month.
 
-| Query | |
+| Query parameter | |
 |---|---|
 | `year`, `month` | The month to show |
 | `all` | `1` to list every budget in every period instead |
 
 ### POST /budgets
 
-| Field | Type | |
+| Body field | Type | |
 |---|---|---|
 | `categoryId` | uuid | Required. The user's own or a system category |
 | `amount` | number | Required. At least `0.01` |
@@ -62,7 +62,7 @@ Deletes the budget. Transactions aren't affected.
 
 Copies every budget from one period into another, so a new month doesn't start empty. Categories that already have a budget in the target period are skipped.
 
-```json
+```json request
 { "fromYear": 2026, "fromMonth": 11, "toYear": 2026, "toMonth": 12 }
 ```
 
@@ -74,7 +74,7 @@ Leave out both months to copy yearly budgets. Answers with `{ "created": 6 }`.
 
 A suggested monthly budget for each expense category the user spent in over the last three full months but hasn't budgeted this month. The current month is left out because it isn't over yet.
 
-```json
+```json response 200
 {
   "success": true,
   "data": [
@@ -102,7 +102,7 @@ A suggested monthly budget for each expense category the user spent in over the 
 
 Creates this month's budget for a category. Send the amount the user settled on, which doesn't have to be the recommended one.
 
-```json
+```json request
 { "categoryId": "9b1e…", "amount": 66000, "currency": "NGN" }
 ```
 

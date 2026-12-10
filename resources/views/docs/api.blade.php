@@ -88,8 +88,18 @@
 
         /* Code */
         .code { margin: 20px 0; border-radius: 12px; overflow: hidden; border: 1px solid #1f2630; background: var(--code-bg); }
-        .code-head { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 8px 0 14px; background: var(--code-head); border-bottom: 1px solid #222a35; }
-        .code-head span { font: 500 12px/1 'JetBrains Mono', monospace; color: #8b98a5; text-transform: lowercase; }
+        .code-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 14px; background: var(--code-head); border-bottom: 1px solid #222a35; }
+        .code-lang { margin-left: auto; font: 500 12px/1 'JetBrains Mono', monospace; color: #8b98a5; text-transform: lowercase; }
+        .code-role { display: inline-flex; align-items: center; gap: 7px; font: 600 12px/1 Inter, sans-serif; letter-spacing: 0.02em; color: #c9d1d9; }
+        .code-role::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #8b98a5; }
+        .code-caption { font: 500 12px/1 Inter, sans-serif; color: #8b98a5; }
+        .code-status { font: 600 11px/1 'JetBrains Mono', monospace; padding: 4px 6px; border-radius: 5px; background: #1f2630; color: #c9d1d9; }
+        .code-status-2xx { background: rgb(52 211 153 / 0.14); color: #34d399; }
+        .code-status-4xx, .code-status-5xx { background: rgb(248 113 113 / 0.14); color: #f87171; }
+        /* Request = what the app sends (blue); response = what comes back (green). */
+        .code-request { border-left: 3px solid #60a5fa; } .code-request .code-role { color: #93c5fd; } .code-request .code-role::before { background: #60a5fa; }
+        .code-response { border-left: 3px solid #34d399; } .code-response .code-role { color: #6ee7b7; } .code-response .code-role::before { background: #34d399; }
+        .code-object { border-left: 3px solid #a78bfa; } .code-object .code-role { color: #c4b5fd; } .code-object .code-role::before { background: #a78bfa; }
         .copy { font: 500 12px/1 Inter, sans-serif; color: #8b98a5; background: transparent; border: 1px solid #2a3340; border-radius: 6px; padding: 6px 9px; cursor: pointer; }
         .copy:hover { color: #e6edf3; border-color: #3a4656; }
         pre { margin: 0; padding: 16px 18px; overflow-x: auto; color: var(--code-text); font-size: 13px; line-height: 1.7; }
@@ -227,26 +237,27 @@
 <script>
     const index = @json($searchIndex);
 
-    // Code blocks: a header with the language and a copy button; light JSON highlighting.
-    document.querySelectorAll('article pre > code').forEach((code) => {
-        const pre = code.parentElement;
-        const language = (code.className.match(/language-(\w+)/) || [, 'text'])[1];
-        if (language === 'json') {
+    // Code blocks come labelled from the server (request, response, object);
+    // add light JSON highlighting and a copy button.
+    document.querySelectorAll('article .code').forEach((wrap) => {
+        const code = wrap.querySelector('pre > code');
+        if (!code) return;
+        if (/\blanguage-json\b/.test(code.className)) {
             code.innerHTML = code.innerHTML
                 .replace(/("(?:[^"\\\n]|\\.)*")(\s*:)/g, '<span class="k">$1</span>$2')
                 .replace(/(:\s*)("(?:[^"\\\n]|\\.)*")/g, '$1<span class="s">$2</span>')
                 .replace(/(:\s*)(-?\d+(?:\.\d+)?)(?=\s*[,\n}\]]|$)/g, '$1<span class="n">$2</span>')
                 .replace(/(:\s*)(true|false|null)\b/g, '$1<span class="b">$2</span>');
         }
-        const wrap = document.createElement('div');
-        wrap.className = 'code';
-        wrap.innerHTML = `<div class="code-head"><span>${language}</span><button class="copy" type="button">Copy</button></div>`;
-        pre.replaceWith(wrap);
-        wrap.appendChild(pre);
-        wrap.querySelector('.copy').addEventListener('click', async (event) => {
+        const copy = document.createElement('button');
+        copy.className = 'copy';
+        copy.type = 'button';
+        copy.textContent = 'Copy';
+        wrap.querySelector('.code-head').appendChild(copy);
+        copy.addEventListener('click', async () => {
             await navigator.clipboard.writeText(code.innerText);
-            event.target.textContent = 'Copied';
-            setTimeout(() => (event.target.textContent = 'Copy'), 1500);
+            copy.textContent = 'Copied';
+            setTimeout(() => (copy.textContent = 'Copy'), 1500);
         });
     });
 

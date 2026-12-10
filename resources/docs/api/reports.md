@@ -6,12 +6,12 @@ Reports, and files to download: PDFs, a CSV of transactions, and a full backup. 
 
 The reports page's figures for a date range.
 
-| Query | |
+| Query parameter | |
 |---|---|
 | `startDate` | Default: the first day of this month |
 | `endDate` | Default: the last day of this month |
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
@@ -63,7 +63,7 @@ Restores a backup from `GET /exports/all-data`. Send it as `multipart/form-data`
 
 Only what isn't already in the account is added, so restoring the same file twice changes nothing. Answers with what was added in each section:
 
-```json
+```json response 200
 { "success": true, "data": { "restored": { "accounts": 1, "transactions": 42 } } }
 ```
 

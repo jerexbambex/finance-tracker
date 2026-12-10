@@ -43,7 +43,7 @@ class FindTransactions extends FinanceTool
             ->when($data['type'] ?? null, fn ($q, $t) => $q->where('type', $t))
             ->when($data['account_id'] ?? null, fn ($q, $id) => $q->where('account_id', $id))
             ->when($data['category_id'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
-            ->when($data['search'] ?? null, fn ($q, $s) => $q->where('description', 'like', '%'.addcslashes($s, '%_\\').'%'));
+            ->when($data['search'] ?? null, fn ($q, $s) => $q->searchDescription($s, $this->user->id));
 
         // Split by direction too: amounts are unsigned, and transfers, opening
         // balances and adjustments go either way.

@@ -93,6 +93,25 @@ class RefreshToken extends Model
         return $token !== null && hash_equals($token->token_hash, hash('sha256', $secret)) ? $token : null;
     }
 
+    /**
+     * Use this token up: revoke it, and drop its access token, only if it is
+     * still unused and unexpired. One conditional update, so of two requests
+     * sending the same token at once, exactly one wins.
+     */
+    public function claim(): bool
+    {
+        $claimed = static::whereKey($this->getKey())
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', now())
+            ->update(['revoked_at' => now()]) === 1;
+
+        if ($claimed && $this->personal_access_token_id !== null) {
+            PersonalAccessToken::whereKey($this->personal_access_token_id)->delete();
+        }
+
+        return $claimed;
+    }
+
     /** Revoke this token and drop the access token issued with it. */
     public function revoke(): void
     {

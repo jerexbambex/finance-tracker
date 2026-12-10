@@ -2,7 +2,7 @@ The user's plan decides how many PDF statements they can read and how much AI th
 
 ### GET /plan
 
-```json
+```json response 200
 {
   "success": true,
   "data": {
