@@ -120,3 +120,23 @@ test('another user\'s goal or entry is not found', function () {
 
     expect($theirEntry->fresh())->not->toBeNull();
 });
+
+test('a withdrawal can\'t come before the money it takes out', function () {
+    // The starting amount of 400 is dated 2026-12-10.
+    $this->postJson("/api/v1/goals/{$this->goal['id']}/withdrawals", ['amount' => 100, 'date' => '2026-12-01'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('amount');
+
+    $this->postJson("/api/v1/goals/{$this->goal['id']}/withdrawals", ['amount' => 100, 'date' => '2026-12-10'])->assertCreated();
+});
+
+test('a deposit can\'t be moved after a withdrawal it paid for', function () {
+    $this->postJson("/api/v1/goals/{$this->goal['id']}/withdrawals", ['amount' => 300, 'date' => '2026-12-20']);
+    $deposit = GoalContribution::where('goal_id', $this->goal['id'])->where('amount', '>', 0)->first();
+
+    $this->putJson("/api/v1/goals/{$this->goal['id']}/contributions/{$deposit->id}", ['amount' => 400, 'date' => '2026-12-25'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('amount');
+
+    $this->putJson("/api/v1/goals/{$this->goal['id']}/contributions/{$deposit->id}", ['amount' => 400, 'date' => '2026-12-19'])->assertOk();
+});

@@ -29,7 +29,7 @@ class WithdrawFromGoal
 
         $withdrawal = DB::transaction(function () use ($user, $goal, $amount, $cents, $date, $note) {
             $this->lockGoal($goal);
-            $this->ensureBalanceStaysPositive($goal, -$cents);
+            $this->ensureHistoryStaysPositive($goal, ['cents' => -$cents, 'date' => $date]);
 
             return GoalContribution::create([
                 'goal_id' => $goal->id,

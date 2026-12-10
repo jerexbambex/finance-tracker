@@ -163,3 +163,29 @@ test('purchases show how much of them was refunded', function () {
     expect($rows['Shoes']['refunded_cents'])->toBe(1550)
         ->and($rows['Refund']['refunded_cents'])->toBeNull();
 });
+
+test('load older sorted by amount continues from the right row', function () {
+    $account = Account::factory()->create();
+    foreach (range(1, 12) as $i) {
+        indexTxn($account, 'expense', $i * 10, '2026-11-20', "Row {$i}");
+    }
+
+    $props = fn (string $url) => $this->actingAs($account->user)->get($url)->viewData('page')['props']['transactions'];
+
+    $first = $props('/transactions?sort=amount_desc&per_page=10');
+    $second = $props('/transactions?sort=amount_desc&per_page=10&cursor='.$first['next_cursor']);
+
+    expect(collect($first['data'])->merge($second['data'])->pluck('amount')->all())
+        ->toEqual([120, 110, 100, 90, 80, 70, 60, 50, 40, 30, 20, 10]);
+});
+
+test('filters that don\'t parse are ignored rather than failing the page', function () {
+    $account = Account::factory()->create();
+    indexTxn($account, 'expense', 5, '2026-11-20', 'Coffee');
+
+    foreach (['date_from=foo', 'date_to=not-a-date', 'amount_min=abc', 'amount_max=%5B%5D'] as $query) {
+        $this->actingAs($account->user)->get("/transactions?{$query}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('transactions.data', 1));
+    }
+});

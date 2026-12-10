@@ -43,26 +43,62 @@ class TransactionList
     {
         [$column, $direction] = match ($filters['sort'] ?? null) {
             'date_asc' => ['transaction_date', 'asc'],
-            'amount_desc' => ['amount', 'desc'],
-            'amount_asc' => ['amount', 'asc'],
+            // The alias carries raw cents into the cursor: read through the
+            // model, `amount` is in major units and wouldn't match the column.
+            'amount_desc' => ['amount_cents', 'desc'],
+            'amount_asc' => ['amount_cents', 'asc'],
             default => ['transaction_date', 'desc'],
         };
 
+        // Filters come straight from the URL or a saved filter on the web:
+        // ones that don't parse are ignored rather than failing the page.
+        $dateFrom = $this->date($filters['date_from'] ?? null);
+        $dateTo = $this->date($filters['date_to'] ?? null);
+        $amountMin = $this->cents($filters['amount_min'] ?? null);
+        $amountMax = $this->cents($filters['amount_max'] ?? null);
+
+        $currency = isset($filters['currency']) && is_string($filters['currency']) && $filters['currency'] !== ''
+            ? strtoupper($filters['currency'])
+            : null;
+
         return $user->transactions()
+            ->when($column === 'amount_cents', fn ($q) => $q->select('transactions.*', 'transactions.amount as amount_cents'))
             ->when($filters['account_id'] ?? null, fn ($q, $id) => $q->where('account_id', $id))
             ->when($filters['category_id'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
             ->when($filters['type'] ?? null, fn ($q, $type) => $q->where('type', $type))
-            ->when($filters['currency'] ?? null, fn ($q, $currency) => $q->where('transactions.currency', strtoupper($currency)))
+            // In the currency, or in one of the user's accounts in it: a
+            // transaction keeps its currency if its account's is changed later.
+            ->when($currency, fn ($q) => $q->where(fn ($sub) => $sub
+                ->where('transactions.currency', $currency)
+                ->orWhereIn('account_id', $user->accounts()->where('currency', $currency)->pluck('id'))))
             // Compare the column as is, so the index applies. The end is "before
             // the next day", which also holds where a date is stored with a time.
-            ->when($filters['date_from'] ?? null, fn ($q, $date) => $q->where('transaction_date', '>=', CarbonImmutable::parse($date)->toDateString()))
-            ->when($filters['date_to'] ?? null, fn ($q, $date) => $q->where('transaction_date', '<', CarbonImmutable::parse($date)->addDay()->toDateString()))
+            ->when($dateFrom, fn ($q) => $q->where('transaction_date', '>=', $dateFrom->toDateString()))
+            ->when($dateTo, fn ($q) => $q->where('transaction_date', '<', $dateTo->addDay()->toDateString()))
             ->when($filters['search'] ?? null, fn ($q, $search) => $q->where('description', 'like', '%'.$search.'%'))
-            // Amounts are stored in cents.
-            ->when(isset($filters['amount_min']) && $filters['amount_min'] !== '', fn ($q) => $q->where('amount', '>=', (int) round($filters['amount_min'] * 100)))
-            ->when(isset($filters['amount_max']) && $filters['amount_max'] !== '', fn ($q) => $q->where('amount', '<=', (int) round($filters['amount_max'] * 100)))
+            ->when($amountMin !== null, fn ($q) => $q->where('amount', '>=', $amountMin))
+            ->when($amountMax !== null, fn ($q) => $q->where('amount', '<=', $amountMax))
             ->orderBy($column, $direction)
             ->orderBy('id', $direction);
+    }
+
+    private function date(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($value)->startOfDay();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** A major-unit amount as cents, or null if it isn't a number. */
+    private function cents(mixed $value): ?int
+    {
+        return is_numeric($value) ? (int) round((float) $value * 100) : null;
     }
 
     /**

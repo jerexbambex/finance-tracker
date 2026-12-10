@@ -1,4 +1,4 @@
-A goal is an amount the user is saving towards. Its progress (`currentAmount`) is the sum of its entries: deposits (contributions) add to it and withdrawals take from it. It can't be edited directly: add a contribution, record a withdrawal, or correct an entry instead. No change may leave `currentAmount` below zero; one that would answers `422`.
+A goal is an amount the user is saving towards. Its progress (`currentAmount`) is the sum of its entries: deposits (contributions) add to it and withdrawals take from it. It can't be edited directly: add a contribution, record a withdrawal, or correct an entry instead. No change may take the goal below zero at any point in its history, with entries taken in date order: a withdrawal can't be dated before the deposits that cover it. A change that would answers `422`.
 
 ## The goal object
 
@@ -78,12 +78,12 @@ Answers `201` with the goal and its contributions. A withdrawal can un-complete 
 
 ### PUT /goals/{id}/contributions/{contributionId}
 
-Corrects an entry. Same fields as a contribution. `amount` is positive: a deposit stays a deposit and a withdrawal stays a withdrawal. Answers `422` if the change would take `currentAmount` below zero.
+Corrects an entry. Same fields as a contribution. `amount` is positive: a deposit stays a deposit and a withdrawal stays a withdrawal. Answers `422` if the change would take the goal below zero at any point in its history, for example moving a deposit after a withdrawal it paid for.
 
 Answers with the goal and its contributions.
 
 ### DELETE /goals/{id}/contributions/{contributionId}
 
-Removes an entry. Answers `422` (error on `contribution`) if removing a deposit would leave the goal below zero because later withdrawals depend on it.
+Removes an entry. Answers `422` (error on `contribution`) if removing a deposit would take the goal below zero at any point, because later withdrawals depend on it.
 
 Answers with the goal and its contributions.

@@ -128,3 +128,27 @@ test('a range preset sets the start date in the user\'s timezone', function () {
     $this->getJson('/api/v1/transactions?range=28d&dateFrom=2026-01-01')->assertUnprocessable()->assertJsonValidationErrors('range');
     $this->getJson('/api/v1/transactions?range=week')->assertUnprocessable()->assertJsonValidationErrors('range');
 });
+
+test('cursor paging sorted by amount continues from the right row', function () {
+    foreach ([500, 300, 300, 50, 5] as $amount) {
+        apiSpend($amount, '2026-11-01');
+    }
+
+    $amounts = [];
+    $cursor = '';
+    do {
+        $page = $this->getJson('/api/v1/transactions?sort=amount_desc&perPage=2&cursor='.urlencode($cursor))->assertOk();
+        $amounts = [...$amounts, ...$page->json('data.*.amount')];
+        $cursor = $page->json('pagination.nextCursor');
+    } while ($cursor);
+
+    expect($amounts)->toEqual([500, 300, 300, 50, 5]);
+});
+
+test('the currency filter also finds transactions by their account\'s currency', function () {
+    $naira = Account::factory()->for($this->user)->create(['currency' => 'NGN']);
+    // Left behind in USD when the account's currency was changed.
+    Transaction::factory()->for($this->user)->for($naira)->create(['currency' => 'USD', 'amount' => 7, 'transaction_date' => '2026-11-01']);
+
+    $this->getJson('/api/v1/transactions?currency=NGN')->assertJsonCount(1, 'data');
+});

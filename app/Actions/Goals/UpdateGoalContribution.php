@@ -32,7 +32,11 @@ class UpdateGoalContribution
 
         DB::transaction(function () use ($goal, $contribution, $amount, $data) {
             $this->lockGoal($goal);
-            $this->ensureBalanceStaysPositive($goal, (int) round($amount * 100), except: $contribution->id);
+            $this->ensureHistoryStaysPositive($goal, [
+                'cents' => (int) round($amount * 100),
+                'date' => $data['date'],
+                'created_at' => $contribution->created_at,
+            ], except: $contribution->id);
 
             $contribution->update([
                 'amount' => $amount,

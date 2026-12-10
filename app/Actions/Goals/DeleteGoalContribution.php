@@ -28,7 +28,7 @@ class DeleteGoalContribution
 
         DB::transaction(function () use ($goal, $contribution) {
             $this->lockGoal($goal);
-            $this->ensureBalanceStaysPositive($goal, 0, except: $contribution->id, field: 'contribution');
+            $this->ensureHistoryStaysPositive($goal, null, except: $contribution->id, field: 'contribution');
 
             $contribution->delete();
         });
