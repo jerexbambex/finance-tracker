@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\Goals\AddGoalContribution;
 use App\Actions\Goals\CreateGoal;
+use App\Actions\Goals\DeleteGoalContribution;
 use App\Actions\Goals\UpdateGoal;
+use App\Actions\Goals\UpdateGoalContribution;
+use App\Actions\Goals\WithdrawFromGoal;
 use App\Http\Requests\Api\Goals\ContributeGoalRequest;
 use App\Http\Requests\Api\Goals\StoreGoalRequest;
 use App\Http\Resources\Api\GoalResource;
@@ -55,6 +58,34 @@ class GoalController extends ApiController
         $contributor->handle($request->user(), $goal, $request->validated('amount'), $request->validated('date'), $request->validated('note'));
 
         return response()->apiSuccess($this->present($goal, $request), status: 201);
+    }
+
+    public function withdraw(ContributeGoalRequest $request, string $goal, WithdrawFromGoal $withdrawer): JsonResponse
+    {
+        $goal = $request->user()->goals()->findOrFail($goal);
+
+        $withdrawer->handle($request->user(), $goal, $request->validated('amount'), $request->validated('date'), $request->validated('note'));
+
+        return response()->apiSuccess($this->present($goal, $request), status: 201);
+    }
+
+    /** Corrects an entry; the amount is unsigned and keeps the entry's direction. */
+    public function updateContribution(ContributeGoalRequest $request, string $goal, string $contribution, UpdateGoalContribution $updater): JsonResponse
+    {
+        $goal = $request->user()->goals()->findOrFail($goal);
+
+        $updater->handle($request->user(), $goal->contributions()->findOrFail($contribution), $request->validated());
+
+        return response()->apiSuccess($this->present($goal, $request));
+    }
+
+    public function destroyContribution(Request $request, string $goal, string $contribution, DeleteGoalContribution $deleter): JsonResponse
+    {
+        $goal = $request->user()->goals()->findOrFail($goal);
+
+        $deleter->handle($request->user(), $goal->contributions()->findOrFail($contribution));
+
+        return response()->apiSuccess($this->present($goal, $request));
     }
 
     /**

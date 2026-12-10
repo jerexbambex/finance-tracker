@@ -1,19 +1,30 @@
-import { Head, useForm } from '@inertiajs/react';
-import { Target, TrendingUp, Calendar, Plus, Check, Sparkles } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { Target, TrendingUp, Calendar, Plus, Check, Sparkles, MoreHorizontal, History, Pencil, Trash2, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
 import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useConfirm } from '@/hooks/use-confirm';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/formatCurrency';
 import { todayLocal } from '@/lib/utils';
+
+/** One deposit (positive amount) or withdrawal (negative amount) on a goal. */
+interface GoalEntry {
+  id: string;
+  amount: number;
+  contribution_date: string;
+  note: string | null;
+}
 
 interface Goal {
   id: string;
@@ -28,7 +39,12 @@ interface Goal {
   percentage: number;
   /** Monthly saving needed to hit the target by its date; null without a future date. */
   suggested_monthly: number | null;
+  /** Newest first. */
+  contributions: GoalEntry[];
 }
+
+/** What the money dialog records: a deposit, a withdrawal, or a correction to an existing entry. */
+type EntryMode = 'deposit' | 'withdraw' | 'edit';
 
 interface CurrencyOption {
   value: string;
@@ -46,6 +62,12 @@ export default function Index({ goals, currencies }: Props) {
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [contributeOpen, setContributeOpen] = useState(false);
   const [contributingGoal, setContributingGoal] = useState<Goal | null>(null);
+  const [entryMode, setEntryMode] = useState<EntryMode>('deposit');
+  const [editingEntry, setEditingEntry] = useState<GoalEntry | null>(null);
+  // Kept as an id so the dialog shows fresh entries after each change reloads the page props.
+  const [historyGoalId, setHistoryGoalId] = useState<string | null>(null);
+  const historyGoal = goals.find((g) => g.id === historyGoalId) ?? null;
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const defaultCurrency = currencies[0]?.value ?? 'USD';
 
@@ -99,15 +121,49 @@ export default function Index({ goals, currencies }: Props) {
 
   const handleContribute = (e: React.FormEvent) => {
     e.preventDefault();
-    if (contributingGoal) {
-      contributeForm.post(`/goals/${contributingGoal.id}/contribute`, {
-        onSuccess: () => {
-          setContributeOpen(false);
-          setContributingGoal(null);
-          contributeForm.reset();
-        },
-      });
+    if (!contributingGoal) return;
+
+    const options = {
+      preserveScroll: true,
+      onSuccess: () => {
+        setContributeOpen(false);
+        setContributingGoal(null);
+        setEditingEntry(null);
+        contributeForm.reset();
+      },
+    };
+
+    if (entryMode === 'edit' && editingEntry) {
+      contributeForm.put(`/goals/${contributingGoal.id}/contributions/${editingEntry.id}`, options);
+    } else if (entryMode === 'withdraw') {
+      contributeForm.post(`/goals/${contributingGoal.id}/withdraw`, options);
+    } else {
+      contributeForm.post(`/goals/${contributingGoal.id}/contribute`, options);
     }
+  };
+
+  const handleDeleteGoal = async (goal: Goal) => {
+    const ok = await confirm({
+      title: `Delete "${goal.name}"?`,
+      description: 'The goal and its whole history of deposits and withdrawals will be permanently removed. This cannot be undone.',
+      confirmLabel: 'Delete goal',
+      destructive: true,
+    });
+    if (ok) router.delete(`/goals/${goal.id}`, { preserveScroll: true });
+  };
+
+  const handleDeleteEntry = async (goal: Goal, entry: GoalEntry) => {
+    const ok = await confirm({
+      title: entry.amount < 0 ? 'Delete this withdrawal?' : 'Delete this deposit?',
+      description: `${formatCurrency(Math.abs(entry.amount), goal.currency)} on ${formatDate(entry.contribution_date)} will be removed and the goal's saved amount adjusted.`,
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) return;
+    router.delete(`/goals/${goal.id}/contributions/${entry.id}`, {
+      preserveScroll: true,
+      onError: (errors) => toast.error(errors.contribution ?? 'Could not delete this entry.'),
+    });
   };
 
   const openEditModal = (goal: Goal) => {
@@ -123,15 +179,61 @@ export default function Index({ goals, currencies }: Props) {
     setEditOpen(true);
   };
 
-  const openContributeModal = (goal: Goal) => {
+  const openContributeModal = (goal: Goal, mode: EntryMode = 'deposit') => {
     setContributingGoal(goal);
+    setEntryMode(mode);
+    setEditingEntry(null);
     contributeForm.reset();
+    contributeForm.clearErrors();
     setContributeOpen(true);
   };
 
+  const openEditEntryModal = (goal: Goal, entry: GoalEntry) => {
+    setContributingGoal(goal);
+    setEntryMode('edit');
+    setEditingEntry(entry);
+    contributeForm.clearErrors();
+    contributeForm.setData({
+      amount: Math.abs(entry.amount).toString(),
+      note: entry.note ?? '',
+      contribution_date: entry.contribution_date,
+    });
+    setContributeOpen(true);
+  };
+
+  const goalMenu = (goal: Goal, { includeEdit }: { includeEdit: boolean }) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 w-8 shrink-0 rounded-lg p-0" aria-label={`More actions for ${goal.name}`}>
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => setHistoryGoalId(goal.id)}>
+          <History /> History
+        </DropdownMenuItem>
+        {includeEdit && (
+          <>
+            <DropdownMenuItem onSelect={() => openContributeModal(goal, 'withdraw')} disabled={goal.current_amount <= 0}>
+              <ArrowUpRight /> Withdraw
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openEditModal(goal)}>
+              <Pencil /> Edit goal
+            </DropdownMenuItem>
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => handleDeleteGoal(goal)}>
+          <Trash2 className="text-destructive" /> Delete goal
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   const formatDate = (date?: string) => {
     if (!date) return null;
-    return new Date(date).toLocaleDateString('en-US', {
+    // Parse as a local calendar day: `new Date('2026-11-01')` is UTC midnight, the day before west of UTC.
+    return new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -420,9 +522,19 @@ export default function Index({ goals, currencies }: Props) {
                       <Button size="sm" className="h-8 flex-1 rounded-lg text-xs" onClick={() => openContributeModal(goal)}>
                         Add funds
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 flex-1 rounded-lg text-xs"
+                        onClick={() => openContributeModal(goal, 'withdraw')}
+                        disabled={goal.current_amount <= 0}
+                      >
+                        Withdraw
+                      </Button>
                       <Button variant="outline" size="sm" className="h-8 flex-1 rounded-lg text-xs" onClick={() => openEditModal(goal)}>
                         Edit
                       </Button>
+                      {goalMenu(goal, { includeEdit: false })}
                     </div>
                   </div>
                 );
@@ -457,6 +569,7 @@ export default function Index({ goals, currencies }: Props) {
                   <span className="rounded-md border border-emerald-500/30 px-1.5 py-0.5 text-[11px] font-medium text-emerald-600">
                     Completed
                   </span>
+                  {goalMenu(goal, { includeEdit: true })}
                 </div>
               ))}
             </div>
@@ -484,11 +597,22 @@ export default function Index({ goals, currencies }: Props) {
       <Dialog open={contributeOpen} onOpenChange={setContributeOpen}>
         <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
-            <DialogTitle>Add Contribution to {contributingGoal?.name}</DialogTitle>
+            <DialogTitle>
+              {entryMode === 'withdraw'
+                ? `Withdraw from ${contributingGoal?.name ?? ''}`
+                : entryMode === 'edit'
+                  ? `Edit ${editingEntry && editingEntry.amount < 0 ? 'withdrawal' : 'deposit'}`
+                  : `Add Contribution to ${contributingGoal?.name ?? ''}`}
+            </DialogTitle>
+            {entryMode === 'withdraw' && contributingGoal && (
+              <DialogDescription className="text-xs">
+                Available: {formatCurrency(contributingGoal.current_amount, contributingGoal.currency)}
+              </DialogDescription>
+            )}
           </DialogHeader>
           <form onSubmit={handleContribute} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <Label htmlFor="contribute-amount" className="text-xs font-semibold">Contribution Amount ({contributingGoal?.currency})</Label>
+              <Label htmlFor="contribute-amount" className="text-xs font-semibold">{entryMode === 'withdraw' ? 'Withdrawal' : 'Amount'} ({contributingGoal?.currency})</Label>
               <Input
                 id="contribute-amount"
                 type="number"
@@ -511,6 +635,7 @@ export default function Index({ goals, currencies }: Props) {
                 onChange={(e) => contributeForm.setData('contribution_date', e.target.value)}
                 className="h-9 text-xs"
               />
+              {contributeForm.errors.contribution_date && <p className="text-destructive text-xs">{contributeForm.errors.contribution_date}</p>}
             </div>
 
             <div className="space-y-1.5">
@@ -519,7 +644,7 @@ export default function Index({ goals, currencies }: Props) {
                 id="contribute-note"
                 value={contributeForm.data.note}
                 onChange={(e) => contributeForm.setData('note', e.target.value)}
-                placeholder="e.g., Monthly bonus savings"
+                placeholder={entryMode === 'withdraw' || (editingEntry && editingEntry.amount < 0) ? 'e.g., Car repair' : 'e.g., Monthly bonus savings'}
                 className="h-9 text-xs"
               />
             </div>
@@ -529,12 +654,82 @@ export default function Index({ goals, currencies }: Props) {
                 Cancel
               </Button>
               <Button type="submit" size="sm" disabled={contributeForm.processing}>
-                {contributeForm.processing ? 'Recording...' : 'Add Funds'}
+                {contributeForm.processing
+                  ? 'Saving...'
+                  : entryMode === 'withdraw'
+                    ? 'Withdraw'
+                    : entryMode === 'edit'
+                      ? 'Save Changes'
+                      : 'Add Funds'}
               </Button>
             </div>
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* History Modal */}
+      <Dialog open={historyGoal !== null} onOpenChange={(open) => !open && setHistoryGoalId(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>{historyGoal?.name} history</DialogTitle>
+            {historyGoal && (
+              <DialogDescription className="text-xs">
+                Saved {formatCurrency(historyGoal.current_amount, historyGoal.currency)} of{' '}
+                {formatCurrency(historyGoal.target_amount, historyGoal.currency)}
+              </DialogDescription>
+            )}
+          </DialogHeader>
+          {historyGoal && historyGoal.contributions.length === 0 && (
+            <p className="py-6 text-center text-xs text-muted-foreground">No deposits or withdrawals yet.</p>
+          )}
+          {historyGoal && historyGoal.contributions.length > 0 && (
+            <ul className="-mx-2 max-h-[60vh] divide-y divide-border overflow-y-auto">
+              {historyGoal.contributions.map((entry) => {
+                const isWithdrawal = entry.amount < 0;
+                return (
+                  <li key={entry.id} className="flex items-center gap-3 px-2 py-2.5">
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                        isWithdrawal ? 'bg-amber-500/10 text-amber-600' : 'bg-emerald-500/10 text-emerald-600'
+                      }`}
+                    >
+                      {isWithdrawal ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownLeft className="h-4 w-4" />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm text-foreground">{entry.note || (isWithdrawal ? 'Withdrawal' : 'Deposit')}</p>
+                      <p className="text-xs text-muted-foreground">{formatDate(entry.contribution_date)}</p>
+                    </div>
+                    <span className={`text-sm font-medium tabular-nums ${isWithdrawal ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'}`}>
+                      {isWithdrawal ? '−' : '+'}
+                      {formatCurrency(Math.abs(entry.amount), historyGoal.currency)}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0"
+                      aria-label="Edit entry"
+                      onClick={() => openEditEntryModal(historyGoal, entry)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+                      aria-label="Delete entry"
+                      onClick={() => handleDeleteEntry(historyGoal, entry)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {confirmDialog}
 
       {/* Edit Modal */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>

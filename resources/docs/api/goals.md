@@ -1,4 +1,4 @@
-A goal is an amount the user is saving towards. Its progress (`currentAmount`) is the sum of its contributions, so it can't be edited directly: add a contribution instead.
+A goal is an amount the user is saving towards. Its progress (`currentAmount`) is the sum of its entries: deposits (contributions) add to it and withdrawals take from it. It can't be edited directly: add a contribution, record a withdrawal, or correct an entry instead. No change may leave `currentAmount` below zero; one that would answers `422`.
 
 ## The goal object
 
@@ -40,14 +40,17 @@ The user's active goals.
 
 ### GET /goals/{id}
 
-The goal with its `contributions`, newest first:
+The goal with its `contributions` (every entry, deposits and withdrawals), newest first:
 
 ```json
 "contributions": [
-  { "id": "…", "amount": 70000, "date": "2026-12-01", "note": "December" },
-  { "id": "…", "amount": 350000, "date": "2026-10-01", "note": "Starting amount" }
+  { "id": "…", "type": "withdrawal", "amount": -50000, "date": "2026-12-05", "note": "Car repair" },
+  { "id": "…", "type": "deposit", "amount": 70000, "date": "2026-12-01", "note": "December" },
+  { "id": "…", "type": "deposit", "amount": 350000, "date": "2026-10-01", "note": "Starting amount" }
 ]
 ```
+
+`amount` is signed: negative for a withdrawal.
 
 ### PUT /goals/{id}
 
@@ -66,3 +69,21 @@ Deletes the goal and its contributions.
 | `note` | string | Optional |
 
 Answers `201` with the goal and its contributions. Passing 25%, 50%, 75% and 100% sends the user a notification.
+
+### POST /goals/{id}/withdrawals
+
+Takes money out of the goal. Same fields as a contribution; `amount` is positive and at most `currentAmount`, or the request answers `422`.
+
+Answers `201` with the goal and its contributions. A withdrawal can un-complete the goal; crossing a milestone again later notifies again.
+
+### PUT /goals/{id}/contributions/{contributionId}
+
+Corrects an entry. Same fields as a contribution. `amount` is positive: a deposit stays a deposit and a withdrawal stays a withdrawal. Answers `422` if the change would take `currentAmount` below zero.
+
+Answers with the goal and its contributions.
+
+### DELETE /goals/{id}/contributions/{contributionId}
+
+Removes an entry. Answers `422` (error on `contribution`) if removing a deposit would leave the goal below zero because later withdrawals depend on it.
+
+Answers with the goal and its contributions.

@@ -90,6 +90,9 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::apiResource('budgets', BudgetController::class);
 
     Route::post('/goals/{goal}/contributions', [GoalController::class, 'contribute'])->name('goals.contribute');
+    Route::post('/goals/{goal}/withdrawals', [GoalController::class, 'withdraw'])->name('goals.withdraw');
+    Route::put('/goals/{goal}/contributions/{contribution}', [GoalController::class, 'updateContribution'])->name('goals.contributions.update');
+    Route::delete('/goals/{goal}/contributions/{contribution}', [GoalController::class, 'destroyContribution'])->name('goals.contributions.destroy');
     Route::apiResource('goals', GoalController::class);
 
     Route::post('/recurring-transactions/{recurring_transaction}/toggle', [RecurringTransactionController::class, 'toggle'])

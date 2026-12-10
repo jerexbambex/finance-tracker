@@ -81,6 +81,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('budgets', BudgetController::class);
     Route::resource('goals', GoalController::class);
     Route::post('goals/{goal}/contribute', [GoalContributionController::class, 'store'])->name('goals.contribute');
+    Route::post('goals/{goal}/withdraw', [GoalContributionController::class, 'withdraw'])->name('goals.withdraw');
+    Route::put('goals/{goal}/contributions/{contribution}', [GoalContributionController::class, 'update'])->name('goals.contributions.update');
+    Route::delete('goals/{goal}/contributions/{contribution}', [GoalContributionController::class, 'destroy'])->name('goals.contributions.destroy');
     Route::resource('categories', CategoryController::class);
     Route::get('insights', [SpendingInsightsController::class, 'index'])->name('insights.index');
     Route::post('insights/ai', [SpendingInsightsController::class, 'generateAiInsights'])->name('insights.ai');
