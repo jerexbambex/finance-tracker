@@ -33,6 +33,8 @@ Emails a link to reset the password. It answers the same way whether or not the 
 
 The link looks like `https://penniepal.com/reset-password/{token}?email=ada%40example.com` and works for 60 minutes. Without the app installed it opens the reset page on the website. To finish the reset in the app instead, have the app open these links (Universal Links on iOS, App Links on Android), read `token` from the path and `email` from the query, and send them to [`POST /auth/reset-password`](#post-auth-reset-password).
 
+> **Tip** Penniepal serves the files that let the app claim these links: `https://penniepal.com/.well-known/apple-app-site-association` and `https://penniepal.com/.well-known/assetlinks.json`, for paths under `/reset-password/`. On iOS, add `applinks:penniepal.com` to the app's Associated Domains. On Android, add an `autoVerify` intent filter for `https://penniepal.com/reset-password/`. If the app isn't installed, the link opens the website.
+
 ### POST /auth/reset-password
 
 Sets a new password with the token from the reset email. Doesn't need a sign-in.
