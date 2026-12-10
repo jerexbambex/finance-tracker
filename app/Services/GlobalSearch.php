@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\Like;
 
 /**
  * Searches the user's transactions, accounts, budgets, goals and
@@ -33,10 +34,8 @@ class GlobalSearch
             ];
         }
 
-        $like = $this->likeTerm($query);
-
         $transactions = $user->transactions()
-            ->whereRaw("description LIKE ? ESCAPE '\\'", [$like])
+            ->searchDescription($query, $user->id)
             ->latest('transaction_date')
             ->limit(self::PER_TYPE_LIMIT)
             ->get(['id', 'description', 'amount', 'currency', 'transaction_date', 'type', 'transfer_direction'])
@@ -52,7 +51,7 @@ class GlobalSearch
             ]);
 
         $accounts = $user->accounts()
-            ->whereRaw("name LIKE ? ESCAPE '\\'", [$like])
+            ->where(fn ($q) => Like::contains($q, 'name', $query))
             ->limit(self::PER_TYPE_LIMIT)
             ->get(['id', 'name', 'type', 'currency', 'balance'])
             ->map(fn ($a) => [
@@ -65,7 +64,7 @@ class GlobalSearch
 
         $budgets = $user->budgets()
             ->with('category')
-            ->whereHas('category', fn ($q) => $q->whereRaw("name LIKE ? ESCAPE '\\'", [$like]))
+            ->whereHas('category', fn ($q) => $q->where(fn ($q) => Like::contains($q, 'name', $query)))
             ->limit(self::PER_TYPE_LIMIT)
             ->get()
             ->map(fn ($b) => [
@@ -77,7 +76,7 @@ class GlobalSearch
             ]);
 
         $goals = $user->goals()
-            ->whereRaw("name LIKE ? ESCAPE '\\'", [$like])
+            ->where(fn ($q) => Like::contains($q, 'name', $query))
             ->limit(self::PER_TYPE_LIMIT)
             ->get(['id', 'name', 'target_amount', 'currency'])
             ->map(fn ($g) => [
@@ -91,7 +90,7 @@ class GlobalSearch
         $categories = Category::where(function ($q) use ($user) {
             $q->whereNull('user_id')->orWhere('user_id', $user->id);
         })
-            ->whereRaw("name LIKE ? ESCAPE '\\'", [$like])
+            ->where(fn ($q) => Like::contains($q, 'name', $query))
             ->limit(self::PER_TYPE_LIMIT)
             ->get(['id', 'name', 'type'])
             ->map(fn ($c) => [
@@ -107,18 +106,5 @@ class GlobalSearch
             'goals' => $goals,
             'categories' => $categories,
         ];
-    }
-
-    /**
-     * Escape LIKE's own wildcards so a literal '%' or '_' in the search term
-     * is matched literally instead of acting as a wildcard. Paired with an
-     * explicit `ESCAPE '\'` on every query that uses this: MySQL treats
-     * backslash as the LIKE escape character by default, but SQLite (what
-     * the test suite runs on) does not, so it must be spelled out to behave
-     * the same on both.
-     */
-    private function likeTerm(string $term): string
-    {
-        return '%'.str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $term).'%';
     }
 }

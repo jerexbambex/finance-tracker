@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Like;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -238,5 +240,76 @@ class Transaction extends Model implements HasMedia
 
         // A category refunded more than was spent in the range has no spend to show.
         return collect($merged)->filter(fn ($row) => $row->amount > 0)->values();
+    }
+
+    /** InnoDB's default full-text stopwords: never indexed, so never required in a search. */
+    private const SEARCH_STOPWORDS = ['a', 'about', 'an', 'are', 'as', 'at', 'be', 'by', 'com', 'de', 'en', 'for', 'from', 'how', 'i', 'in', 'is', 'it', 'la', 'of', 'on', 'or', 'that', 'the', 'this', 'to', 'was', 'what', 'when', 'where', 'who', 'will', 'with', 'und', 'www'];
+
+    /**
+     * Up to this many transactions, a user's search reads their rows with
+     * LIKE (milliseconds at this size); beyond it, the full-text index.
+     */
+    public const SEARCH_INDEX_FROM = 10_000;
+
+    /**
+     * Whether a user has SEARCH_INDEX_FROM transactions, kept for the life of
+     * the process. It only picks how to search, never what matches, so a
+     * stale answer costs speed at most.
+     *
+     * @var array<string, bool>
+     */
+    private static array $longHistories = [];
+
+    /**
+     * Searches the user's transactions by description.
+     *
+     * Most histories are short: LIKE '%…%' over the user's rows takes
+     * milliseconds and matches any part of the description.
+     *
+     * On a long history (SEARCH_INDEX_FROM or more) LIKE would read every row
+     * (4.8 s for 1.2M), so on MySQL the full-text index on description is
+     * used instead: every word must match a word or the start of one ("coff"
+     * finds "Coffee", "trans" finds "E-Transfer", "offee" finds nothing).
+     * Words the index leaves out (under 3 characters, stopwords like "to")
+     * are matched with LIKE among the rows the others found; with only such
+     * words it is LIKE.
+     *
+     * The full-text index spans every user's rows, so it is fast for words
+     * that are rare across the whole table, slower for prefixes many users'
+     * descriptions share. Hence short histories never use it.
+     */
+    public function scopeSearchDescription(Builder $query, ?string $term, string $userId): void
+    {
+        $term = trim((string) $term);
+        if ($term === '') {
+            return;
+        }
+
+        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($term), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $indexed = array_values(array_filter($words, fn (string $word) => mb_strlen($word) >= 3 && ! in_array($word, self::SEARCH_STOPWORDS, true)));
+        $fullText = in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true);
+
+        if (! $fullText || $indexed === [] || ! self::hasLongHistory($userId)) {
+            Like::contains($query, 'transactions.description', $term);
+
+            return;
+        }
+
+        $query->whereFullText('transactions.description', implode(' ', array_map(fn (string $word) => '+'.$word.'*', $indexed)), ['mode' => 'boolean']);
+
+        foreach (array_diff($words, $indexed) as $word) {
+            Like::contains($query, 'transactions.description', $word);
+        }
+    }
+
+    /** Whether the user has SEARCH_INDEX_FROM transactions: reads at most that many index entries. */
+    public static function hasLongHistory(string $userId): bool
+    {
+        return self::$longHistories[$userId] ??= static::query()
+            ->where('user_id', $userId)
+            ->offset(self::SEARCH_INDEX_FROM - 1)
+            ->limit(1)
+            ->toBase()
+            ->value('id') !== null;
     }
 }
