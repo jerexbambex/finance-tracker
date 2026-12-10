@@ -1,14 +1,11 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, InfiniteScroll, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowDownLeft,
     ArrowLeftRight,
     ArrowUpDown,
     ArrowUpRight,
     CheckCircle,
-    ChevronLeft,
     ChevronRight,
-    ChevronsLeft,
-    ChevronsRight,
     Copy,
     Download,
     Eye,
@@ -24,7 +21,7 @@ import {
     Upload,
     X,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Segmented } from '@/components/dashboard/widget';
 import { Button } from '@/components/ui/button';
@@ -88,16 +85,26 @@ interface Category {
     name: string;
 }
 
+/** A preset date range, or 'custom' when explicit dates are set. */
+type Range = '28d' | 'month' | '3m' | 'all' | 'custom';
+
+const RANGE_LABELS: Record<Exclude<Range, 'custom'>, string> = {
+    '28d': 'Last 28 days',
+    month: 'This month',
+    '3m': 'Last 3 months',
+    all: 'All time',
+};
+
 interface Props {
+    /** Cursor-paginated: "Load older" appends the next batch. */
     transactions: {
         data: Transaction[];
-        current_page: number;
-        last_page: number;
         per_page: number;
-        from: number | null;
-        to: number | null;
-        total: number;
+        next_cursor: string | null;
     };
+    /** Every match in the range; deferred, so undefined until it arrives. */
+    total?: number;
+    range: Range;
     accounts: Account[];
     categories: Category[];
     currencies?: string[];
@@ -139,24 +146,10 @@ const formatDate = (iso: string) =>
         year: 'numeric',
     });
 
-/** Page numbers around the current one, with gaps collapsed to null ("…"). */
-function pageWindow(current: number, last: number): (number | null)[] {
-    const pages = new Set(
-        [1, last, current - 1, current, current + 1].filter(
-            (p) => p >= 1 && p <= last,
-        ),
-    );
-    const sorted = [...pages].sort((a, b) => a - b);
-    const result: (number | null)[] = [];
-    sorted.forEach((p, i) => {
-        if (i > 0 && p - sorted[i - 1] > 1) result.push(null);
-        result.push(p);
-    });
-    return result;
-}
-
 export default function Index({
     transactions,
+    total,
+    range = '28d',
     accounts = [],
     categories = [],
     currencies = [],
@@ -244,8 +237,12 @@ export default function Index({
             ...(searchQuery ? { search: searchQuery } : {}),
             ...(typeTab !== 'all' ? { type: typeTab } : {}),
             ...(sort !== 'date_desc' ? { sort } : {}),
-            ...(transactions.per_page !== 20
+            ...(transactions.per_page !== 50
                 ? { per_page: String(transactions.per_page) }
+                : {}),
+            // Explicit dates replace the preset.
+            ...(range !== '28d' && range !== 'custom' && !dateFrom && !dateTo
+                ? { range }
                 : {}),
             ...(selectedCurrency !== 'all'
                 ? { currency: selectedCurrency }
@@ -262,9 +259,11 @@ export default function Index({
             ...(amountMax ? { amount_max: amountMax } : {}),
             ...newParams,
         };
-        // Empty values mean "clear this param".
+        // Empty values mean "clear this param", as does 'all' for the
+        // dropdowns ("All accounts"); for range, 'all' is a real choice.
         Object.keys(params).forEach((k) => {
-            if (params[k] === '' || params[k] === 'all') delete params[k];
+            if (params[k] === '' || (params[k] === 'all' && k !== 'range'))
+                delete params[k];
         });
 
         setSelectedIds([]);
@@ -272,6 +271,16 @@ export default function Index({
             preserveState: true,
             preserveScroll: true,
             replace: true,
+        });
+    };
+
+    const selectRange = (next: Exclude<Range, 'custom'>) => {
+        setDateFrom('');
+        setDateTo('');
+        applyFiltersToServer({
+            range: next === '28d' ? '' : next,
+            date_from: '',
+            date_to: '',
         });
     };
 
@@ -286,7 +295,11 @@ export default function Index({
         router.get(
             '/transactions',
             typeTab !== 'all' ? { type: typeTab } : {},
-            { preserveState: true, preserveScroll: true, replace: true },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            },
         );
         setIsFilterOpen(false);
     };
@@ -387,8 +400,6 @@ export default function Index({
             setExportTo(iso(new Date(now.getFullYear(), 11, 31)));
         }
     };
-
-    const goToPage = (n: number) => applyFiltersToServer({ page: String(n) });
 
     return (
         <AppLayout
@@ -619,12 +630,18 @@ export default function Index({
                                 </DropdownMenuRadioGroup>
                             </DropdownMenuContent>
                         </DropdownMenu>
-                        <p className="text-sm text-muted-foreground">
-                            {transactions.total} transaction
-                            {transactions.total === 1 ? '' : 's'}
-                            {activeFilterCount > 0 || searchQuery
-                                ? ' matching your filters'
-                                : ''}
+                        <p className="text-sm text-muted-foreground tabular-nums">
+                            {total === undefined ? (
+                                <span className="inline-block h-3.5 w-24 animate-pulse rounded bg-muted align-middle" />
+                            ) : (
+                                <>
+                                    {total.toLocaleString()} transaction
+                                    {total === 1 ? '' : 's'}
+                                    {activeFilterCount > 0 || searchQuery
+                                        ? ' matching your filters'
+                                        : ''}
+                                </>
+                            )}
                         </p>
                     </div>
                 </div>
@@ -897,6 +914,38 @@ export default function Index({
                     </div>
                 </div>
 
+                {/* Date range presets; custom dates live in the filter popover */}
+                <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label="Date range"
+                >
+                    {(
+                        Object.keys(RANGE_LABELS) as Exclude<Range, 'custom'>[]
+                    ).map((key) => (
+                        <button
+                            key={key}
+                            type="button"
+                            aria-pressed={range === key}
+                            onClick={() => selectRange(key)}
+                            className={cn(
+                                'h-7 rounded-full border px-3 text-xs font-medium transition-colors',
+                                range === key
+                                    ? 'border-primary/30 bg-primary/10 text-primary'
+                                    : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
+                            )}
+                        >
+                            {RANGE_LABELS[key]}
+                        </button>
+                    ))}
+                    {range === 'custom' && (
+                        <span className="h-7 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs leading-7 font-medium text-primary">
+                            {dateFrom ? formatDate(dateFrom) : 'Start'} –{' '}
+                            {dateTo ? formatDate(dateTo) : 'today'}
+                        </span>
+                    )}
+                </div>
+
                 {/* Bulk selection bar */}
                 {selectedIds.length > 0 && (
                     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5">
@@ -950,429 +999,388 @@ export default function Index({
                     </div>
                 )}
 
-                {/* Table */}
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm sm:min-w-[760px]">
-                        <thead>
-                            <tr className="text-sm text-muted-foreground">
-                                <th className="w-10 rounded-l-lg bg-muted py-2 pl-3">
-                                    <input
-                                        type="checkbox"
-                                        aria-label="Select all on this page"
-                                        checked={allSelected}
-                                        onChange={toggleAll}
-                                        className="h-4 w-4 cursor-pointer rounded border-border accent-[var(--color-primary)]"
-                                    />
-                                </th>
-                                <th className="bg-muted px-3 py-2 font-normal">
-                                    Description
-                                </th>
-                                <th className="bg-muted px-3 py-2 font-normal">
-                                    <SortHeader
-                                        label="Amount"
-                                        active={sort.startsWith('amount')}
-                                        asc={sort === 'amount_asc'}
-                                        onClick={() => toggleSort('amount')}
-                                    />
-                                </th>
-                                <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
-                                    Account
-                                </th>
-                                <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
-                                    <SortHeader
-                                        label="Date"
-                                        active={sort.startsWith('date')}
-                                        asc={sort === 'date_asc'}
-                                        onClick={() => toggleSort('date')}
-                                    />
-                                </th>
-                                <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
-                                    Category
-                                </th>
-                                <th className="w-10 rounded-r-lg bg-muted py-2 pr-3" />
-                            </tr>
-                        </thead>
+                {/* Table; "Load older" appends the next batch */}
+                <InfiniteScroll
+                    data="transactions"
+                    manual
+                    onlyNext
+                    preserveUrl
+                    next={({ hasMore, loading, fetch }) =>
+                        hasMore ? (
+                            <div className="flex justify-center border-t border-border pt-4">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9 rounded-lg px-4"
+                                    onClick={fetch}
+                                    disabled={loading}
+                                >
+                                    {loading ? 'Loading…' : 'Load older'}
+                                </Button>
+                            </div>
+                        ) : transactions.data.length > 0 ? (
+                            <p className="border-t border-border pt-4 text-center text-sm text-muted-foreground">
+                                {range === 'all'
+                                    ? "That's everything."
+                                    : `That's everything in ${range === 'custom' ? 'this range' : RANGE_LABELS[range].toLowerCase()}.`}
+                            </p>
+                        ) : null
+                    }
+                >
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm sm:min-w-[760px]">
+                            <thead>
+                                <tr className="text-sm text-muted-foreground">
+                                    <th className="w-10 rounded-l-lg bg-muted py-2 pl-3">
+                                        <input
+                                            type="checkbox"
+                                            aria-label="Select all shown"
+                                            checked={allSelected}
+                                            onChange={toggleAll}
+                                            className="h-4 w-4 cursor-pointer rounded border-border accent-[var(--color-primary)]"
+                                        />
+                                    </th>
+                                    <th className="bg-muted px-3 py-2 font-normal">
+                                        Description
+                                    </th>
+                                    <th className="bg-muted px-3 py-2 font-normal">
+                                        <SortHeader
+                                            label="Amount"
+                                            active={sort.startsWith('amount')}
+                                            asc={sort === 'amount_asc'}
+                                            onClick={() => toggleSort('amount')}
+                                        />
+                                    </th>
+                                    <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
+                                        Account
+                                    </th>
+                                    <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
+                                        <SortHeader
+                                            label="Date"
+                                            active={sort.startsWith('date')}
+                                            asc={sort === 'date_asc'}
+                                            onClick={() => toggleSort('date')}
+                                        />
+                                    </th>
+                                    <th className="hidden bg-muted px-3 py-2 font-normal sm:table-cell">
+                                        Category
+                                    </th>
+                                    <th className="w-10 rounded-r-lg bg-muted py-2 pr-3" />
+                                </tr>
+                            </thead>
 
-                        <tbody className="divide-y divide-border">
-                            {transactions.data.length > 0 ? (
-                                transactions.data.map((tx) => {
-                                    const amount = signed(tx);
-                                    const isSelected = selectedIds.includes(
-                                        tx.id,
-                                    );
-                                    const Icon =
-                                        tx.type === 'transfer'
-                                            ? ArrowLeftRight
-                                            : amount > 0
-                                              ? ArrowDownLeft
-                                              : ArrowUpRight;
+                            <tbody className="divide-y divide-border">
+                                {transactions.data.length > 0 ? (
+                                    transactions.data.map((tx) => {
+                                        const amount = signed(tx);
+                                        const isSelected = selectedIds.includes(
+                                            tx.id,
+                                        );
+                                        const Icon =
+                                            tx.type === 'transfer'
+                                                ? ArrowLeftRight
+                                                : amount > 0
+                                                  ? ArrowDownLeft
+                                                  : ArrowUpRight;
 
-                                    return (
-                                        <tr
-                                            key={tx.id}
-                                            className={cn(
-                                                'group cursor-pointer transition-colors hover:bg-muted/50',
-                                                isSelected && 'bg-primary/5',
-                                            )}
-                                            onClick={() =>
-                                                router.visit(
-                                                    `/transactions/${tx.id}`,
-                                                )
-                                            }
-                                        >
-                                            <td
-                                                className="py-3 pl-3"
-                                                onClick={(e) =>
-                                                    e.stopPropagation()
+                                        return (
+                                            <tr
+                                                key={tx.id}
+                                                className={cn(
+                                                    'group cursor-pointer transition-colors hover:bg-muted/50',
+                                                    isSelected &&
+                                                        'bg-primary/5',
+                                                )}
+                                                onClick={() =>
+                                                    router.visit(
+                                                        `/transactions/${tx.id}`,
+                                                    )
                                                 }
                                             >
-                                                <input
-                                                    type="checkbox"
-                                                    aria-label={`Select ${tx.description}`}
-                                                    checked={isSelected}
-                                                    onChange={() =>
-                                                        toggleSelection(tx.id)
+                                                <td
+                                                    className="py-3 pl-3"
+                                                    onClick={(e) =>
+                                                        e.stopPropagation()
                                                     }
-                                                    className="h-4 w-4 cursor-pointer rounded border-border accent-[var(--color-primary)]"
-                                                />
-                                            </td>
-                                            <td className="px-3 py-3">
-                                                <div className="flex min-w-0 items-center gap-3">
-                                                    <span
-                                                        className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground sm:flex"
-                                                        style={
-                                                            tx.category?.color
-                                                                ? {
-                                                                      color: tx
-                                                                          .category
-                                                                          .color,
-                                                                  }
-                                                                : undefined
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Select ${tx.description}`}
+                                                        checked={isSelected}
+                                                        onChange={() =>
+                                                            toggleSelection(
+                                                                tx.id,
+                                                            )
                                                         }
-                                                    >
-                                                        <Icon className="h-5 w-5" />
+                                                        className="h-4 w-4 cursor-pointer rounded border-border accent-[var(--color-primary)]"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3">
+                                                    <div className="flex min-w-0 items-center gap-3">
+                                                        <span
+                                                            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground sm:flex"
+                                                            style={
+                                                                tx.category
+                                                                    ?.color
+                                                                    ? {
+                                                                          color: tx
+                                                                              .category
+                                                                              .color,
+                                                                      }
+                                                                    : undefined
+                                                            }
+                                                        >
+                                                            <Icon className="h-5 w-5" />
+                                                        </span>
+                                                        <div className="min-w-0">
+                                                            <p className="flex max-w-[44vw] items-center gap-1.5 font-medium sm:max-w-xs">
+                                                                <span className="truncate">
+                                                                    {
+                                                                        tx.description
+                                                                    }
+                                                                </span>
+                                                                {tx.type ===
+                                                                    'expense' &&
+                                                                    Number(
+                                                                        tx.refunded_cents ??
+                                                                            0,
+                                                                    ) > 0 && (
+                                                                        <span className="shrink-0 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                                                                            {Number(
+                                                                                tx.refunded_cents,
+                                                                            ) >=
+                                                                            Math.round(
+                                                                                tx.amount *
+                                                                                    100,
+                                                                            )
+                                                                                ? 'Refunded'
+                                                                                : 'Part refunded'}
+                                                                        </span>
+                                                                    )}
+                                                            </p>
+                                                            {/* Phones: the hidden columns, condensed */}
+                                                            <p className="max-w-[44vw] truncate text-xs text-muted-foreground sm:hidden">
+                                                                {formatDate(
+                                                                    tx.transaction_date,
+                                                                )}
+                                                                {' · '}
+                                                                {tx.splits
+                                                                    ?.length
+                                                                    ? 'Split'
+                                                                    : (tx
+                                                                          .category
+                                                                          ?.name ??
+                                                                      'Uncategorized')}
+                                                            </p>
+                                                            {tx.splits &&
+                                                                tx.splits
+                                                                    .length >
+                                                                    0 && (
+                                                                    <p className="hidden text-xs text-muted-foreground sm:block">
+                                                                        Split
+                                                                        across{' '}
+                                                                        {
+                                                                            tx
+                                                                                .splits
+                                                                                .length
+                                                                        }{' '}
+                                                                        categories
+                                                                    </p>
+                                                                )}
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td
+                                                    className={cn(
+                                                        'px-3 py-3 whitespace-nowrap tabular-nums',
+                                                        amount > 0 &&
+                                                            'text-emerald-600 dark:text-emerald-400',
+                                                    )}
+                                                >
+                                                    {amount < 0 ? '-' : ''}
+                                                    {formatCurrency(
+                                                        tx.amount,
+                                                        tx.account.currency,
+                                                    )}
+                                                </td>
+                                                <td className="hidden px-3 py-3 whitespace-nowrap text-muted-foreground sm:table-cell">
+                                                    {tx.account.name}
+                                                </td>
+                                                <td className="hidden px-3 py-3 whitespace-nowrap text-muted-foreground sm:table-cell">
+                                                    {formatDate(
+                                                        tx.transaction_date,
+                                                    )}
+                                                </td>
+                                                <td className="hidden px-3 py-3 whitespace-nowrap sm:table-cell">
+                                                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                                                        <span
+                                                            className="h-2 w-2 rounded-full bg-border"
+                                                            style={
+                                                                tx.category
+                                                                    ?.color
+                                                                    ? {
+                                                                          background:
+                                                                              tx
+                                                                                  .category
+                                                                                  .color,
+                                                                      }
+                                                                    : undefined
+                                                            }
+                                                        />
+                                                        {tx.category?.name ??
+                                                            TYPE_LABEL[
+                                                                tx.type
+                                                            ] ??
+                                                            tx.type}
                                                     </span>
-                                                    <div className="min-w-0">
-                                                        <p className="flex max-w-[44vw] items-center gap-1.5 font-medium sm:max-w-xs">
-                                                            <span className="truncate">
-                                                                {tx.description}
-                                                            </span>
+                                                </td>
+                                                <td
+                                                    className="py-3 pr-3 text-center"
+                                                    onClick={(e) =>
+                                                        e.stopPropagation()
+                                                    }
+                                                >
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger
+                                                            asChild
+                                                        >
+                                                            <button
+                                                                type="button"
+                                                                aria-label={`Actions for ${tx.description}`}
+                                                                className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                            >
+                                                                <MoreVertical className="h-4 w-4" />
+                                                            </button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent
+                                                            align="end"
+                                                            className="w-48"
+                                                        >
+                                                            <DropdownMenuItem
+                                                                asChild
+                                                            >
+                                                                <Link
+                                                                    href={`/transactions/${tx.id}`}
+                                                                    className="cursor-pointer"
+                                                                >
+                                                                    <Eye className="mr-2 h-4 w-4 text-muted-foreground" />
+                                                                    View details
+                                                                </Link>
+                                                            </DropdownMenuItem>
+                                                            {/* Transfers and adjustments can't be edited: the income/expense form would turn them into income or spending. */}
+                                                            {tx.type !==
+                                                                'adjustment' &&
+                                                                tx.type !==
+                                                                    'transfer' && (
+                                                                    <DropdownMenuItem
+                                                                        asChild
+                                                                    >
+                                                                        <Link
+                                                                            href={`/transactions/${tx.id}/edit`}
+                                                                            className="cursor-pointer"
+                                                                        >
+                                                                            <Pencil className="mr-2 h-4 w-4 text-muted-foreground" />
+                                                                            Edit
+                                                                        </Link>
+                                                                    </DropdownMenuItem>
+                                                                )}
+                                                            <DropdownMenuItem
+                                                                asChild
+                                                            >
+                                                                <Link
+                                                                    href={`/transactions/create?duplicate_id=${tx.id}`}
+                                                                    className="cursor-pointer"
+                                                                >
+                                                                    <Copy className="mr-2 h-4 w-4 text-muted-foreground" />
+                                                                    Duplicate
+                                                                </Link>
+                                                            </DropdownMenuItem>
                                                             {tx.type ===
                                                                 'expense' &&
                                                                 Number(
                                                                     tx.refunded_cents ??
                                                                         0,
-                                                                ) > 0 && (
-                                                                    <span className="shrink-0 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-                                                                        {Number(
-                                                                            tx.refunded_cents,
-                                                                        ) >=
-                                                                        Math.round(
-                                                                            tx.amount *
-                                                                                100,
-                                                                        )
-                                                                            ? 'Refunded'
-                                                                            : 'Part refunded'}
-                                                                    </span>
+                                                                ) <
+                                                                    Math.round(
+                                                                        tx.amount *
+                                                                            100,
+                                                                    ) && (
+                                                                    <DropdownMenuItem
+                                                                        asChild
+                                                                    >
+                                                                        <Link
+                                                                            href={`/transactions/create?refund_of=${tx.id}`}
+                                                                            className="cursor-pointer"
+                                                                        >
+                                                                            <Undo2 className="mr-2 h-4 w-4 text-muted-foreground" />
+                                                                            Record
+                                                                            refund
+                                                                        </Link>
+                                                                    </DropdownMenuItem>
                                                                 )}
-                                                        </p>
-                                                        {/* Phones: the hidden columns, condensed */}
-                                                        <p className="max-w-[44vw] truncate text-xs text-muted-foreground sm:hidden">
-                                                            {formatDate(
-                                                                tx.transaction_date,
-                                                            )}
-                                                            {' · '}
-                                                            {tx.splits?.length
-                                                                ? 'Split'
-                                                                : (tx.category
-                                                                      ?.name ??
-                                                                  'Uncategorized')}
-                                                        </p>
-                                                        {tx.splits &&
-                                                            tx.splits.length >
-                                                                0 && (
-                                                                <p className="hidden text-xs text-muted-foreground sm:block">
-                                                                    Split across{' '}
-                                                                    {
-                                                                        tx
-                                                                            .splits
-                                                                            .length
-                                                                    }{' '}
-                                                                    categories
-                                                                </p>
-                                                            )}
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td
-                                                className={cn(
-                                                    'px-3 py-3 whitespace-nowrap tabular-nums',
-                                                    amount > 0 &&
-                                                        'text-emerald-600 dark:text-emerald-400',
-                                                )}
-                                            >
-                                                {amount < 0 ? '-' : ''}
-                                                {formatCurrency(
-                                                    tx.amount,
-                                                    tx.account.currency,
-                                                )}
-                                            </td>
-                                            <td className="hidden px-3 py-3 whitespace-nowrap text-muted-foreground sm:table-cell">
-                                                {tx.account.name}
-                                            </td>
-                                            <td className="hidden px-3 py-3 whitespace-nowrap text-muted-foreground sm:table-cell">
-                                                {formatDate(
-                                                    tx.transaction_date,
-                                                )}
-                                            </td>
-                                            <td className="hidden px-3 py-3 whitespace-nowrap sm:table-cell">
-                                                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                                                    <span
-                                                        className="h-2 w-2 rounded-full bg-border"
-                                                        style={
-                                                            tx.category?.color
-                                                                ? {
-                                                                      background:
-                                                                          tx
-                                                                              .category
-                                                                              .color,
-                                                                  }
-                                                                : undefined
-                                                        }
-                                                    />
-                                                    {tx.category?.name ??
-                                                        TYPE_LABEL[tx.type] ??
-                                                        tx.type}
-                                                </span>
-                                            </td>
-                                            <td
-                                                className="py-3 pr-3 text-center"
-                                                onClick={(e) =>
-                                                    e.stopPropagation()
-                                                }
-                                            >
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger
-                                                        asChild
-                                                    >
-                                                        <button
-                                                            type="button"
-                                                            aria-label={`Actions for ${tx.description}`}
-                                                            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                                        >
-                                                            <MoreVertical className="h-4 w-4" />
-                                                        </button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent
-                                                        align="end"
-                                                        className="w-48"
-                                                    >
-                                                        <DropdownMenuItem
-                                                            asChild
-                                                        >
-                                                            <Link
-                                                                href={`/transactions/${tx.id}`}
-                                                                className="cursor-pointer"
+                                                            <DropdownMenuSeparator />
+                                                            <DropdownMenuItem
+                                                                onClick={async () => {
+                                                                    const ok =
+                                                                        await confirm(
+                                                                            {
+                                                                                title: 'Delete this transaction?',
+                                                                                description: `“${tx.description}” will be removed and the account balance adjusted. This cannot be undone.`,
+                                                                            },
+                                                                        );
+                                                                    if (ok)
+                                                                        router.delete(
+                                                                            `/transactions/${tx.id}`,
+                                                                        );
+                                                                }}
+                                                                className="cursor-pointer text-rose-600 focus:text-rose-600 dark:text-rose-400"
                                                             >
-                                                                <Eye className="mr-2 h-4 w-4 text-muted-foreground" />
-                                                                View details
-                                                            </Link>
-                                                        </DropdownMenuItem>
-                                                        {/* Transfers and adjustments can't be edited: the income/expense form would turn them into income or spending. */}
-                                                        {tx.type !==
-                                                            'adjustment' &&
-                                                            tx.type !==
-                                                                'transfer' && (
-                                                                <DropdownMenuItem
-                                                                    asChild
-                                                                >
-                                                                    <Link
-                                                                        href={`/transactions/${tx.id}/edit`}
-                                                                        className="cursor-pointer"
-                                                                    >
-                                                                        <Pencil className="mr-2 h-4 w-4 text-muted-foreground" />
-                                                                        Edit
-                                                                    </Link>
-                                                                </DropdownMenuItem>
-                                                            )}
-                                                        <DropdownMenuItem
-                                                            asChild
-                                                        >
-                                                            <Link
-                                                                href={`/transactions/create?duplicate_id=${tx.id}`}
-                                                                className="cursor-pointer"
-                                                            >
-                                                                <Copy className="mr-2 h-4 w-4 text-muted-foreground" />
-                                                                Duplicate
-                                                            </Link>
-                                                        </DropdownMenuItem>
-                                                        {tx.type ===
-                                                            'expense' &&
-                                                            Number(
-                                                                tx.refunded_cents ??
-                                                                    0,
-                                                            ) <
-                                                                Math.round(
-                                                                    tx.amount *
-                                                                        100,
-                                                                ) && (
-                                                                <DropdownMenuItem
-                                                                    asChild
-                                                                >
-                                                                    <Link
-                                                                        href={`/transactions/create?refund_of=${tx.id}`}
-                                                                        className="cursor-pointer"
-                                                                    >
-                                                                        <Undo2 className="mr-2 h-4 w-4 text-muted-foreground" />
-                                                                        Record
-                                                                        refund
-                                                                    </Link>
-                                                                </DropdownMenuItem>
-                                                            )}
-                                                        <DropdownMenuSeparator />
-                                                        <DropdownMenuItem
-                                                            onClick={async () => {
-                                                                const ok =
-                                                                    await confirm(
-                                                                        {
-                                                                            title: 'Delete this transaction?',
-                                                                            description: `“${tx.description}” will be removed and the account balance adjusted. This cannot be undone.`,
-                                                                        },
-                                                                    );
-                                                                if (ok)
-                                                                    router.delete(
-                                                                        `/transactions/${tx.id}`,
-                                                                    );
-                                                            }}
-                                                            className="cursor-pointer text-rose-600 focus:text-rose-600 dark:text-rose-400"
-                                                        >
-                                                            <Trash2 className="mr-2 h-4 w-4" />
-                                                            Delete
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
-                                            </td>
-                                        </tr>
-                                    );
-                                })
-                            ) : (
-                                <tr>
-                                    <td
-                                        colSpan={7}
-                                        className="py-16 text-center text-muted-foreground"
-                                    >
-                                        <FileText className="mx-auto mb-2 h-8 w-8 text-muted-foreground/40" />
-                                        <p className="text-sm font-medium text-foreground">
-                                            No transactions found
-                                        </p>
-                                        <p className="mt-0.5 text-sm">
-                                            Try a different tab, search or
-                                            filter.
-                                        </p>
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Pagination */}
-                {transactions.total > 0 && (
-                    <div className="flex flex-col items-center justify-between gap-3 border-t border-border pt-4 sm:flex-row">
-                        <p className="text-sm text-muted-foreground">
-                            Page {transactions.current_page} of{' '}
-                            {transactions.last_page}
-                        </p>
-                        <nav
-                            className="flex items-center gap-1"
-                            aria-label="Pagination"
-                        >
-                            <PageButton
-                                label="First page"
-                                disabled={transactions.current_page === 1}
-                                onClick={() => goToPage(1)}
-                            >
-                                <ChevronsLeft className="h-4 w-4" />
-                            </PageButton>
-                            <PageButton
-                                label="Previous page"
-                                disabled={transactions.current_page === 1}
-                                onClick={() =>
-                                    goToPage(transactions.current_page - 1)
-                                }
-                            >
-                                <ChevronLeft className="h-4 w-4" />
-                            </PageButton>
-                            {pageWindow(
-                                transactions.current_page,
-                                transactions.last_page,
-                            ).map((p, i) =>
-                                p === null ? (
-                                    <span
-                                        key={`gap-${i}`}
-                                        className="px-1 text-sm text-muted-foreground"
-                                    >
-                                        …
-                                    </span>
+                                                                <Trash2 className="mr-2 h-4 w-4" />
+                                                                Delete
+                                                            </DropdownMenuItem>
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
                                 ) : (
-                                    <PageButton
-                                        key={p}
-                                        label={`Page ${p}`}
-                                        active={p === transactions.current_page}
-                                        onClick={() => goToPage(p)}
-                                    >
-                                        {p}
-                                    </PageButton>
-                                ),
-                            )}
-                            <PageButton
-                                label="Next page"
-                                disabled={
-                                    transactions.current_page ===
-                                    transactions.last_page
-                                }
-                                onClick={() =>
-                                    goToPage(transactions.current_page + 1)
-                                }
-                            >
-                                <ChevronRight className="h-4 w-4" />
-                            </PageButton>
-                            <PageButton
-                                label="Last page"
-                                disabled={
-                                    transactions.current_page ===
-                                    transactions.last_page
-                                }
-                                onClick={() => goToPage(transactions.last_page)}
-                            >
-                                <ChevronsRight className="h-4 w-4" />
-                            </PageButton>
-                        </nav>
-                        <Select
-                            value={String(transactions.per_page)}
-                            onValueChange={(v) =>
-                                applyFiltersToServer({
-                                    per_page: v === '20' ? '' : v,
-                                    page: '',
-                                })
-                            }
-                        >
-                            <SelectTrigger
-                                aria-label="Rows per page"
-                                className="h-8 w-[110px] rounded-lg text-sm"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent align="end">
-                                {[10, 20, 50, 100].map((n) => (
-                                    <SelectItem key={n} value={String(n)}>
-                                        {n} / page
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                                    <tr>
+                                        <td
+                                            colSpan={7}
+                                            className="py-16 text-center text-muted-foreground"
+                                        >
+                                            <FileText className="mx-auto mb-2 h-8 w-8 text-muted-foreground/40" />
+                                            <p className="text-sm font-medium text-foreground">
+                                                {range === '28d' ||
+                                                range === 'month' ||
+                                                range === '3m'
+                                                    ? `Nothing in ${RANGE_LABELS[range].toLowerCase()}`
+                                                    : 'No transactions found'}
+                                            </p>
+                                            <p className="mt-0.5 text-sm">
+                                                Try a different tab, search or
+                                                filter.
+                                            </p>
+                                            {range !== 'all' && (
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="mt-3 h-8 rounded-lg"
+                                                    onClick={() =>
+                                                        selectRange('all')
+                                                    }
+                                                >
+                                                    Show all time
+                                                </Button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
                     </div>
-                )}
+                </InfiniteScroll>
             </div>
             {dialog}
         </AppLayout>
@@ -1408,38 +1416,6 @@ function SortHeader({
                     active && asc && 'rotate-180',
                 )}
             />
-        </button>
-    );
-}
-
-function PageButton({
-    label,
-    active,
-    disabled,
-    onClick,
-    children,
-}: {
-    label: string;
-    active?: boolean;
-    disabled?: boolean;
-    onClick: () => void;
-    children: ReactNode;
-}) {
-    return (
-        <button
-            type="button"
-            aria-label={label}
-            aria-current={active ? 'page' : undefined}
-            disabled={disabled}
-            onClick={onClick}
-            className={cn(
-                'flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-sm font-medium transition-colors disabled:opacity-40',
-                active
-                    ? 'border border-border bg-card text-foreground shadow-[0_1px_2px_0_rgba(10,13,20,0.03)]'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-            )}
-        >
-            {children}
         </button>
     );
 }

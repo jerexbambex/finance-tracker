@@ -59,3 +59,43 @@ test('suggests the category used for a similar description before', function () 
         ->assertOk()
         ->assertJsonPath('data.suggestion.categoryId', $food->id);
 });
+
+test('pages by cursor when asked, without counting every match', function () {
+    foreach (range(1, 5) as $i) {
+        apiSpend($i, $i <= 3 ? '2026-11-05' : '2026-11-01');
+    }
+    $all = $this->getJson('/api/v1/transactions?perPage=10')->json('data.*.id');
+
+    $first = $this->getJson('/api/v1/transactions?perPage=2&cursor=')
+        ->assertOk()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('pagination.perPage', 2)
+        ->assertJsonPath('pagination.hasMore', true)
+        ->assertJsonMissingPath('pagination.total');
+
+    $ids = $first->json('data.*.id');
+    $cursor = $first->json('pagination.nextCursor');
+    while ($cursor) {
+        $next = $this->getJson('/api/v1/transactions?perPage=2&cursor='.urlencode($cursor))->assertOk();
+        $ids = [...$ids, ...$next->json('data.*.id')];
+        $cursor = $next->json('pagination.nextCursor');
+    }
+
+    expect($ids)->toBe($all);
+    $this->getJson('/api/v1/transactions?cursor=&page=2')->assertUnprocessable();
+});
+
+test('a date range includes its last day', function () {
+    apiSpend(5, '2026-11-30');
+    apiSpend(5, '2026-12-01');
+
+    $this->getJson('/api/v1/transactions?dateFrom=2026-11-01&dateTo=2026-11-30')->assertJsonCount(1, 'data');
+});
+
+test('purchases in the list carry how much was refunded', function () {
+    $purchase = apiSpend(40, '2026-11-01', ['type' => 'expense']);
+    apiSpend(15, '2026-11-02', ['type' => 'refund', 'refund_of_id' => $purchase->id]);
+
+    $rows = collect($this->getJson('/api/v1/transactions')->json('data'))->keyBy('id');
+    expect($rows[$purchase->id]['refundedAmount'] ?? null)->toEqual(15);
+});

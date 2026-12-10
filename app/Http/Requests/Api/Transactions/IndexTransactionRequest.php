@@ -29,7 +29,10 @@ class IndexTransactionRequest extends FormRequest
             'amountMax' => ['nullable', 'numeric', 'min:0'],
             'sort' => ['nullable', Rule::in(['date_desc', 'date_asc', 'amount_desc', 'amount_asc'])],
             'perPage' => ['nullable', 'integer', 'min:1', 'max:100'],
-            'page' => ['nullable', 'integer', 'min:1'],
+            // Paging is by number or, when `cursor` is sent, by cursor: not both.
+            'page' => ['nullable', 'integer', 'min:1', Rule::prohibitedIf(fn () => $this->has('cursor'))],
+            // Send it (empty for the first page) to page by cursor instead of page number.
+            'cursor' => ['nullable', 'string', 'max:1024'],
         ];
     }
 }

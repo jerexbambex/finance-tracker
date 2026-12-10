@@ -11,6 +11,7 @@ use App\Http\Requests\Api\Transactions\SaveTransactionRequest;
 use App\Http\Resources\Api\TransactionResource;
 use App\Models\Transaction;
 use App\Services\CategorySuggester;
+use App\Services\TransactionList;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,33 +21,43 @@ class TransactionController extends ApiController
 {
     private const RELATIONS = ['account', 'category', 'splits.category', 'tags', 'media'];
 
-    public function index(IndexTransactionRequest $request): JsonResponse
+    public function index(IndexTransactionRequest $request, TransactionList $list): JsonResponse
     {
         $filters = $request->validated();
 
-        [$column, $direction] = match ($filters['sort'] ?? null) {
-            'date_asc' => ['transaction_date', 'asc'],
-            'amount_desc' => ['amount', 'desc'],
-            'amount_asc' => ['amount', 'asc'],
-            default => ['transaction_date', 'desc'],
-        };
+        $query = $list->query($request->user(), [
+            'account_id' => $filters['accountId'] ?? null,
+            'category_id' => $filters['categoryId'] ?? null,
+            'type' => $filters['type'] ?? null,
+            'currency' => $filters['currency'] ?? null,
+            'date_from' => $filters['dateFrom'] ?? null,
+            'date_to' => $filters['dateTo'] ?? null,
+            'search' => $filters['search'] ?? null,
+            'amount_min' => $filters['amountMin'] ?? null,
+            'amount_max' => $filters['amountMax'] ?? null,
+            'sort' => $filters['sort'] ?? null,
+        ])->with(self::RELATIONS);
 
-        $page = $request->user()->transactions()
-            ->with(self::RELATIONS)
-            ->withSum('refunds as refunded_cents', 'amount')
-            ->when($filters['accountId'] ?? null, fn ($query, $id) => $query->where('account_id', $id))
-            ->when($filters['categoryId'] ?? null, fn ($query, $id) => $query->where('category_id', $id))
-            ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
-            ->when($filters['currency'] ?? null, fn ($query, $currency) => $query->where('currency', strtoupper($currency)))
-            ->when($filters['dateFrom'] ?? null, fn ($query, $date) => $query->whereDate('transaction_date', '>=', $date))
-            ->when($filters['dateTo'] ?? null, fn ($query, $date) => $query->whereDate('transaction_date', '<=', $date))
-            ->when($filters['search'] ?? null, fn ($query, $search) => $query->where('description', 'like', '%'.$search.'%'))
-            // Amounts are stored in cents.
-            ->when(isset($filters['amountMin']), fn ($query) => $query->where('amount', '>=', (int) round($filters['amountMin'] * 100)))
-            ->when(isset($filters['amountMax']), fn ($query) => $query->where('amount', '<=', (int) round($filters['amountMax'] * 100)))
-            ->orderBy($column, $direction)
-            ->orderBy('created_at', $direction)
-            ->paginate($filters['perPage'] ?? 20);
+        $perPage = $filters['perPage'] ?? 20;
+
+        // Cursor paging: each page continues after the last one, at the same
+        // cost however far back, and skips counting every match.
+        if ($request->has('cursor')) {
+            $page = $query->cursorPaginate($perPage, cursor: $filters['cursor'] ?? null);
+            $list->withRefundTotals($page->getCollection());
+
+            return response()->apiSuccess(
+                TransactionResource::collection($page->getCollection())->resolve($request),
+                pagination: [
+                    'perPage' => $page->perPage(),
+                    'nextCursor' => $page->nextCursor()?->encode(),
+                    'hasMore' => $page->hasMorePages(),
+                ],
+            );
+        }
+
+        $page = $query->paginate($perPage);
+        $list->withRefundTotals($page->getCollection());
 
         return $this->paginated($page, TransactionResource::class, $request);
     }

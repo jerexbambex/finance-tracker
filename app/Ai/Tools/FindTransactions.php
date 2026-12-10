@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Models\Transaction;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Tools\Request;
 
@@ -37,8 +38,8 @@ class FindTransactions extends FinanceTool
         ]);
 
         $query = Transaction::where('user_id', $this->user->id)
-            ->when($data['from'] ?? null, fn ($q, $d) => $q->whereDate('transaction_date', '>=', $d))
-            ->when($data['to'] ?? null, fn ($q, $d) => $q->whereDate('transaction_date', '<=', $d))
+            ->when($data['from'] ?? null, fn ($q, $d) => $q->where('transaction_date', '>=', CarbonImmutable::parse($d)->toDateString()))
+            ->when($data['to'] ?? null, fn ($q, $d) => $q->where('transaction_date', '<', CarbonImmutable::parse($d)->addDay()->toDateString()))
             ->when($data['type'] ?? null, fn ($q, $t) => $q->where('type', $t))
             ->when($data['account_id'] ?? null, fn ($q, $id) => $q->where('account_id', $id))
             ->when($data['category_id'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
