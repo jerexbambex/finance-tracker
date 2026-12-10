@@ -43,3 +43,14 @@ test('registering uses the web sign-up rules', function () {
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['email', 'password']);
 });
+
+test('registering stores the email in lower case, as the web sign-up does', function () {
+    $this->postJson('/api/v1/auth/register', [
+        'name' => 'Ada Obi',
+        'email' => 'Ada@Example.com',
+        'password' => 'N3w-passw0rd!',
+        'passwordConfirmation' => 'N3w-passw0rd!',
+    ])->assertCreated();
+
+    expect(User::where('email', 'ada@example.com')->exists())->toBeTrue();
+});

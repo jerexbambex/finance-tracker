@@ -26,6 +26,7 @@ test('replaying a used refresh token ends that sign-in', function () {
     $first = apiSignIn($user);
     $second = $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $first['refreshToken']])->json('data');
 
+    $this->travel(11)->seconds();
     $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $first['refreshToken']])->assertUnauthorized();
 
     $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $second['refreshToken']])->assertUnauthorized();
@@ -101,14 +102,28 @@ test('of two requests refreshing with the same token at once, only one wins', fu
         ->and($second->claim())->toBeFalse();
 });
 
-test('a refresh that loses the race ends that sign-in', function () {
+test('the same token sent again within seconds is refused without ending the sign-in', function () {
+    $user = User::factory()->create();
+    $first = apiSignIn($user);
+    $second = $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $first['refreshToken']])->json('data');
+
+    // The app's other request, refreshing at the same moment.
+    $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $first['refreshToken']])->assertStatus(409);
+
+    $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $second['refreshToken']])->assertOk();
+});
+
+test('a used token coming back later ends that sign-in, including pairs issued meanwhile', function () {
     $user = User::factory()->create();
     $session = apiSignIn($user);
 
-    // Another request used the token between this one's lookup and its claim.
-    RefreshToken::query()->update(['revoked_at' => now()]);
+    // Used, and renewed since, a while ago.
+    $used = RefreshToken::sole();
+    $used->forceFill(['revoked_at' => now()->subMinute()])->save();
+    $later = RefreshToken::issuePair($user, 'phone', $used->family_id);
 
     $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $session['refreshToken']])->assertUnauthorized();
+    $this->postJson('/api/v1/auth/refresh', ['refreshToken' => $later['refresh']])->assertUnauthorized();
     expect(RefreshToken::whereNull('revoked_at')->exists())->toBeFalse();
 });
 

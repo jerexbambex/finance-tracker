@@ -139,7 +139,16 @@ Answers with a new [token response](#token-response). An unknown, expired or alr
 
 The old refresh token and its access token stop working at once, so always save the new pair.
 
-> **Warning** A refresh token works once. If a used one is sent again, the API assumes it was copied and ends that sign-in everywhere: every token from it stops working and the user has to sign in again. Make sure two requests never refresh at the same time.
+> **Warning** A refresh token works once. If a used one is sent again, the API assumes it was copied and ends that sign-in everywhere: every token from it stops working and the user has to sign in again. Refresh from one place in the app, so two requests never refresh at the same time.
+
+If the same token does arrive twice within 10 seconds (two requests hit `401` together and both refreshed), the second answers `409` and the sign-in carries on. Don't sign the user out: wait for the first refresh and use the pair it returned.
+
+```json response 409 Refreshed twice at once
+{
+  "success": false,
+  "message": "This refresh token was just used. Use the pair that refresh returned."
+}
+```
 
 > **Note** Changing or resetting the password, on the website or in the app, signs the app out on every device (except the one that changed it in the app). Their refresh tokens answer `401`: send the user to sign in again.
 

@@ -252,13 +252,18 @@ class Transaction extends Model implements HasMedia
     public const SEARCH_INDEX_FROM = 10_000;
 
     /**
-     * Whether a user has SEARCH_INDEX_FROM transactions, kept for the life of
-     * the process. It only picks how to search, never what matches, so a
-     * stale answer costs speed at most.
+     * Whether a user has SEARCH_INDEX_FROM transactions, kept in the process
+     * for a few minutes so long-running workers notice a history that has
+     * grown. It only picks how to search, never what matches, so a stale
+     * answer costs speed at most.
      *
-     * @var array<string, bool>
+     * @var array<string, array{0: bool, 1: int}> long, expires at
      */
     private static array $longHistories = [];
+
+    private const LONG_HISTORY_TTL_SECONDS = 600;
+
+    private const LONG_HISTORY_MAX_CACHED = 1000;
 
     /**
      * Searches the user's transactions by description.
@@ -285,7 +290,8 @@ class Transaction extends Model implements HasMedia
             return;
         }
 
-        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($term), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        // Split where InnoDB's tokenizer does: "_" and combining marks stay inside a word.
+        $words = preg_split('/[^\p{L}\p{N}\p{M}_]+/u', mb_strtolower($term), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $indexed = array_values(array_filter($words, fn (string $word) => mb_strlen($word) >= 3 && ! in_array($word, self::SEARCH_STOPWORDS, true)));
         $fullText = in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true);
 
@@ -305,11 +311,24 @@ class Transaction extends Model implements HasMedia
     /** Whether the user has SEARCH_INDEX_FROM transactions: reads at most that many index entries. */
     public static function hasLongHistory(string $userId): bool
     {
-        return self::$longHistories[$userId] ??= static::query()
+        [$long, $expiresAt] = self::$longHistories[$userId] ?? [false, 0];
+        if ($expiresAt > time()) {
+            return $long;
+        }
+
+        if (count(self::$longHistories) >= self::LONG_HISTORY_MAX_CACHED) {
+            self::$longHistories = [];
+        }
+
+        $long = static::query()
             ->where('user_id', $userId)
             ->offset(self::SEARCH_INDEX_FROM - 1)
             ->limit(1)
             ->toBase()
             ->value('id') !== null;
+
+        self::$longHistories[$userId] = [$long, time() + self::LONG_HISTORY_TTL_SECONDS];
+
+        return $long;
     }
 }

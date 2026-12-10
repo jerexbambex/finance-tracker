@@ -7,7 +7,7 @@ use App\Models\Transaction;
 function withLongHistory(string $userId): string
 {
     $histories = new ReflectionProperty(Transaction::class, 'longHistories');
-    $histories->setValue(null, [...$histories->getValue(), $userId => true]);
+    $histories->setValue(null, [...$histories->getValue(), $userId => [true, time() + 600]]);
 
     return $userId;
 }
@@ -29,7 +29,7 @@ test('on MySQL, a long history searches the full-text index for indexed words an
     expect($query->toSql())
         ->toContain('match (`transactions`.`description`) against (? in boolean mode)')
         ->toContain("transactions.description LIKE ? ESCAPE '!'")
-        ->and($query->getBindings())->toBe(['+transfer* +credit* +card*', '%io%', '%to%']);
+        ->and($query->getBindings())->toBe(['+transfer* +credit_card*', '%io%', '%to%']);
 });
 
 test('on MySQL, a search of only short words or stopwords falls back to LIKE', function () {
