@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\PageVisit;
+
 test('the app link files are not served until the app is configured', function () {
     config(['services.mobile_app.ios_app_ids' => [], 'services.mobile_app.android_package' => null, 'services.mobile_app.android_sha256_fingerprints' => []]);
 
@@ -46,4 +48,22 @@ test('Android needs both the package and a fingerprint', function () {
     config(['services.mobile_app.android_package' => 'com.example.app', 'services.mobile_app.android_sha256_fingerprints' => []]);
 
     $this->get('/.well-known/assetlinks.json')->assertNotFound();
+});
+
+test('the files set no cookies and are not counted as page visits', function () {
+    config(['services.mobile_app.ios_app_ids' => ['ABCDE12345.com.example.app']]);
+
+    $response = $this->get('/.well-known/apple-app-site-association', ['User-Agent' => 'swcd (unknown version) CFNetwork/1410 Darwin/22.6.0'])
+        ->assertOk();
+
+    expect($response->headers->getCookies())->toBe([])
+        ->and(PageVisit::count())->toBe(0);
+});
+
+test('android fingerprints are upper-cased', function () {
+    putenv('ANDROID_SHA256_FINGERPRINTS=ab:cd:ef , 12:34:5f');
+    $config = require config_path('services.php');
+    putenv('ANDROID_SHA256_FINGERPRINTS');
+
+    expect($config['mobile_app']['android_sha256_fingerprints'])->toBe(['AB:CD:EF', '12:34:5F']);
 });
