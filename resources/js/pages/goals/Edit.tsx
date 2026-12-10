@@ -42,7 +42,6 @@ export default function Edit({ goal, currencies }: Props) {
     name: goal.name,
     description: goal.description || '',
     target_amount: goal.target_amount.toString(),
-    current_amount: goal.current_amount.toString(),
     currency: goal.currency,
     target_date: goal.target_date || '',
     category: goal.category || '',
@@ -57,7 +56,7 @@ export default function Edit({ goal, currencies }: Props) {
     <AppLayout breadcrumbs={breadcrumbs}>
       <Head title="Edit Goal" />
 
-      <FormShell icon={Target} title="Edit Goal" description="Update goal targets, dates, or deposited balance." backHref="/goals" backLabel="Back to Goals">
+      <FormShell icon={Target} title="Edit Goal" description="Update the goal's target, date, or details. To change the saved amount, add funds, withdraw, or correct an entry in the goal's history." backHref="/goals" backLabel="Back to Goals">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -88,7 +87,7 @@ export default function Edit({ goal, currencies }: Props) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="target_amount" className="text-xs font-medium text-muted-foreground">
                   Target Amount
@@ -103,21 +102,6 @@ export default function Edit({ goal, currencies }: Props) {
                   className={`mt-1.5 h-10 font-mono text-sm rounded-xl bg-background/80 ${errors.target_amount ? 'border-destructive' : 'border-border/70'}`}
                 />
                 {errors.target_amount && <p className="text-destructive text-xs mt-1">{errors.target_amount}</p>}
-              </div>
-
-              <div>
-                <Label htmlFor="current_amount" className="text-xs font-medium text-muted-foreground">
-                  Current Amount
-                </Label>
-                <Input
-                  id="current_amount"
-                  type="number"
-                  step="0.01"
-                  value={data.current_amount}
-                  onChange={(e) => setData('current_amount', e.target.value)}
-                  placeholder="0.00"
-                  className="mt-1.5 h-10 font-mono text-sm rounded-xl bg-background/80 border-border/70"
-                />
               </div>
 
               <div>

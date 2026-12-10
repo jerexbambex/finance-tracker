@@ -57,10 +57,26 @@ A page of the user's transactions, newest first. See [Pagination](/docs/api/resp
 | `type` | `income`, `expense`, `refund`, `transfer`, `opening` or `adjustment` |
 | `currency` | 3-letter code |
 | `dateFrom`, `dateTo` | Inclusive, `YYYY-MM-DD` |
+| `range` | A preset start date in the user's timezone: `28d` (today and the 27 days before), `month` (since the 1st), `3m` (the last 3 months) or `all`. No end date, so future-dated transactions are included. Not with `dateFrom`; without either, all time |
 | `search` | Part of the description |
 | `amountMin`, `amountMax` | In major units |
 | `sort` | `date_desc` (default), `date_asc`, `amount_desc`, `amount_asc` |
 | `page`, `perPage` | `perPage` at most 100 |
+| `cursor` | Page by cursor instead of `page`: send it empty for the first page, then each response's `nextCursor`. Not with `page` |
+
+#### Paging by cursor
+
+For a feed that loads older transactions as the user scrolls, page by cursor. Each page continues after the last transaction of the one before, so a page deep into a long history costs the same as the first, and nothing is skipped or repeated when new transactions arrive meanwhile. There's no `total`: count the matches separately if you need one.
+
+```json
+"pagination": {
+  "perPage": 20,
+  "nextCursor": "eyJ0cmFuc2FjdGlvbl9kYXRlIjoi…",
+  "hasMore": true
+}
+```
+
+`nextCursor` is `null` on the last page. Keep the other query parameters the same while following it.
 
 ### POST /transactions
 

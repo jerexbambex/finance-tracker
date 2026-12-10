@@ -31,6 +31,7 @@ class GoalResource extends JsonResource
             'suggestedMonthly' => $this->suggestedMonthlyContribution(),
             'contributions' => $this->whenLoaded('contributions', fn () => $this->contributions->map(fn (GoalContribution $contribution) => [
                 'id' => $contribution->id,
+                'type' => $contribution->amount < 0 ? 'withdrawal' : 'deposit',
                 'amount' => (float) $contribution->amount,
                 'date' => $contribution->contribution_date?->toDateString(),
                 'note' => $contribution->note,

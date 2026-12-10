@@ -11,6 +11,7 @@ use App\Models\SavedFilter;
 use App\Models\Transaction;
 use App\Rules\RefundCategory;
 use App\Services\CategorySuggester;
+use App\Services\TransactionList;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,77 +22,64 @@ class TransactionController extends Controller
 {
     use AuthorizesRequests, ScopesOwnership;
 
-    public function index(Request $request)
+    public function index(Request $request, TransactionList $list)
     {
-        $query = auth()->user()->transactions()
-            ->with(['account', 'category', 'splits.category'])
-            // For the "refunded" badge on purchases (cents).
-            ->withSum('refunds as refunded_cents', 'amount');
+        $user = $request->user();
 
         // Load saved filter if requested
         if ($request->filter_id) {
-            $savedFilter = auth()->user()->savedFilters()->find($request->filter_id);
+            $savedFilter = $user->savedFilters()->find($request->filter_id);
             if ($savedFilter) {
                 $request->merge($savedFilter->filters);
             }
         }
 
-        // Apply filters using when() for cleaner code
-        $query->when($request->account_id, fn ($q) => $q->where('account_id', $request->account_id))
-            ->when($request->category_id, fn ($q) => $q->where('category_id', $request->category_id))
-            ->when($request->type, fn ($q) => $q->where('type', $request->type))
-            ->when($request->currency, fn ($q) => $q->where(function ($sub) use ($request) {
-                $sub->where('transactions.currency', $request->currency)
-                    ->orWhereHas('account', fn ($aq) => $aq->where('currency', $request->currency));
-            }))
-            ->when($request->date_from, fn ($q) => $q->whereDate('transaction_date', '>=', $request->date_from))
-            ->when($request->date_to, fn ($q) => $q->whereDate('transaction_date', '<=', $request->date_to))
-            ->when($request->search, fn ($q) => $q->where('description', 'like', '%'.$request->search.'%'))
-            ->when($request->amount_min, fn ($q) => $q->whereRaw('amount >= ?', [$request->amount_min * 100]))
-            ->when($request->amount_max, fn ($q) => $q->whereRaw('amount <= ?', [$request->amount_max * 100]));
-
-        // Sorting happens in SQL so it spans every page, not just the 20 rows shown.
-        [$sortColumn, $sortDirection] = match ($request->query('sort')) {
-            'date_asc' => ['transaction_date', 'asc'],
-            'amount_desc' => ['amount', 'desc'],
-            'amount_asc' => ['amount', 'asc'],
-            default => ['transaction_date', 'desc'],
-        };
-        $query->orderBy($sortColumn, $sortDirection)->orderBy('created_at', $sortDirection);
+        // The list opens on the last 28 days, like a bank app. Explicit dates
+        // are a custom range; otherwise a preset picks the start date.
+        $filters = $request->only(['account_id', 'category_id', 'type', 'currency', 'date_from', 'date_to', 'search', 'amount_min', 'amount_max', 'sort']);
+        if ($request->filled('date_from') || $request->filled('date_to')) {
+            $range = 'custom';
+        } else {
+            $range = in_array($request->query('range'), TransactionList::RANGES, true) ? $request->query('range') : TransactionList::DEFAULT_RANGE;
+            $filters['date_from'] = $list->rangeStart($range, $user->timezone);
+        }
 
         $perPage = in_array((int) $request->query('per_page'), [10, 20, 50, 100], true)
             ? (int) $request->query('per_page')
-            : 20;
+            : 50;
 
-        $transactions = $query->paginate($perPage)->withQueryString();
-
-        $accounts = auth()->user()->accounts()->where('is_active', true)->get();
-        $categories = Category::where(function ($q) {
-            $q->whereNull('user_id')->orWhere('user_id', auth()->id());
-        })->where('is_active', true)->get();
-        $currencies = auth()->user()->accounts()
-            ->where('is_active', true)
-            ->pluck('currency')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        if (empty($currencies)) {
-            $currencies = ['USD'];
-        }
-
-        $savedFilters = auth()->user()->savedFilters()
-            ->where('type', 'transaction')
-            ->get();
+        $query = $list->query($user, $filters);
 
         return Inertia::render('transactions/Index', [
-            'transactions' => $transactions,
-            'accounts' => $accounts,
-            'categories' => $categories,
-            'currencies' => $currencies,
-            'filters' => $request->only(['account_id', 'category_id', 'type', 'currency', 'date_from', 'date_to', 'search', 'sort', 'per_page']),
-            'savedFilters' => $savedFilters,
+            // "Load older" continues after the last row shown (a cursor), so
+            // every batch costs the same however far back it goes.
+            'transactions' => Inertia::scroll(function () use ($query, $list, $perPage) {
+                $page = (clone $query)
+                    ->with(['account', 'category', 'splits.category'])
+                    ->cursorPaginate($perPage)
+                    ->withQueryString();
+                $list->withRefundTotals($page->getCollection());
+
+                return $page;
+            }),
+            // Counting every match is the slow part on a long history: it
+            // arrives after the list rather than holding it up.
+            'total' => Inertia::defer(fn () => (clone $query)->reorder()->count()),
+            'range' => $range,
+            'accounts' => $user->accounts()->where('is_active', true)->get(),
+            'categories' => Category::where(function ($q) use ($user) {
+                $q->whereNull('user_id')->orWhere('user_id', $user->id);
+            })->where('is_active', true)->get(),
+            'currencies' => $user->accounts()
+                ->where('is_active', true)
+                ->pluck('currency')
+                ->filter()
+                ->unique()
+                ->values()
+                ->whenEmpty(fn ($c) => $c->push('USD'))
+                ->all(),
+            'filters' => $request->only(['account_id', 'category_id', 'type', 'currency', 'date_from', 'date_to', 'search', 'sort', 'per_page', 'range']),
+            'savedFilters' => $user->savedFilters()->where('type', 'transaction')->get(),
         ]);
     }
 

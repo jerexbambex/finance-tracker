@@ -18,6 +18,7 @@ class GoalController extends Controller
     {
         $goals = auth()->user()->goals()
             ->where('is_active', true)
+            ->with(['contributions' => fn ($query) => $query->latest('contribution_date')->latest()])
             ->get()
             ->map(function ($goal) {
                 return [
@@ -32,6 +33,12 @@ class GoalController extends Controller
                     'is_completed' => $goal->is_completed,
                     'percentage' => $goal->getPercentageComplete(),
                     'suggested_monthly' => $goal->suggestedMonthlyContribution(),
+                    'contributions' => $goal->contributions->map(fn ($contribution) => [
+                        'id' => $contribution->id,
+                        'amount' => $contribution->amount,
+                        'contribution_date' => $contribution->contribution_date?->toDateString(),
+                        'note' => $contribution->note,
+                    ])->values(),
                 ];
             });
 
