@@ -99,3 +99,32 @@ test('purchases in the list carry how much was refunded', function () {
     $rows = collect($this->getJson('/api/v1/transactions')->json('data'))->keyBy('id');
     expect($rows[$purchase->id]['refundedAmount'] ?? null)->toEqual(15);
 });
+
+test('a range preset sets the start date in the user\'s timezone', function () {
+    // 01:00 UTC on Nov 25 is still Nov 24 in Winnipeg.
+    $this->travelTo('2026-11-25 01:00:00');
+    $this->user->forceFill(['timezone' => 'America/Winnipeg'])->save();
+
+    apiSpend(1, '2026-11-26', ['description' => 'Future']);
+    apiSpend(1, '2026-10-28', ['description' => 'Day 28']);
+    apiSpend(1, '2026-10-27', ['description' => 'Day 29']);
+    apiSpend(1, '2026-11-01', ['description' => 'This month']);
+    apiSpend(1, '2026-08-25', ['description' => 'August 25']);
+    apiSpend(1, '2026-08-24', ['description' => 'August 24']);
+
+    $descriptions = fn (string $query) => $this->getJson('/api/v1/transactions?perPage=50&'.$query)
+        ->assertOk()->json('data.*.description');
+
+    expect($descriptions('range=28d'))->toBe(['Future', 'This month', 'Day 28'])
+        ->and($descriptions('range=month'))->toBe(['Future', 'This month'])
+        ->and($descriptions('range=3m'))->toBe(['Future', 'This month', 'Day 28', 'Day 29', 'August 25'])
+        ->and($descriptions('range=all'))->toHaveCount(6)
+        // Without a range or dates, the API still lists all time.
+        ->and($descriptions(''))->toHaveCount(6)
+        // A range combines with an end date and with cursor paging.
+        ->and($descriptions('range=3m&dateTo=2026-10-31'))->toBe(['Day 28', 'Day 29', 'August 25'])
+        ->and($descriptions('range=28d&cursor='))->toBe(['Future', 'This month', 'Day 28']);
+
+    $this->getJson('/api/v1/transactions?range=28d&dateFrom=2026-01-01')->assertUnprocessable()->assertJsonValidationErrors('range');
+    $this->getJson('/api/v1/transactions?range=week')->assertUnprocessable()->assertJsonValidationErrors('range');
+});

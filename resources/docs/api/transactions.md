@@ -57,6 +57,7 @@ A page of the user's transactions, newest first. See [Pagination](/docs/api/resp
 | `type` | `income`, `expense`, `refund`, `transfer`, `opening` or `adjustment` |
 | `currency` | 3-letter code |
 | `dateFrom`, `dateTo` | Inclusive, `YYYY-MM-DD` |
+| `range` | A preset start date in the user's timezone: `28d` (today and the 27 days before), `month` (since the 1st), `3m` (the last 3 months) or `all`. No end date, so future-dated transactions are included. Not with `dateFrom`; without either, all time |
 | `search` | Part of the description |
 | `amountMin`, `amountMax` | In major units |
 | `sort` | `date_desc` (default), `date_asc`, `amount_desc`, `amount_asc` |

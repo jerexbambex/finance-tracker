@@ -30,7 +30,9 @@ class TransactionController extends ApiController
             'category_id' => $filters['categoryId'] ?? null,
             'type' => $filters['type'] ?? null,
             'currency' => $filters['currency'] ?? null,
-            'date_from' => $filters['dateFrom'] ?? null,
+            'date_from' => isset($filters['range'])
+                ? $list->rangeStart($filters['range'], $request->user()->timezone)
+                : $filters['dateFrom'] ?? null,
             'date_to' => $filters['dateTo'] ?? null,
             'search' => $filters['search'] ?? null,
             'amount_min' => $filters['amountMin'] ?? null,
