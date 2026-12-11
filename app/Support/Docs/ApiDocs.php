@@ -3,8 +3,10 @@
 namespace App\Support\Docs;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use League\CommonMark\Environment\Environment;
+use League\CommonMark\Event\DocumentParsedEvent;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
 use League\CommonMark\Extension\CommonMark\Node\Block\FencedCode;
 use League\CommonMark\Extension\GithubFlavoredMarkdownExtension;
@@ -58,7 +60,7 @@ class ApiDocs
     private const METHODS = 'GET|POST|PUT|PATCH|DELETE';
 
     /** Bump when the renderer changes, so cached pages are rebuilt. */
-    private const RENDER_VERSION = 2;
+    private const RENDER_VERSION = 3;
 
     public static function exists(string $slug): bool
     {
@@ -159,8 +161,33 @@ class ApiDocs
         $environment->addExtension(new CommonMarkCoreExtension);
         $environment->addExtension(new GithubFlavoredMarkdownExtension);
         $environment->addRenderer(FencedCode::class, new CodeBlockRenderer, 10);
+        $environment->addRenderer(RequestSample::class, new RequestSampleRenderer);
+        $environment->addEventListener(DocumentParsedEvent::class, new AttachRequestSamples(self::requiresAuth(...)));
 
         return new MarkdownConverter($environment);
+    }
+
+    /**
+     * Whether the API route behind a documented endpoint needs an access token.
+     * A path the router doesn't know is assumed to need one.
+     */
+    public static function requiresAuth(string $method, string $path): bool
+    {
+        static $public = null;
+
+        $public ??= collect(Route::getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_starts_with($route->uri(), 'api/v1/'))
+            ->reject(fn ($route) => in_array('auth:sanctum', $route->gatherMiddleware(), true))
+            ->flatMap(fn ($route) => array_map(fn ($verb) => $verb.' '.self::normalize('/'.substr($route->uri(), strlen('api/v1/'))), $route->methods()))
+            ->flip()
+            ->all();
+
+        return ! isset($public[$method.' '.self::normalize($path)]);
+    }
+
+    private static function normalize(string $path): string
+    {
+        return preg_replace('/\{[^}]+\}/', '{}', rtrim($path, '/'));
     }
 
     private static function path(string $slug): string

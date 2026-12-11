@@ -100,6 +100,13 @@
         .code-request { border-left: 3px solid #60a5fa; } .code-request .code-role { color: #93c5fd; } .code-request .code-role::before { background: #60a5fa; }
         .code-response { border-left: 3px solid #34d399; } .code-response .code-role { color: #6ee7b7; } .code-response .code-role::before { background: #34d399; }
         .code-object { border-left: 3px solid #a78bfa; } .code-object .code-role { color: #c4b5fd; } .code-object .code-role::before { background: #a78bfa; }
+        /* Language tabs on generated request samples. */
+        .code-sample .code-head .copy { margin-left: auto; }
+        .code-tabs { display: flex; gap: 2px; padding: 6px 8px 0; overflow-x: auto; background: var(--code-head); border-bottom: 1px solid #222a35; scrollbar-width: none; }
+        .code-tab { flex: none; font: 500 12px/1 Inter, sans-serif; color: #8b98a5; background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 8px 10px 9px; cursor: pointer; }
+        .code-tab:hover { color: #e6edf3; }
+        .code-tab[aria-selected="true"] { color: #e6edf3; border-bottom-color: #60a5fa; }
+        .code-tab:focus-visible { outline: 2px solid #60a5fa; outline-offset: -2px; border-radius: 4px; }
         .copy { font: 500 12px/1 Inter, sans-serif; color: #8b98a5; background: transparent; border: 1px solid #2a3340; border-radius: 6px; padding: 6px 9px; cursor: pointer; }
         .copy:hover { color: #e6edf3; border-color: #3a4656; }
         pre { margin: 0; padding: 16px 18px; overflow-x: auto; color: var(--code-text); font-size: 13px; line-height: 1.7; }
@@ -239,27 +246,70 @@
 
     // Code blocks come labelled from the server (request, response, object);
     // add light JSON highlighting and a copy button.
+    const highlightJson = (code) => {
+        code.innerHTML = code.innerHTML
+            .replace(/("(?:[^"\\\n]|\\.)*")(\s*:)/g, '<span class="k">$1</span>$2')
+            .replace(/(:\s*)("(?:[^"\\\n]|\\.)*")/g, '$1<span class="s">$2</span>')
+            .replace(/(:\s*)(-?\d+(?:\.\d+)?)(?=\s*[,\n}\]]|$)/g, '$1<span class="n">$2</span>')
+            .replace(/(:\s*)(true|false|null)\b/g, '$1<span class="b">$2</span>');
+    };
     document.querySelectorAll('article .code').forEach((wrap) => {
         const code = wrap.querySelector('pre > code');
         if (!code) return;
-        if (/\blanguage-json\b/.test(code.className)) {
-            code.innerHTML = code.innerHTML
-                .replace(/("(?:[^"\\\n]|\\.)*")(\s*:)/g, '<span class="k">$1</span>$2')
-                .replace(/(:\s*)("(?:[^"\\\n]|\\.)*")/g, '$1<span class="s">$2</span>')
-                .replace(/(:\s*)(-?\d+(?:\.\d+)?)(?=\s*[,\n}\]]|$)/g, '$1<span class="n">$2</span>')
-                .replace(/(:\s*)(true|false|null)\b/g, '$1<span class="b">$2</span>');
-        }
+        if (/\blanguage-json\b/.test(code.className)) highlightJson(code);
         const copy = document.createElement('button');
         copy.className = 'copy';
         copy.type = 'button';
         copy.textContent = 'Copy';
         wrap.querySelector('.code-head').appendChild(copy);
         copy.addEventListener('click', async () => {
-            await navigator.clipboard.writeText(code.innerText);
+            // A request sample copies the language on show.
+            await navigator.clipboard.writeText(wrap.querySelector('pre:not([hidden]) > code').innerText);
             copy.textContent = 'Copied';
             setTimeout(() => (copy.textContent = 'Copy'), 1500);
         });
     });
+
+    // Request samples: one tab per language. Picking a language switches
+    // every sample on the page and is remembered on the next visit.
+    const samples = [...document.querySelectorAll('article .code-sample')];
+    const showLanguage = (lang) => {
+        samples.forEach((sample) => {
+            if (!sample.querySelector(`pre[data-lang="${lang}"]`)) return;
+            sample.querySelectorAll('pre[data-lang]').forEach((pre) => (pre.hidden = pre.dataset.lang !== lang));
+            sample.querySelectorAll('.code-tab').forEach((tab) => {
+                tab.setAttribute('aria-selected', tab.dataset.lang === lang);
+                tab.tabIndex = tab.dataset.lang === lang ? 0 : -1;
+            });
+        });
+    };
+    samples.forEach((sample) => {
+        const tabs = [...sample.querySelectorAll('.code-tab')];
+        tabs.forEach((tab, i) => {
+            tab.addEventListener('click', () => {
+                // Keep the clicked sample where it is while samples above it change height.
+                const top = sample.getBoundingClientRect().top;
+                showLanguage(tab.dataset.lang);
+                localStorage.setItem('docs-language', tab.dataset.lang);
+                scrollBy(0, sample.getBoundingClientRect().top - top);
+            });
+            tab.addEventListener('keydown', (event) => {
+                if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+                const next = tabs[(i + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+                next.click();
+                next.focus();
+            });
+        });
+        sample.querySelectorAll('code.language-http').forEach((code) => {
+            const at = code.innerHTML.indexOf('\n\n');
+            if (at === -1) return;
+            const body = document.createElement('code');
+            body.innerHTML = code.innerHTML.slice(at);
+            highlightJson(body);
+            code.innerHTML = code.innerHTML.slice(0, at) + body.innerHTML;
+        });
+    });
+    showLanguage(localStorage.getItem('docs-language') ?? 'http');
 
     // Tables scroll sideways on phones instead of squashing.
     document.querySelectorAll('article table').forEach((table) => {
