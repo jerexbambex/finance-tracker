@@ -14,8 +14,7 @@ Paths in this reference are relative to it, so `GET /accounts` means `GET https:
 
 Check the API is up. This endpoint needs no token:
 
-```bash request
-curl https://penniepal.com/api/v1/health
+```request GET /health
 ```
 
 ```json response 200
@@ -30,10 +29,7 @@ curl https://penniepal.com/api/v1/health
 
 Then [sign in](/docs/api/authentication) to get an access token, and send it with every other request:
 
-```bash request
-curl https://penniepal.com/api/v1/accounts \
-  -H "Authorization: Bearer 12|kQd8...access-token" \
-  -H "Accept: application/json"
+```request GET /accounts
 ```
 
 ## Reading this reference

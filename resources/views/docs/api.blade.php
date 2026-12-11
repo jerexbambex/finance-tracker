@@ -13,6 +13,7 @@
         document.documentElement.dataset.theme = localStorage.getItem('docs-theme')
             ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     </script>
+    @vite('resources/js/docs.ts')
     <style>
         :root {
             --bg: #ffffff; --bg-soft: #f7f8f9; --text: #0f1419; --muted: #5b6672; --faint: #8a949e;
@@ -110,7 +111,15 @@
         .copy { font: 500 12px/1 Inter, sans-serif; color: #8b98a5; background: transparent; border: 1px solid #2a3340; border-radius: 6px; padding: 6px 9px; cursor: pointer; }
         .copy:hover { color: #e6edf3; border-color: #3a4656; }
         pre { margin: 0; padding: 16px 18px; overflow-x: auto; color: var(--code-text); font-size: 13px; line-height: 1.7; }
-        pre .k { color: #7ee787; } pre .s { color: #a5d6ff; } pre .n { color: #ffa657; } pre .b { color: #ff7b72; }
+        /* highlight.js tokens, GitHub dark colours. */
+        .hljs-keyword, .hljs-meta .hljs-keyword, .hljs-type, .hljs-built_in, .hljs-literal { color: #ff7b72; }
+        .hljs-string, .hljs-regexp, .hljs-meta .hljs-string { color: #a5d6ff; }
+        .hljs-number, .hljs-variable, .hljs-template-variable, .hljs-selector-attr { color: #79c0ff; }
+        .hljs-attr, .hljs-attribute, .hljs-property { color: #7ee787; }
+        .hljs-title, .hljs-title.function_, .hljs-title.class_, .hljs-section { color: #d2a8ff; }
+        .hljs-subst, .hljs-params { color: #e6edf3; }
+        .hljs-comment, .hljs-meta, .hljs-quote { color: #8b949e; }
+        .hljs-symbol, .hljs-bullet, .hljs-link { color: #ffa657; }
 
         /* Tables & callouts */
         .table-wrap { margin: 20px 0; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
@@ -245,18 +254,10 @@
     const index = @json($searchIndex);
 
     // Code blocks come labelled from the server (request, response, object);
-    // add light JSON highlighting and a copy button.
-    const highlightJson = (code) => {
-        code.innerHTML = code.innerHTML
-            .replace(/("(?:[^"\\\n]|\\.)*")(\s*:)/g, '<span class="k">$1</span>$2')
-            .replace(/(:\s*)("(?:[^"\\\n]|\\.)*")/g, '$1<span class="s">$2</span>')
-            .replace(/(:\s*)(-?\d+(?:\.\d+)?)(?=\s*[,\n}\]]|$)/g, '$1<span class="n">$2</span>')
-            .replace(/(:\s*)(true|false|null)\b/g, '$1<span class="b">$2</span>');
-    };
+    // add a copy button. resources/js/docs.ts highlights them.
     document.querySelectorAll('article .code').forEach((wrap) => {
         const code = wrap.querySelector('pre > code');
         if (!code) return;
-        if (/\blanguage-json\b/.test(code.className)) highlightJson(code);
         const copy = document.createElement('button');
         copy.className = 'copy';
         copy.type = 'button';
@@ -299,14 +300,6 @@
                 next.click();
                 next.focus();
             });
-        });
-        sample.querySelectorAll('code.language-http').forEach((code) => {
-            const at = code.innerHTML.indexOf('\n\n');
-            if (at === -1) return;
-            const body = document.createElement('code');
-            body.innerHTML = code.innerHTML.slice(at);
-            highlightJson(body);
-            code.innerHTML = code.innerHTML.slice(0, at) + body.innerHTML;
         });
     });
     showLanguage(localStorage.getItem('docs-language') ?? 'http');

@@ -16,8 +16,12 @@ use League\CommonMark\Node\StringContainerInterface;
  * - Each ```json request block in the endpoint becomes a sample with that body.
  * - An endpoint with no request block gets one sample with no body, placed
  *   before its first response (or at the end of the section).
- * - An endpoint with a hand-written request in another language (such as a
- *   multipart upload in curl) is left as written.
+ * - A ```request METHOD /path [caption] block, anywhere, is a sample for that
+ *   request; its content, if any, is the body (JSON, or "name=value" lines
+ *   for a multipart form). Use it outside endpoint sections, for a query
+ *   string, or for a form upload. The path may be a full URL.
+ * - An endpoint with a hand-written request in another language is left as
+ *   written.
  */
 class AttachRequestSamples
 {
@@ -28,11 +32,37 @@ class AttachRequestSamples
 
     public function __invoke(DocumentParsedEvent $event): void
     {
+        foreach ($event->getDocument()->children() as $node) {
+            if ($node instanceof FencedCode && ($node->getInfoWords()[0] ?? '') === 'request') {
+                $this->explicit($node);
+            }
+        }
+
         $sections = $this->endpointSections($event->getDocument());
 
         foreach ($sections as [$method, $path, $nodes, $end]) {
             $this->attach($method, $path, $nodes, $end, $event->getDocument());
         }
+    }
+
+    private function explicit(FencedCode $fence): void
+    {
+        $words = $fence->getInfoWords();
+
+        if (! preg_match('/^(GET|POST|PUT|PATCH|DELETE)$/', $words[1] ?? '') || ! str_contains($words[2] ?? '', '/')) {
+            throw new \InvalidArgumentException('A request block needs a method and a path: ```request '.implode(' ', array_slice($words, 1)));
+        }
+
+        $path = $words[2];
+        $route = str_starts_with($path, 'http') ? (string) parse_url($path, PHP_URL_PATH) : $path;
+
+        $fence->replaceWith(new RequestSample(
+            $words[1],
+            $path,
+            trim($fence->getLiteral()) === '' ? null : $fence->getLiteral(),
+            ($this->requiresAuth)($words[1], strtok($route, '?')),
+            trim(implode(' ', array_slice($words, 3))),
+        ));
     }
 
     /**
@@ -50,8 +80,9 @@ class AttachRequestSamples
         }
 
         $authenticated = ($this->requiresAuth)($method, $path);
+        $written = array_filter($nodes, fn (Node $node) => $node instanceof RequestSample);
 
-        if ($requests === []) {
+        if ($requests === [] && $written === []) {
             $sample = new RequestSample($method, $path, null, $authenticated);
             $response = array_values(array_filter($fences, fn (FencedCode $fence) => ($fence->getInfoWords()[1] ?? null) === 'response'))[0] ?? null;
 

@@ -112,3 +112,21 @@ test('the route decides whether a request needs a token', function () {
         ->and(ApiDocs::requiresAuth('GET', '/accounts'))->toBeTrue()
         ->and(ApiDocs::requiresAuth('DELETE', '/accounts/{id}'))->toBeTrue();
 });
+
+test('request blocks outside endpoints get language tabs too', function () {
+    $intro = ApiDocs::render('introduction')['html'];
+
+    expect(substr_count($intro, 'code-sample'))->toBe(2)
+        ->and($intro)->toContain(e('curl "https://penniepal.com/api/v1/health"'))
+        ->and($intro)->toContain(e('curl "https://penniepal.com/api/v1/accounts" \\'));
+});
+
+test('a request block can upload a file, carry a query string or use a full URL', function () {
+    expect(ApiDocs::render('statements')['html'])->toContain(e('-F "file=@gtbank-november.csv"'))
+        ->and(ApiDocs::render('responses')['html'])->toContain(e('"https://penniepal.com/api/v1/transactions?page=2&perPage=50"'))
+        ->and(ApiDocs::render('assistant')['html'])->toContain(e("fetch('https://penniepal.com/converse/assistant/mobile'"));
+});
+
+test('no request is left as plain code', function (string $slug) {
+    expect(ApiDocs::render($slug)['html'])->not->toContain('class="code code-request"');
+})->with(fn () => ApiDocs::order());

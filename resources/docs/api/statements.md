@@ -15,10 +15,8 @@ Uploads are kept for 24 hours, or until they are imported.
 
 Send the file as `multipart/form-data` in `file`.
 
-```bash request
-curl https://penniepal.com/api/v1/statements \
-  -H "Authorization: Bearer $TOKEN" \
-  -F "file=@gtbank-november.csv"
+```request POST /statements
+file=@gtbank-november.csv
 ```
 
 ```json response 201

@@ -43,9 +43,7 @@ Field names in `errors` match the request's camelCase names, so they can be show
 
 Long lists (transactions, notifications) come a page at a time. Ask with `page` and `perPage` (at most 100, default 20):
 
-```bash request
-curl "https://penniepal.com/api/v1/transactions?page=2&perPage=50" \
-  -H "Authorization: Bearer $TOKEN"
+```request GET /transactions?page=2&perPage=50
 ```
 
 ```json response 200

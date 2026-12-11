@@ -73,7 +73,7 @@ Reopens a past chat. Same body as `GET /chats/current`; `404` if it isn't one of
 
 `POST /converse/assistant/mobile`
 
-```json request
+```request POST https://penniepal.com/converse/assistant/mobile
 {
   "threadId": "01a25677-9fe9-71fb-8dd7-8936324e8a22",
   "messages": [
@@ -156,7 +156,7 @@ The assistant never adds a transaction or budget on its own. It asks first, and 
 
 Show it with Approve and Reject buttons, then post the decision to the same send endpoint:
 
-```json request Approve or reject
+```request POST https://penniepal.com/converse/assistant/mobile Approve or reject
 {
   "threadId": "01a25677-9fe9-…",
   "resume": [

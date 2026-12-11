@@ -45,3 +45,21 @@ test('put and patch without a body still send one in Kotlin', function () {
 test('a body that is not valid JSON is shown as written', function () {
     expect((new RequestSnippets('POST', '/x', "  { nope }\n", true))->http())->toEndWith("\n\n{ nope }");
 });
+
+test('name=value lines make a multipart form', function () {
+    $snippets = (new RequestSnippets('POST', '/statements', "file=@bank.pdf\nnote=It's \"mine\"", true))->all();
+
+    expect($snippets['http'])->toContain("name=\"file\"; filename=\"bank.pdf\"\nContent-Type: application/pdf")
+        ->and($snippets['curl'])->toContain('-F "file=@bank.pdf"')->toContain('-F "note=It\'s \"mine\""')->not->toContain('-X POST')
+        ->and($snippets['javascript'])->toContain("form.append('note', 'It\\'s \"mine\"');")->toContain('body: form,')->not->toContain('Content-Type')
+        ->and($snippets['swift'])->toContain('URLSession.shared.upload(for: request, from: body)')
+        ->and($snippets['kotlin'])->toContain('.addFormDataPart("file", "bank.pdf", file.asRequestBody("application/pdf".toMediaType()))')
+        ->and($snippets['dart'])->toContain("..files.add(await http.MultipartFile.fromPath('file', 'bank.pdf'))")->toContain("..fields['note'] = 'It\\'s \"mine\"';");
+});
+
+test('a full URL and a query string are kept', function () {
+    $snippets = (new RequestSnippets('GET', 'https://penniepal.com/converse/x/{id}?offset=4', null, true))->all();
+
+    expect($snippets['http'])->toStartWith("GET /converse/x/{id}?offset=4 HTTP/1.1\nHost: penniepal.com")
+        ->and($snippets['javascript'])->toContain('fetch(`https://penniepal.com/converse/x/${id}?offset=4`');
+});
