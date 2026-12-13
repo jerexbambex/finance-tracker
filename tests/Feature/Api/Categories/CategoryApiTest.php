@@ -54,3 +54,18 @@ test('system and other users\' categories can\'t be changed', function () {
         $this->deleteJson("/api/v1/categories/{$category->id}")->assertNotFound();
     }
 });
+
+test('saves an icon from the set and refuses any other', function () {
+    $id = $this->postJson('/api/v1/categories', ['name' => 'Diesel', 'type' => 'expense', 'icon' => 'generator'])
+        ->assertCreated()
+        ->assertJsonPath('data.icon', 'generator')
+        ->json('data.id');
+
+    $this->putJson("/api/v1/categories/{$id}", ['name' => 'Diesel', 'type' => 'expense', 'icon' => 'rocket'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('icon');
+
+    $this->putJson("/api/v1/categories/{$id}", ['name' => 'Diesel', 'type' => 'expense', 'icon' => null])
+        ->assertOk()
+        ->assertJsonPath('data.icon', null);
+});

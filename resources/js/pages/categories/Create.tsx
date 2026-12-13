@@ -2,6 +2,7 @@ import { Head, useForm, Link } from '@inertiajs/react';
 import { Folder } from 'lucide-react';
 import React from 'react';
 
+import { CategoryIconPicker } from '@/components/category-icon-picker';
 import { FormFooter, FormShell } from '@/components/form-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,7 @@ export default function Create() {
     name: '',
     type: 'expense',
     color: '#6366f1',
+    icon: '',
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -113,6 +115,20 @@ export default function Create() {
                   />
                 </div>
               </div>
+            </div>
+
+            <div>
+              <Label id="icon-label" className="text-xs font-medium text-muted-foreground">
+                Icon <span className="font-normal">(optional)</span>
+              </Label>
+              <CategoryIconPicker
+                labelId="icon-label"
+                value={data.icon}
+                color={data.color}
+                onChange={(value) => setData('icon', value)}
+                invalid={!!errors.icon}
+              />
+              {errors.icon && <p className="text-destructive text-xs mt-1">{errors.icon}</p>}
             </div>
 
             <FormFooter>

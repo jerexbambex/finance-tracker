@@ -105,12 +105,19 @@ class BackupRestorer
             [$id, $exists] = $this->claimId(Category::class, $row['id'] ?? null);
 
             // A category with the same name and type is the same category,
-            // even if it was created separately from the backup.
+            // even if it was created separately from the backup: the user's
+            // own first, then a built-in one (the Margin app's list is built
+            // in, so a phone's categories don't come back as copies).
             if (! $exists) {
                 $match = $this->user->categories()
                     ->where('name', $row['name'] ?? '')
                     ->where('type', $row['type'] ?? '')
-                    ->value('id');
+                    ->value('id')
+                    ?? Category::whereNull('user_id')
+                        ->where('name', $row['name'] ?? '')
+                        ->where('type', $row['type'] ?? '')
+                        ->where('is_active', true)
+                        ->value('id');
 
                 if ($match) {
                     [$id, $exists] = [$match, true];

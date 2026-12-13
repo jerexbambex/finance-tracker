@@ -2,6 +2,7 @@ import { Head, useForm, Link } from '@inertiajs/react';
 import { PieChart } from 'lucide-react';
 import React from 'react';
 
+import { CategoryOption } from '@/components/category-icon';
 import { FormFooter, FormShell } from '@/components/form-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -85,7 +86,7 @@ export default function Create({ categories }: Props) {
                 <SelectContent>
                   {categories.map((category) => (
                     <SelectItem key={category.id} value={category.id} className="text-xs">
-                      {category.name}
+                      <CategoryOption category={category} />
                     </SelectItem>
                   ))}
                 </SelectContent>

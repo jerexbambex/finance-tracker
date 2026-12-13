@@ -3,6 +3,7 @@ import { Wallet, TrendingDown, AlertCircle, CheckCircle, ChevronLeft, ChevronRig
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
+import { CategoryBadge, CategoryOption } from '@/components/category-icon';
 import { KravioCard } from '@/components/dashboard/KravioCard';
 import { KravioKPICard } from '@/components/dashboard/KravioKPICard';
 import { PageTitle } from '@/components/page-title';
@@ -17,7 +18,7 @@ import { formatCurrency, formatCompactCurrency } from '@/lib/formatCurrency';
 
 interface Budget {
   id: string;
-  category: { id: string; name: string; color?: string };
+  category: { id: string; name: string; color?: string; icon?: string | null };
   amount: number;
   spent: number;
   percentage: number;
@@ -210,12 +211,7 @@ export default function Index({ budgets, categories, currencies, view, available
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card">
-              <span
-                className="h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: budget.category.color || 'var(--color-primary)' }}
-              />
-            </span>
+            <CategoryBadge icon={budget.category.icon} color={budget.category.color} className="size-9" />
             <div className="min-w-0">
               <h3 className="truncate text-sm font-medium text-foreground">{budget.category.name}</h3>
               <p className="text-xs text-muted-foreground capitalize">
@@ -524,7 +520,7 @@ export default function Index({ budgets, categories, currencies, view, available
                 </SelectTrigger>
                 <SelectContent>
                   {categories.map((c) => (
-                    <SelectItem key={c.id} value={c.id} className="text-xs">{c.name}</SelectItem>
+                    <SelectItem key={c.id} value={c.id} className="text-xs"><CategoryOption category={c} /></SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -600,7 +596,7 @@ export default function Index({ budgets, categories, currencies, view, available
                 </SelectTrigger>
                 <SelectContent>
                   {categories.map((c) => (
-                    <SelectItem key={c.id} value={c.id} className="text-xs">{c.name}</SelectItem>
+                    <SelectItem key={c.id} value={c.id} className="text-xs"><CategoryOption category={c} /></SelectItem>
                   ))}
                 </SelectContent>
               </Select>

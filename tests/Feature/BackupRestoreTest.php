@@ -218,3 +218,24 @@ it('restores a refund\'s link only as the app would allow it', function () {
         ->and($linked('Fits'))->not->toBeNull()
         ->and($linked('Too much'))->toBeNull();
 });
+
+it('links a category named like a built-in one to it instead of making a copy', function () {
+    $builtIn = Category::factory()->global()->create(['name' => 'Rent/Mortgage', 'type' => 'expense']);
+
+    $phone = User::factory()->create();
+    $account = Account::factory()->create(['user_id' => $phone->id, 'balance' => 0, 'currency' => 'NGN']);
+    $rent = Category::factory()->create(['user_id' => $phone->id, 'name' => 'Rent/Mortgage', 'type' => 'expense']);
+    Transaction::factory()->create(['user_id' => $phone->id, 'account_id' => $account->id, 'category_id' => $rent->id, 'type' => 'expense', 'amount' => 150000]);
+    $json = exportBackup($this, $phone);
+    // Like the Margin app's first upload: none of it is on the server yet.
+    foreach ([Transaction::class, Category::class, Account::class] as $model) {
+        $model::where('user_id', $phone->id)->forceDelete();
+    }
+
+    $fresh = User::factory()->create();
+    restoreBackup($this, $fresh, $json)->assertSessionHas('success');
+    restoreBackup($this, $fresh, $json)->assertSessionHas('success');
+
+    expect(Category::where('user_id', $fresh->id)->count())->toBe(0)
+        ->and(Transaction::where('user_id', $fresh->id)->pluck('category_id')->all())->toBe([$builtIn->id]);
+});
