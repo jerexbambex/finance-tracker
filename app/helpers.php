@@ -14,6 +14,9 @@ if (! function_exists('format_currency')) {
             'CNY' => '¥',
             'INR' => '₹',
             'NGN' => '₦',
+            'SAR' => 'SAR',
+            'AED' => 'AED',
+            'ZAR' => 'R',
         ];
 
         $symbol = $symbols[$currency] ?? $currency.' ';
@@ -36,6 +39,9 @@ if (! function_exists('get_currencies')) {
             'CNY' => 'Chinese Yuan (¥)',
             'INR' => 'Indian Rupee (₹)',
             'NGN' => 'Nigerian Naira (₦)',
+            'SAR' => 'Saudi Riyal (SAR)',
+            'AED' => 'UAE Dirham (AED)',
+            'ZAR' => 'South African Rand (R)',
         ];
     }
 }
