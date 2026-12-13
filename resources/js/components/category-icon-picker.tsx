@@ -1,8 +1,11 @@
+import { useId } from 'react';
+
 import { CategoryIcon } from '@/components/category-icon';
 import {
     CATEGORY_ICON_KEYS,
     categoryIconLabel,
 } from '@/components/category-icons';
+import { Label } from '@/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 /**
@@ -15,14 +18,14 @@ export function CategoryIconPicker({
     color,
     onChange,
     invalid,
-}: {
+}: Readonly<{
     /** The id of the field's visible label. */
     labelId?: string;
     value: string;
     color?: string | null;
     onChange: (icon: string) => void;
     invalid?: boolean;
-}) {
+}>) {
     return (
         <ToggleGroup
             type="single"
@@ -48,5 +51,39 @@ export function CategoryIconPicker({
                 </ToggleGroupItem>
             ))}
         </ToggleGroup>
+    );
+}
+
+/** The category form's icon field: its label, the picker and its error. */
+export function CategoryIconField({
+    value,
+    color,
+    onChange,
+    error,
+}: Readonly<{
+    value: string;
+    color?: string | null;
+    onChange: (icon: string) => void;
+    error?: string;
+}>) {
+    const labelId = useId();
+
+    return (
+        <div>
+            <Label
+                id={labelId}
+                className="text-xs font-medium text-muted-foreground"
+            >
+                Icon <span className="font-normal">(optional)</span>
+            </Label>
+            <CategoryIconPicker
+                labelId={labelId}
+                value={value}
+                color={color}
+                onChange={onChange}
+                invalid={!!error}
+            />
+            {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+        </div>
     );
 }

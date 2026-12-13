@@ -27,15 +27,9 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
             <path d="M9 6.25V8M12 6.25V8M9 16v1.75M12 16v1.75" />
         </>
     ),
-    bolt: (
-        <>
-            <path d="M13.5 3.25L5 13.5h6.5l-1 7.25 8.5-10.25h-6.5z" />
-        </>
-    ),
+    bolt: <path d="M13.5 3.25L5 13.5h6.5l-1 7.25 8.5-10.25h-6.5z" />,
     book: (
-        <>
-            <path d="M4.75 18V6A2.25 2.25 0 0 1 7 3.75h11.25a1 1 0 0 1 1 1v14.5a1 1 0 0 1-1 1H7A2.25 2.25 0 0 1 4.75 18a2.25 2.25 0 0 1 2.25-2.25h12.25" />
-        </>
+        <path d="M4.75 18V6A2.25 2.25 0 0 1 7 3.75h11.25a1 1 0 0 1 1 1v14.5a1 1 0 0 1-1 1H7A2.25 2.25 0 0 1 4.75 18a2.25 2.25 0 0 1 2.25-2.25h12.25" />
     ),
     'book-open': (
         <>
@@ -140,9 +134,7 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     'chart-bar': (
-        <>
-            <path d="M7 16.5v-5M12 16.5V4.25M17 16.5v-8M3.75 19.75h16.5" />
-        </>
+        <path d="M7 16.5v-5M12 16.5V4.25M17 16.5v-8M3.75 19.75h16.5" />
     ),
     church: (
         <>
@@ -197,9 +189,7 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     dining: (
-        <>
-            <path d="M5.5 3.75v4.5a3 3 0 0 0 6 0v-4.5M8.5 3.75v16.5M18.5 20.25V3.75a3.5 3.5 0 0 0-3.5 3.5v5a2 2 0 0 0 2 2h1.5" />
-        </>
+        <path d="M5.5 3.75v4.5a3 3 0 0 0 6 0v-4.5M8.5 3.75v16.5M18.5 20.25V3.75a3.5 3.5 0 0 0-3.5 3.5v5a2 2 0 0 0 2 2h1.5" />
     ),
     dress: (
         <>
@@ -309,25 +299,17 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
             <path d="M7.25 11.95v3.55a4.75 2.75 0 0 0 9.5 0v-3.55M20 10.35v5.15" />
         </>
     ),
-    hanger: (
-        <>
-            <path d="M10 8.25a2 2 0 1 1 2 2v1.5l8.5 6H3.5l8.5-6" />
-        </>
-    ),
+    hanger: <path d="M10 8.25a2 2 0 1 1 2 2v1.5l8.5 6H3.5l8.5-6" />,
     headphones: (
-        <>
-            <path d="M3.75 13.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3.75a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5V12a8.25 8.25 0 0 1 16.5 0v6.75a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5V15a1.5 1.5 0 0 1 1.5-1.5h2.5" />
-        </>
+        <path d="M3.75 13.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3.75a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5V12a8.25 8.25 0 0 1 16.5 0v6.75a1.5 1.5 0 0 1-1.5 1.5h-1a1.5 1.5 0 0 1-1.5-1.5V15a1.5 1.5 0 0 1 1.5-1.5h2.5" />
     ),
     'heart-hand': (
-        <>
-            <g transform="translate(.5 .5)">
-                <path d="M14.5 9.5c-.9-.7-3.25-2.6-3.25-4.9a1.63 1.63 0 0 1 3.25 0 1.63 1.63 0 0 1 3.25 0c0 2.3-2.35 4.2-3.25 4.9z" />
-                <path d="M2.75 14.42l5.5 5.5" />
-                <path d="M3.75 15.42l3.34-3.34A2 2 0 0 1 8.5 11.5h3a1.5 1.5 0 0 1 0 3H10" />
-                <path d="M6.75 18.42l.92-.92H14a2.5 2.5 0 0 0 1.77-.73l4.03-4.03a1.41 1.41 0 0 0-2-2l-1.75 1.75" />
-            </g>
-        </>
+        <g transform="translate(.5 .5)">
+            <path d="M14.5 9.5c-.9-.7-3.25-2.6-3.25-4.9a1.63 1.63 0 0 1 3.25 0 1.63 1.63 0 0 1 3.25 0c0 2.3-2.35 4.2-3.25 4.9z" />
+            <path d="M2.75 14.42l5.5 5.5" />
+            <path d="M3.75 15.42l3.34-3.34A2 2 0 0 1 8.5 11.5h3a1.5 1.5 0 0 1 0 3H10" />
+            <path d="M6.75 18.42l.92-.92H14a2.5 2.5 0 0 0 1.77-.73l4.03-4.03a1.41 1.41 0 0 0-2-2l-1.75 1.75" />
+        </g>
     ),
     home: (
         <>
@@ -403,9 +385,7 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     mosque: (
-        <>
-            <path d="M4.75 20.25v-8a4.5 4.5 0 0 1 9 0v8M4.75 12.25h9M9.25 7.75V6M7.75 4.5a1.5 1.5 0 0 0 3 0M16.75 20.25V9.25l1.75-4.5 1.75 4.5v11M3.75 20.25h16.5M7.75 20.25v-2.5a1.5 1.5 0 0 1 3 0v2.5" />
-        </>
+        <path d="M4.75 20.25v-8a4.5 4.5 0 0 1 9 0v8M4.75 12.25h9M9.25 7.75V6M7.75 4.5a1.5 1.5 0 0 0 3 0M16.75 20.25V9.25l1.75-4.5 1.75 4.5v11M3.75 20.25h16.5M7.75 20.25v-2.5a1.5 1.5 0 0 1 3 0v2.5" />
     ),
     motorbike: (
         <>
@@ -462,9 +442,7 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     phone: (
-        <>
-            <path d="M5.7 3.76L9.57 3.76L11.52 8.61L9.09 10.06A10.67 10.67 0 0 0 13.94 14.91L15.39 12.48L20.24 14.43L20.24 18.3A1.94 1.94 0 0 1 18.3 20.24A15.52 15.52 0 0 1 3.76 5.7A1.94 1.94 0 0 1 5.7 3.76z" />
-        </>
+        <path d="M5.7 3.76L9.57 3.76L11.52 8.61L9.09 10.06A10.67 10.67 0 0 0 13.94 14.91L15.39 12.48L20.24 14.43L20.24 18.3A1.94 1.94 0 0 1 18.3 20.24A15.52 15.52 0 0 1 3.76 5.7A1.94 1.94 0 0 1 5.7 3.76z" />
     ),
     'piggy-bank': (
         <>
@@ -481,20 +459,16 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     pill: (
-        <>
-            <g transform="rotate(45 12 12)">
-                <rect x="8.25" y="2.25" width="7.5" height="19.5" rx="3.75" />
-                <path d="M8.25 12h7.5" />
-            </g>
-        </>
+        <g transform="rotate(45 12 12)">
+            <rect x="8.25" y="2.25" width="7.5" height="19.5" rx="3.75" />
+            <path d="M8.25 12h7.5" />
+        </g>
     ),
     plane: (
-        <>
-            <path
-                transform="translate(1.2 -1.2) rotate(45 12 12)"
-                d="M10.5 5a1.5 1.5 0 0 1 3 0v4.5l7 4V15l-7-1.5V17l3 1.75V20h-9v-1.25l3-1.75v-3.5L3.5 15v-1.5l7-4z"
-            />
-        </>
+        <path
+            transform="translate(1.2 -1.2) rotate(45 12 12)"
+            d="M10.5 5a1.5 1.5 0 0 1 3 0v4.5l7 4V15l-7-1.5V17l3 1.75V20h-9v-1.25l3-1.75v-3.5L3.5 15v-1.5l7-4z"
+        />
     ),
     receipt: (
         <>
@@ -517,9 +491,7 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     shield: (
-        <>
-            <path d="M12 3.25c2 1.6 4.4 2.5 6.25 2.5a1 1 0 0 1 1 1V12c0 4.4-3 7.4-7.25 8.75-4.25-1.35-7.25-4.35-7.25-8.75V6.75a1 1 0 0 1 1-1c1.85 0 4.25-.9 6.25-2.5z" />
-        </>
+        <path d="M12 3.25c2 1.6 4.4 2.5 6.25 2.5a1 1 0 0 1 1 1V12c0 4.4-3 7.4-7.25 8.75-4.25-1.35-7.25-4.35-7.25-8.75V6.75a1 1 0 0 1 1-1c1.85 0 4.25-.9 6.25-2.5z" />
     ),
     'shield-plus': (
         <>
@@ -528,9 +500,7 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     shirt: (
-        <>
-            <path d="M9.25 4a2.75 2.75 0 0 0 5.5 0l4.5 1.5 1.25 4-3 .5v10h-11V10l-3-.5 1.25-4z" />
-        </>
+        <path d="M9.25 4a2.75 2.75 0 0 0 5.5 0l4.5 1.5 1.25 4-3 .5v10h-11V10l-3-.5 1.25-4z" />
     ),
     'shopping-bag': (
         <>
@@ -569,22 +539,18 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     tools: (
-        <>
-            <g transform="translate(.85 1.12)">
-                <g transform="rotate(-45 12 12)">
-                    <rect x="8" y="3.75" width="8" height="3.5" rx="1" />
-                    <path d="M12 7.25v13.25" />
-                </g>
-                <g transform="rotate(45 12 12)">
-                    <path d="M12 20.5V10M10.07 4.7a3 3 0 1 0 3.86 0" />
-                </g>
+        <g transform="translate(.85 1.12)">
+            <g transform="rotate(-45 12 12)">
+                <rect x="8" y="3.75" width="8" height="3.5" rx="1" />
+                <path d="M12 7.25v13.25" />
             </g>
-        </>
+            <g transform="rotate(45 12 12)">
+                <path d="M12 20.5V10M10.07 4.7a3 3 0 1 0 3.86 0" />
+            </g>
+        </g>
     ),
     'trending-up': (
-        <>
-            <path d="M3.75 16.25l5.25-5.25 4 4 7.25-7.25M14.75 7.75h5.5v5.5" />
-        </>
+        <path d="M3.75 16.25l5.25-5.25 4 4 7.25-7.25M14.75 7.75h5.5v5.5" />
     ),
     truck: (
         <>
@@ -616,9 +582,7 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     'water-drop': (
-        <>
-            <path d="M12 3.25C10 6.5 5.5 9.5 5.5 13.75a6.5 6.5 0 0 0 13 0C18.5 9.5 14 6.5 12 3.25z" />
-        </>
+        <path d="M12 3.25C10 6.5 5.5 9.5 5.5 13.75a6.5 6.5 0 0 0 13 0C18.5 9.5 14 6.5 12 3.25z" />
     ),
     wifi: (
         <>
@@ -639,12 +603,10 @@ export const CATEGORY_ICONS: Record<string, ReactElement> = {
         </>
     ),
     wrench: (
-        <>
-            <path
-                transform="translate(-0.6 0.6) rotate(45 12 12)"
-                d="M10.5 2.757A4.5 4.5 0 0 0 10.25 11.146V19.25a1.75 1.75 0 0 0 3.5 0V11.146A4.5 4.5 0 0 0 13.5 2.757V6.25a1.5 1.5 0 0 1-3 0z"
-            />
-        </>
+        <path
+            transform="translate(-0.6 0.6) rotate(45 12 12)"
+            d="M10.5 2.757A4.5 4.5 0 0 0 10.25 11.146V19.25a1.75 1.75 0 0 0 3.5 0V11.146A4.5 4.5 0 0 0 13.5 2.757V6.25a1.5 1.5 0 0 1-3 0z"
+        />
     ),
 };
 
@@ -652,6 +614,6 @@ export const CATEGORY_ICON_KEYS = Object.keys(CATEGORY_ICONS);
 
 /** "fuel-pump" → "Fuel pump". */
 export function categoryIconLabel(key: string): string {
-    const words = key.replace(/-/g, ' ');
+    const words = key.replaceAll('-', ' ');
     return words.charAt(0).toUpperCase() + words.slice(1);
 }

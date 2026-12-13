@@ -4,6 +4,8 @@ use App\Models\Category;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 
+const CATEGORIES_API = '/api/v1/categories';
+
 beforeEach(function () {
     $this->user = User::factory()->create();
     Sanctum::actingAs($this->user);
@@ -15,7 +17,7 @@ test('lists the user\'s and system categories, not other users\' or hidden ones'
     Category::factory()->for($this->user)->create(['name' => 'Old', 'is_active' => false]);
     Category::factory()->create(['name' => 'Theirs']);
 
-    $this->getJson('/api/v1/categories')
+    $this->getJson(CATEGORIES_API)
         ->assertOk()
         ->assertJsonPath('data.*.name', ['Food', 'Gym'])
         ->assertJsonPath('data.0.isSystem', true)
@@ -32,7 +34,7 @@ test('filters by type', function () {
 });
 
 test('creates, renames and hides a category', function () {
-    $id = $this->postJson('/api/v1/categories', ['name' => 'Pets', 'type' => 'expense', 'color' => '#aabbcc'])
+    $id = $this->postJson(CATEGORIES_API, ['name' => 'Pets', 'type' => 'expense', 'color' => '#aabbcc'])
         ->assertCreated()
         ->json('data.id');
 
@@ -56,7 +58,7 @@ test('system and other users\' categories can\'t be changed', function () {
 });
 
 test('saves an icon from the set and refuses any other', function () {
-    $id = $this->postJson('/api/v1/categories', ['name' => 'Diesel', 'type' => 'expense', 'icon' => 'generator'])
+    $id = $this->postJson(CATEGORIES_API, ['name' => 'Diesel', 'type' => 'expense', 'icon' => 'generator'])
         ->assertCreated()
         ->assertJsonPath('data.icon', 'generator')
         ->json('data.id');

@@ -8,6 +8,11 @@ use Illuminate\Database\Seeder;
 
 class DefaultCategoriesSeeder extends Seeder
 {
+    /** Colours several categories share. */
+    private const BROWN = '#795548';
+
+    private const SAVINGS_GREEN = '#388e3c';
+
     /**
      * The built-in (system) categories every user sees. The first 18 are the
      * web's originals; the rest are the Margin app's list, which adds
@@ -39,7 +44,7 @@ class DefaultCategoriesSeeder extends Seeder
 
         // From the Margin app: everyday Nigerian spending.
         // Housing and home
-        ['name' => 'Rent/Mortgage', 'type' => 'expense', 'color' => '#795548', 'icon' => 'home'],
+        ['name' => 'Rent/Mortgage', 'type' => 'expense', 'color' => self::BROWN, 'icon' => 'home'],
         ['name' => 'Estate/Service Charge', 'type' => 'expense', 'color' => '#8d6e63', 'icon' => 'office'],
         ['name' => 'Generator Fuel/Diesel', 'type' => 'expense', 'color' => '#5d4037', 'icon' => 'generator'],
         ['name' => 'Power (Electricity)', 'type' => 'expense', 'color' => '#ffb300', 'icon' => 'bolt'],
@@ -55,7 +60,7 @@ class DefaultCategoriesSeeder extends Seeder
         ['name' => 'Market/Groceries (Foodstuff)', 'type' => 'expense', 'color' => '#4caf50', 'icon' => 'cart'],
         ['name' => 'Eating/Dine Out', 'type' => 'expense', 'color' => '#8bc34a', 'icon' => 'dining'],
         ['name' => 'Snacks/Small Chops', 'type' => 'expense', 'color' => '#cddc39', 'icon' => 'coffee'],
-        ['name' => 'Drinks/Beverage', 'type' => 'expense', 'color' => '#795548', 'icon' => 'wine'],
+        ['name' => 'Drinks/Beverage', 'type' => 'expense', 'color' => self::BROWN, 'icon' => 'wine'],
         ['name' => 'Cooking Gas', 'type' => 'expense', 'color' => '#ff9800', 'icon' => 'flame'],
         // Communication
         ['name' => 'Data (Airtime/Bundle)', 'type' => 'expense', 'color' => '#9c27b0', 'icon' => 'smartphone'],
@@ -93,11 +98,11 @@ class DefaultCategoriesSeeder extends Seeder
         // Savings and investments
         ['name' => 'Ajo/Esusu (Thrift)', 'type' => 'expense', 'color' => '#4caf50', 'icon' => 'piggy-bank'],
         ['name' => 'Emergency Fund', 'type' => 'expense', 'color' => '#3f51b5', 'icon' => 'lifebuoy'],
-        ['name' => 'Savings', 'type' => 'expense', 'color' => '#388e3c', 'icon' => 'money-bag'],
-        ['name' => 'Stock Market (NGX)', 'type' => 'expense', 'color' => '#388e3c', 'icon' => 'trending-up'],
+        ['name' => 'Savings', 'type' => 'expense', 'color' => self::SAVINGS_GREEN, 'icon' => 'money-bag'],
+        ['name' => 'Stock Market (NGX)', 'type' => 'expense', 'color' => self::SAVINGS_GREEN, 'icon' => 'trending-up'],
         ['name' => 'Fixed Deposit', 'type' => 'expense', 'color' => '#2e7d32', 'icon' => 'bank'],
         ['name' => 'Crypto', 'type' => 'expense', 'color' => '#1b5e20', 'icon' => 'bitcoin'],
-        ['name' => 'Investments', 'type' => 'expense', 'color' => '#388e3c', 'icon' => 'chart-bar'],
+        ['name' => 'Investments', 'type' => 'expense', 'color' => self::SAVINGS_GREEN, 'icon' => 'chart-bar'],
         // Entertainment
         ['name' => 'Streaming Subscriptions', 'type' => 'expense', 'color' => '#673ab7', 'icon' => 'tv'],
         ['name' => 'Cinema', 'type' => 'expense', 'color' => '#5e35b1', 'icon' => 'film'],
@@ -105,7 +110,7 @@ class DefaultCategoriesSeeder extends Seeder
         ['name' => 'Events/Concerts', 'type' => 'expense', 'color' => '#4527a0', 'icon' => 'music'],
         ['name' => 'Betting (Track Only)', 'type' => 'expense', 'color' => '#7e57c2', 'icon' => 'dice'],
         // Business and side hustle
-        ['name' => 'Inventory/Stock', 'type' => 'expense', 'color' => '#795548', 'icon' => 'box'],
+        ['name' => 'Inventory/Stock', 'type' => 'expense', 'color' => self::BROWN, 'icon' => 'box'],
         ['name' => 'Business Transport', 'type' => 'expense', 'color' => '#6d4c41', 'icon' => 'truck'],
         ['name' => 'Marketing/Ads', 'type' => 'expense', 'color' => '#5d4037', 'icon' => 'megaphone'],
         ['name' => 'Tools/Equipment', 'type' => 'expense', 'color' => '#4e342e', 'icon' => 'wrench'],

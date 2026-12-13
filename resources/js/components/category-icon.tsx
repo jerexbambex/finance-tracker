@@ -25,11 +25,11 @@ export function CategoryIcon({
     icon,
     color,
     className,
-}: {
+}: Readonly<{
     icon?: string | null;
     color?: string | null;
     className?: string;
-}) {
+}>) {
     const drawing = icon ? CATEGORY_ICONS[icon] : undefined;
 
     if (!drawing) {
@@ -71,11 +71,11 @@ export function CategoryBadge({
     icon,
     color,
     className,
-}: {
+}: Readonly<{
     icon?: string | null;
     color?: string | null;
     className?: string;
-}) {
+}>) {
     return (
         <span
             aria-hidden
@@ -98,7 +98,9 @@ export function CategoryBadge({
 }
 
 /** A category's icon and name, for select options. */
-export function CategoryOption({ category }: { category: CategoryLook }) {
+export function CategoryOption({
+    category,
+}: Readonly<{ category: CategoryLook }>) {
     return (
         <span className="flex min-w-0 items-center gap-2">
             <CategoryIcon

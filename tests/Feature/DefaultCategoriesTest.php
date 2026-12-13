@@ -29,7 +29,7 @@ test('categories that are there keep their name and colour and only gain a missi
 });
 
 test('the migration brings an install seeded before up to date, and leaves a fresh one to the seeder', function () {
-    $migration = require database_path('migrations/2026_12_13_000001_add_margin_default_categories.php');
+    $migration = app('files')->getRequire(database_path('migrations/2026_12_13_000001_add_margin_default_categories.php'));
 
     $migration->up();
     expect(Category::count())->toBe(0);
@@ -45,7 +45,7 @@ test('the migration brings an install seeded before up to date, and leaves a fre
 
 test('the website can draw every icon the server accepts', function () {
     $tsx = file_get_contents(resource_path('js/components/category-icons.tsx'));
-    preg_match_all("/^    '?([a-z0-9-]+)'?: \\(/m", $tsx, $matches);
+    preg_match_all("/^ {4}'?([a-z0-9-]+)'?: [(<]/m", $tsx, $matches);
 
     expect($matches[1])->toBe(CategoryIcons::KEYS);
 });
