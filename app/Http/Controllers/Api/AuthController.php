@@ -266,8 +266,10 @@ class AuthController extends Controller
             ]);
         }
 
+        // SHA-1 is Laravel's verification link format, not a security check:
+        // the signature above is what makes the link trustworthy.
         if (! hash_equals((string) $user->getKey(), (string) $route->parameter('id'))
-            || ! hash_equals(sha1($user->getEmailForVerification()), (string) $route->parameter('hash'))) {
+            || ! hash_equals(sha1($user->getEmailForVerification()), (string) $route->parameter('hash'))) { // NOSONAR
             throw ValidationException::withMessages([
                 'url' => 'This link is for a different account or email address.',
             ]);

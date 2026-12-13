@@ -6,12 +6,14 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 
+const VERIFY_EMAIL_ENDPOINT = '/api/v1/auth/email/verify';
+
 /** The link the verification email sends. */
 function verificationLink(User $user, ?DateTimeInterface $expires = null): string
 {
     return URL::temporarySignedRoute('verification.verify', $expires ?? now()->addMinutes(60), [
         'id' => $user->getKey(),
-        'hash' => sha1($user->getEmailForVerification()),
+        'hash' => sha1($user->getEmailForVerification()), // NOSONAR: Laravel's link format
     ]);
 }
 
@@ -22,7 +24,7 @@ test('the app verifies the email with the link from the verification email', fun
     $link = (new VerifyEmail)->toMail($user)->actionUrl;
 
     $this->withToken($session['accessToken'])
-        ->postJson('/api/v1/auth/email/verify', ['url' => $link])
+        ->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => $link])
         ->assertOk()
         ->assertJsonPath('data.id', $user->id)
         ->assertJsonPath('data.emailVerified', true);
@@ -37,7 +39,7 @@ test('a verified email stays verified, without a second event', function () {
     $session = apiSignIn($user);
 
     $this->withToken($session['accessToken'])
-        ->postJson('/api/v1/auth/email/verify', ['url' => verificationLink($user)])
+        ->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => verificationLink($user)])
         ->assertOk()
         ->assertJsonPath('data.emailVerified', true);
 
@@ -49,7 +51,7 @@ test('an expired link is refused', function () {
     $session = apiSignIn($user);
 
     $this->withToken($session['accessToken'])
-        ->postJson('/api/v1/auth/email/verify', ['url' => verificationLink($user, now()->subMinute())])
+        ->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => verificationLink($user, now()->subMinute())])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('url');
 
@@ -61,7 +63,7 @@ test('a link with a changed signature is refused', function () {
     $session = apiSignIn($user);
 
     $this->withToken($session['accessToken'])
-        ->postJson('/api/v1/auth/email/verify', ['url' => verificationLink($user).'0'])
+        ->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => verificationLink($user).'0'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('url');
 });
@@ -72,7 +74,7 @@ test('another signed link is not a verification link', function () {
     $link = URL::temporarySignedRoute('app-links.apple', now()->addMinutes(60));
 
     $this->withToken($session['accessToken'])
-        ->postJson('/api/v1/auth/email/verify', ['url' => $link])
+        ->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => $link])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('url');
 });
@@ -82,7 +84,7 @@ test('a link to no page at all is refused', function () {
     $session = apiSignIn($user);
 
     $this->withToken($session['accessToken'])
-        ->postJson('/api/v1/auth/email/verify', ['url' => 'https://example.com/nothing/here'])
+        ->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => 'https://example.com/nothing/here'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('url');
 });
@@ -93,7 +95,7 @@ test('the link only verifies the account it was sent to', function () {
     $session = apiSignIn($user);
 
     $this->withToken($session['accessToken'])
-        ->postJson('/api/v1/auth/email/verify', ['url' => verificationLink($other)])
+        ->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => verificationLink($other)])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['url' => 'different account']);
 
@@ -108,7 +110,7 @@ test('a link sent to the old address does not verify a changed email', function 
     $session = apiSignIn($user);
 
     $this->withToken($session['accessToken'])
-        ->postJson('/api/v1/auth/email/verify', ['url' => $link])
+        ->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => $link])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('url');
 });
@@ -116,6 +118,6 @@ test('a link sent to the old address does not verify a changed email', function 
 test('verifying needs a sign-in', function () {
     $user = User::factory()->unverified()->create();
 
-    $this->postJson('/api/v1/auth/email/verify', ['url' => verificationLink($user)])
+    $this->postJson(VERIFY_EMAIL_ENDPOINT, ['url' => verificationLink($user)])
         ->assertUnauthorized();
 });
