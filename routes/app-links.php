@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 |
 | Fetched by Apple's CDN, Android's verifier and devices so the mobile app
-| can open penniepal.com links (password reset) itself. Loaded outside the
+| can open penniepal.com links (password reset, email verification, the
+| notification emails' pages) itself. Loaded outside the
 | web group: no session or CSRF cookies on a publicly cached file, and no
 | page-visit counting.
 */

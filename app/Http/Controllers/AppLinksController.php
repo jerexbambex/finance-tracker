@@ -7,7 +7,8 @@ use Illuminate\Http\JsonResponse;
 /**
  * The files iOS and Android fetch to let the mobile app open penniepal.com
  * links itself (Universal Links, App Links), such as the password reset link,
- * which the app finishes with POST /api/v1/auth/reset-password.
+ * which the app finishes with POST /api/v1/auth/reset-password, and to offer
+ * the passwords saved for penniepal.com when logging in to the app.
  *
  * Built from config('services.mobile_app'); each answers 404 until its
  * platform is configured, so links keep opening the website.
@@ -27,6 +28,8 @@ class AppLinksController extends Controller
                     'components' => array_map(fn (string $path) => ['/' => $path], config('services.mobile_app.paths')),
                 ]],
             ],
+            // Password AutoFill: saved penniepal.com passwords in the app.
+            'webcredentials' => ['apps' => $appIds],
         ]);
     }
 
@@ -39,7 +42,8 @@ class AppLinksController extends Controller
         abort_if(empty($package) || empty($fingerprints), 404);
 
         return $this->json([[
-            'relation' => ['delegate_permission/common.handle_all_urls'],
+            // Open links; share saved penniepal.com sign-ins with the app.
+            'relation' => ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
             'target' => [
                 'namespace' => 'android_app',
                 'package_name' => $package,

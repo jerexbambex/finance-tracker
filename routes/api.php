@@ -68,6 +68,9 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
         Route::post('/email/verification-notification', [AuthController::class, 'resendVerification'])
             ->middleware('throttle:6,1')
             ->name('verification.send');
+        Route::post('/email/verify', [AuthController::class, 'verifyEmail'])
+            ->middleware('throttle:6,1')
+            ->name('verification.verify');
     });
 });
 

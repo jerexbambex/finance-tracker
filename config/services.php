@@ -78,8 +78,10 @@ return [
         // SHA-256 signing certificate fingerprints ("AB:CD:…"), comma-separated:
         // the upload key and Play App Signing's key both, when Play re-signs.
         'android_sha256_fingerprints' => array_values(array_filter(array_map('trim', explode(',', (string) env('ANDROID_SHA256_FINGERPRINTS', ''))))),
-        // Paths the app opens.
-        'paths' => ['/reset-password/*'],
+        // Paths the app opens (iOS reads them here; Android's are in the
+        // app's manifest): the password reset and email verification links,
+        // and the pages the notification emails link to.
+        'paths' => ['/reset-password/*', '/email/verify/*', '/dashboard', '/budgets', '/reminders'],
     ],
 
 ];
