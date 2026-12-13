@@ -10,6 +10,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -114,6 +115,12 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmailContr
     public function goals()
     {
         return $this->hasMany(Goal::class);
+    }
+
+    /** What the user answered in the Margin app's first-run questions. */
+    public function onboardingAnswers(): HasOne
+    {
+        return $this->hasOne(OnboardingAnswers::class);
     }
 
     public function recurringTransactions()

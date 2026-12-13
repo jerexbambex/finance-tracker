@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\GoalController;
 use App\Http\Controllers\Api\InsightsController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\OnboardingAnswersController;
 use App\Http\Controllers\Api\OnboardingController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\RecurringTransactionController;
@@ -114,6 +115,8 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::get('/exports/all-data', [ReportController::class, 'allData'])->name('exports.all-data')->middleware('throttle:6,1');
     Route::get('/onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
     Route::post('/onboarding/dismiss', [OnboardingController::class, 'dismiss'])->name('onboarding.dismiss');
+    Route::get('/onboarding/answers', [OnboardingAnswersController::class, 'show'])->name('onboarding.answers.show');
+    Route::put('/onboarding/answers', [OnboardingAnswersController::class, 'update'])->name('onboarding.answers.update');
     Route::post('/backups/restore', [BackupController::class, 'restore'])->name('backups.restore')->middleware('throttle:6,1');
     Route::apiResource('testimonials', TestimonialController::class)->only(['index', 'store', 'destroy']);
     Route::get('/search', [SearchController::class, 'index'])->name('search');

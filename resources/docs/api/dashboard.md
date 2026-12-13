@@ -55,3 +55,40 @@ The same checklist as the dashboard's `onboarding` field: the steps a new user h
 
 Hides the checklist for good. Answers with `null`.
 
+
+## First-run questions
+
+The Margin app asks a few questions the first time it opens, and the answers are saved to the account so another device doesn't ask again. The website doesn't ask them. This is separate from the getting-started checklist above.
+
+```json object
+{
+  "status": "completed",
+  "answeredAt": "2026-12-13T09:30:00+00:00",
+  "currency": "NGN",
+  "monthlyIncome": 450000,
+  "topExpense": "Food & groceries",
+  "goal": "Emergency fund",
+  "goalAmount": 1000000,
+  "notifications": true
+}
+```
+
+`status` is `notStarted` (nothing saved yet: every other field is `null`), `completed` or `skipped` (the user chose not to answer; some answers may still be there). Both `completed` and `skipped` mean the questions have been dealt with. Money is in `currency`'s major units.
+
+### GET /onboarding/answers
+
+The saved answers, or `status: "notStarted"` with every other field `null`.
+
+### PUT /onboarding/answers
+
+Saves the answers and sets `answeredAt` to now. It replaces what was saved: a field left out becomes `null`. Answers with the saved object.
+
+| Body field | Type | |
+|---|---|---|
+| `status` | string | Required. `completed` or `skipped` |
+| `currency` | string | Optional. A supported currency code, such as `NGN` |
+| `monthlyIncome` | number | Optional. 0 or more |
+| `topExpense` | string | Optional. Up to 100 characters |
+| `goal` | string | Optional. The savings goal's name, up to 100 characters |
+| `goalAmount` | number | Optional. 0 or more |
+| `notifications` | boolean | Optional. Whether the user turned on reminders |
