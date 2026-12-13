@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Support\CategoryIcons;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class CategoryController extends Controller
@@ -70,6 +72,7 @@ class CategoryController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'required|string|in:income,expense',
             'color' => 'nullable|string|max:7',
+            'icon' => ['nullable', 'string', Rule::in(CategoryIcons::KEYS)],
         ]);
 
         auth()->user()->categories()->create($validated);
@@ -94,6 +97,7 @@ class CategoryController extends Controller
             'name' => 'required|string|max:255',
             'type' => 'required|string|in:income,expense',
             'color' => 'nullable|string|max:7',
+            'icon' => ['nullable', 'string', Rule::in(CategoryIcons::KEYS)],
         ]);
 
         $category->update($validated);

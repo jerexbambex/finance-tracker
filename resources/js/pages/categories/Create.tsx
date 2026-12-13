@@ -2,6 +2,7 @@ import { Head, useForm, Link } from '@inertiajs/react';
 import { Folder } from 'lucide-react';
 import React from 'react';
 
+import { CategoryIconField } from '@/components/category-icon-picker';
 import { FormFooter, FormShell } from '@/components/form-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,7 @@ export default function Create() {
     name: '',
     type: 'expense',
     color: '#6366f1',
+    icon: '',
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -114,6 +116,13 @@ export default function Create() {
                 </div>
               </div>
             </div>
+
+            <CategoryIconField
+              value={data.icon}
+              color={data.color}
+              onChange={(value) => setData('icon', value)}
+              error={errors.icon}
+            />
 
             <FormFooter>
               <Button type="submit" disabled={processing} className="rounded-xl px-5 text-xs font-semibold shadow-xs">

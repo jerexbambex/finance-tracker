@@ -2,6 +2,7 @@ import { Head, useForm, Link } from '@inertiajs/react';
 import { Split as SplitIcon, Receipt } from 'lucide-react';
 import React from 'react';
 
+import { CategoryOption } from '@/components/category-icon';
 import { CategorySuggestionHint } from '@/components/category-suggestion-hint';
 import { FormFooter, FormShell } from '@/components/form-shell';
 import { type RefundPurchase, useRefundLink } from '@/components/refund-of-notice';
@@ -167,7 +168,7 @@ export default function Create({ accounts, categories, duplicate = null, refundO
                     <SelectContent>
                       {filteredCategories.map((category) => (
                         <SelectItem key={category.id} value={category.id} className="text-xs">
-                          {category.name}
+                          <CategoryOption category={category} />
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -270,7 +271,7 @@ export default function Create({ accounts, categories, duplicate = null, refundO
                           <SelectContent>
                             {filteredCategories.map((category) => (
                               <SelectItem key={category.id} value={category.id} className="text-xs">
-                                {category.name}
+                                <CategoryOption category={category} />
                               </SelectItem>
                             ))}
                           </SelectContent>

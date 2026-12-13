@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { CategoryOption } from '@/components/category-icon';
 import { Segmented } from '@/components/dashboard/widget';
 import { Button } from '@/components/ui/button';
 import {
@@ -758,7 +759,7 @@ export default function Index({
                                                     key={c.id}
                                                     value={c.id}
                                                 >
-                                                    {c.name}
+                                                    <CategoryOption category={c} />
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>
@@ -966,7 +967,7 @@ export default function Index({
                                 <SelectContent>
                                     {categories.map((cat) => (
                                         <SelectItem key={cat.id} value={cat.id}>
-                                            {cat.name}
+                                            <CategoryOption category={cat} />
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

@@ -55,7 +55,7 @@ class HandleInertiaRequests extends Middleware
                 'accounts' => $request->user()->accounts()->where('is_active', true)->get(['id', 'name']),
                 'categories' => Category::where(function ($q) use ($request) {
                     $q->whereNull('user_id')->orWhere('user_id', $request->user()->id);
-                })->where('is_active', true)->get(['id', 'name', 'type']),
+                })->where('is_active', true)->get(['id', 'name', 'type', 'color', 'icon']),
             ] : null,
             // The sidebar's AI allowance card. A closure, so partial reloads that don't ask for it skip the queries.
             'aiUsage' => fn () => $request->user() ? app(AiUsage::class)->meter($request->user()) : null,

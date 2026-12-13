@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Folder, MoreVertical, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { CategoryBadge } from '@/components/category-icon';
 import { PageTitle } from '@/components/page-title';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -15,6 +16,7 @@ interface Category {
   name: string;
   type: 'income' | 'expense';
   color?: string | null;
+  icon?: string | null;
   user_id?: string | null;
   transactions_count?: number;
   month_totals?: Array<{ currency: string; amount: number }>;
@@ -128,9 +130,7 @@ export default function Index({ incomeCategories, expenseCategories, monthLabel 
                   <tr key={c.id} className="border-b border-border last:border-b-0">
                     <td className="px-3 py-3">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-card" aria-hidden>
-                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
-                        </span>
+                        <CategoryBadge icon={c.icon} color={color} />
                         <span className="truncate font-medium text-foreground">{c.name}</span>
                         {!c.user_id && (
                           <span className="hidden shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground sm:inline">Built-in</span>

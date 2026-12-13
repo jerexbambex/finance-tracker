@@ -2,6 +2,7 @@ import { Head, useForm, Link } from '@inertiajs/react';
 import { Folder } from 'lucide-react';
 import React from 'react';
 
+import { CategoryIconField } from '@/components/category-icon-picker';
 import { FormFooter, FormShell } from '@/components/form-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +16,7 @@ interface Category {
   name: string;
   type: string;
   color: string;
+  icon?: string | null;
 }
 
 interface Props {
@@ -31,6 +33,7 @@ export default function Edit({ category }: Props) {
     name: category.name,
     type: category.type,
     color: category.color || '#6366f1',
+    icon: category.icon ?? '',
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -124,6 +127,13 @@ export default function Edit({ category }: Props) {
                 </div>
               </div>
             </div>
+
+            <CategoryIconField
+              value={data.icon}
+              color={data.color}
+              onChange={(value) => setData('icon', value)}
+              error={errors.icon}
+            />
 
             <FormFooter>
               <Button type="submit" disabled={processing} className="rounded-xl px-5 text-xs font-semibold shadow-xs">

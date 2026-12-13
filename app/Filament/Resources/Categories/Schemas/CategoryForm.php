@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Categories\Schemas;
 
+use App\Support\CategoryIcons;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -28,8 +29,9 @@ class CategoryForm
                     ]),
                 ColorPicker::make('color')
                     ->default('#3b82f6'),
-                TextInput::make('icon')
-                    ->maxLength(255),
+                Select::make('icon')
+                    ->options(CategoryIcons::options())
+                    ->searchable(),
                 Select::make('parent_id')
                     ->label('Parent Category')
                     ->relationship('parent', 'name')

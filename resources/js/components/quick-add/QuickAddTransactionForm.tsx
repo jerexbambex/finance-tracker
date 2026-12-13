@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 
+import { CategoryOption } from '@/components/category-icon';
 import { CategorySuggestionHint } from '@/components/category-suggestion-hint';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -131,7 +132,7 @@ export default function QuickAddTransactionForm({ accounts, categories, onDone, 
             </SelectTrigger>
             <SelectContent>
               {filteredCategories.map((category) => (
-                <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>
+                <SelectItem key={category.id} value={category.id}><CategoryOption category={category} /></SelectItem>
               ))}
             </SelectContent>
           </Select>
