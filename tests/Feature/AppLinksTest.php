@@ -21,13 +21,7 @@ test('iOS gets the app IDs, the paths the app opens and password sharing', funct
             'applinks' => [
                 'details' => [[
                     'appIDs' => ['ABCDE12345.com.example.app'],
-                    'components' => [
-                        ['/' => '/reset-password/*'],
-                        ['/' => '/email/verify/*'],
-                        ['/' => '/dashboard'],
-                        ['/' => '/budgets'],
-                        ['/' => '/reminders'],
-                    ],
+                    'components' => array_map(fn (string $path) => ['/' => $path], config('services.mobile_app.paths')),
                 ]],
             ],
             'webcredentials' => ['apps' => ['ABCDE12345.com.example.app']],
@@ -53,6 +47,58 @@ test('the app opens the links the emails send', function () {
         expect(collect($patterns)->contains(fn (string $pattern) => preg_match($pattern, $path) === 1))
             ->toBeTrue("{$path} is not opened by the app");
     }
+});
+
+/**
+ * Whether the app opens $path: what both iOS (these patterns) and the app's
+ * Android manifest claim.
+ */
+function opensInApp(string $path): bool
+{
+    return collect(config('services.mobile_app.paths'))->contains(
+        fn (string $pattern) => preg_match('#^'.str_replace('\\*', '.+', preg_quote($pattern, '#')).'$#', $path) === 1,
+    );
+}
+
+test('the app opens every page it has a screen for', function () {
+    $pages = [
+        '/dashboard', '/insights', '/cash-flow', '/net-worth', '/reports', '/search', '/notifications',
+        '/accounts', '/accounts/9b1d', '/accounts/9b1d/edit', '/accounts/create',
+        '/transactions', '/transactions/9b1d', '/transactions/9b1d/edit', '/transactions/create',
+        '/transfers/create', '/import/transactions',
+        '/budgets', '/budgets/9b1d', '/budgets/create', '/budgets/recommendations',
+        '/goals', '/goals/9b1d', '/goals/create',
+        '/categories', '/categories/9b1d/edit',
+        '/recurring-transactions', '/recurring-transactions/9b1d',
+        '/reminders', '/reminders/create',
+        '/chat', '/chat/9b1d',
+        '/settings', '/settings/profile', '/settings/password', '/settings/two-factor',
+        '/settings/appearance', '/settings/billing', '/settings/data-management',
+        '/login', '/register', '/forgot-password', '/reset-password/abc', '/email/verify/1/9f2c',
+    ];
+
+    foreach ($pages as $page) {
+        expect(opensInApp($page))->toBeTrue("{$page} is not opened by the app");
+    }
+});
+
+test('downloads, data and pages the app has no screen for stay on the website', function () {
+    foreach (['/', '/reports/pdf', '/insights/ai/status', '/export/transactions', '/docs/api', '/privacy-policy', '/status'] as $page) {
+        expect(opensInApp($page))->toBeFalse("{$page} should stay on the website");
+    }
+});
+
+test('the files name the Penniepal app by default', function () {
+    // As config/services.php has it with nothing in the env.
+    expect(config('services.mobile_app.ios_app_ids'))->toBe(['XS6GK997VY.com.app.margin'])
+        ->and(config('services.mobile_app.android_package'))->toBe('com.margin')
+        ->and(config('services.mobile_app.android_sha256_fingerprints'))
+        ->toBe(['05:8A:98:BD:62:25:34:7D:7A:02:C0:A1:C1:E1:23:E7:8C:27:9A:81:EF:C9:BC:8D:C4:7E:98:AB:8E:37:FA:B4']);
+
+    $this->get(route('app-links.apple'))->assertOk()
+        ->assertJsonPath('applinks.details.0.appIDs', ['XS6GK997VY.com.app.margin']);
+    $this->get(route('app-links.android'))->assertOk()
+        ->assertJsonPath('0.target.package_name', 'com.margin');
 });
 
 test('Android gets the package and its signing fingerprints', function () {
