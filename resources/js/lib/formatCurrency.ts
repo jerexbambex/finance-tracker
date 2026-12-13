@@ -11,6 +11,9 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
     INR: '₹',
     NGN: '₦',
     CHF: 'CHF',
+    SAR: 'SAR',
+    AED: 'AED',
+    ZAR: 'R',
 };
 
 export function currencySymbol(currency: string): string {

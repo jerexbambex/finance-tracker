@@ -17,7 +17,7 @@ An account is somewhere money lives: a bank account, a card, cash. Its **balance
 }
 ```
 
-`type` is one of `checking`, `savings`, `credit_card`, `investment`, `cash`. `currency` is one of `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `JPY`, `CNY`, `INR`, `NGN`, `CHF`.
+`type` is one of `checking`, `savings`, `credit_card`, `investment`, `cash`. `currency` is one of `USD`, `EUR`, `GBP`, `CAD`, `AUD`, `JPY`, `CNY`, `INR`, `NGN`, `CHF`, `SAR`, `AED`, `ZAR`.
 
 ### GET /accounts
 

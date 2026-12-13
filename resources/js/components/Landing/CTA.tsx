@@ -9,7 +9,7 @@ const included = [
     'Unlimited accounts',
     'Budgets, goals and reminders',
     'Reports and CSV import',
-    'All ten currencies',
+    'All thirteen currencies',
 ];
 
 const primaryButton =

@@ -72,7 +72,7 @@ const STARTING_ENTRIES: Entry[] = [
     { id: 1, when: 'Oct 1', label: 'Salary', category: 'Income', amount: 3200 },
 ];
 
-// A sample of the ten supported currencies, stacked in the hero pill.
+// A sample of the thirteen supported currencies, stacked in the hero pill.
 const CURRENCIES = [
     ['$', 'USD'],
     ['€', 'EUR'],
@@ -397,7 +397,7 @@ const TABS: Tab[] = [
         id: 'currencies',
         icon: Globe2,
         label: 'Every currency',
-        hint: 'Ten currencies, one total',
+        hint: 'Thirteen currencies, one total',
         page: 'Accounts',
         title: 'Every account, in its own currency',
         body: 'Keep naira, dollars, pounds and seven more side by side. Each account stays in its own currency, and your total converts with rates refreshed daily.',
@@ -592,7 +592,7 @@ export default function Hero() {
                         <span>
                             One ledger for{' '}
                             <span className="font-medium text-foreground">
-                                ten currencies
+                                thirteen currencies
                             </span>
                         </span>
                     </span>

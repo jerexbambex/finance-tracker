@@ -14,6 +14,9 @@ enum Currency: string
     case INR = 'INR';
     case NGN = 'NGN';
     case CHF = 'CHF';
+    case SAR = 'SAR';
+    case AED = 'AED';
+    case ZAR = 'ZAR';
 
     public function label(): string
     {
@@ -28,6 +31,9 @@ enum Currency: string
             self::INR => 'Indian Rupee (₹)',
             self::NGN => 'Nigerian Naira (₦)',
             self::CHF => 'Swiss Franc (CHF)',
+            self::SAR => 'Saudi Riyal (SAR)',
+            self::AED => 'UAE Dirham (AED)',
+            self::ZAR => 'South African Rand (R)',
         };
     }
 
@@ -44,6 +50,9 @@ enum Currency: string
             self::INR => '₹',
             self::NGN => '₦',
             self::CHF => 'CHF',
+            self::SAR => 'SAR',
+            self::AED => 'AED',
+            self::ZAR => 'R',
         };
     }
 
@@ -65,6 +74,9 @@ enum Currency: string
             self::INR => 'Indian Rupee',
             self::NGN => 'Nigerian Naira',
             self::CHF => 'Swiss Franc',
+            self::SAR => 'Saudi Riyal',
+            self::AED => 'UAE Dirham',
+            self::ZAR => 'South African Rand',
         };
     }
 
@@ -81,6 +93,9 @@ enum Currency: string
             self::INR => '🇮🇳',
             self::NGN => '🇳🇬',
             self::CHF => '🇨🇭',
+            self::SAR => '🇸🇦',
+            self::AED => '🇦🇪',
+            self::ZAR => '🇿🇦',
         };
     }
 }

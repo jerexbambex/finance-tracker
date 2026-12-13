@@ -12,7 +12,7 @@ const questions = [
     ],
     [
         'Which currencies are supported?',
-        'USD, EUR, GBP, NGN, CAD, AUD, INR, JPY, CNY and CHF. Each account keeps its own currency, and your total converts with rates refreshed daily.',
+        'USD, EUR, GBP, NGN, CAD, AUD, INR, JPY, CNY, CHF, SAR, AED and ZAR. Each account keeps its own currency, and your total converts with rates refreshed daily.',
     ],
     [
         'Will it warn me before I overspend?',
