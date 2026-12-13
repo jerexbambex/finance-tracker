@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\PageVisit;
+use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
 
 test('the app link files are not served until the app is configured', function () {
     config(['services.mobile_app.ios_app_ids' => [], 'services.mobile_app.android_package' => null, 'services.mobile_app.android_sha256_fingerprints' => []]);
@@ -9,7 +11,7 @@ test('the app link files are not served until the app is configured', function (
     $this->get(route('app-links.android'))->assertNotFound();
 });
 
-test('iOS gets the app IDs and the paths the app opens', function () {
+test('iOS gets the app IDs, the paths the app opens and password sharing', function () {
     config(['services.mobile_app.ios_app_ids' => ['ABCDE12345.com.example.app']]);
 
     $this->get(route('app-links.apple'))
@@ -19,10 +21,38 @@ test('iOS gets the app IDs and the paths the app opens', function () {
             'applinks' => [
                 'details' => [[
                     'appIDs' => ['ABCDE12345.com.example.app'],
-                    'components' => [['/' => '/reset-password/*']],
+                    'components' => [
+                        ['/' => '/reset-password/*'],
+                        ['/' => '/email/verify/*'],
+                        ['/' => '/dashboard'],
+                        ['/' => '/budgets'],
+                        ['/' => '/reminders'],
+                    ],
                 ]],
             ],
+            'webcredentials' => ['apps' => ['ABCDE12345.com.example.app']],
         ]);
+});
+
+test('the app opens the links the emails send', function () {
+    $user = User::factory()->unverified()->create();
+    $emailed = [
+        (new VerifyEmail)->toMail($user)->actionUrl,
+        route('password.reset', ['token' => 'abc', 'email' => $user->email]),
+        url('/dashboard'),
+        url('/budgets'),
+        url('/reminders'),
+    ];
+    $patterns = array_map(
+        fn (string $path) => '#^'.str_replace('\\*', '.+', preg_quote($path, '#')).'$#',
+        config('services.mobile_app.paths'),
+    );
+
+    foreach ($emailed as $link) {
+        $path = parse_url($link, PHP_URL_PATH);
+        expect(collect($patterns)->contains(fn (string $pattern) => preg_match($pattern, $path) === 1))
+            ->toBeTrue("{$path} is not opened by the app");
+    }
 });
 
 test('Android gets the package and its signing fingerprints', function () {
@@ -35,7 +65,7 @@ test('Android gets the package and its signing fingerprints', function () {
         ->assertOk()
         ->assertHeader('Content-Type', 'application/json')
         ->assertExactJson([[
-            'relation' => ['delegate_permission/common.handle_all_urls'],
+            'relation' => ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
             'target' => [
                 'namespace' => 'android_app',
                 'package_name' => 'com.example.app',

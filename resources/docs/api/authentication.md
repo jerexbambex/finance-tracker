@@ -38,7 +38,7 @@ Registering, signing in, finishing a two-factor challenge and refreshing all ans
 
 ### POST /auth/register
 
-Creates an account with the same rules as the web sign-up and signs the user in. A verification email is sent straight away.
+Creates an account with the same rules as the web sign-up and signs the user in. A verification email is sent straight away. Its link can be finished in the app: see [`POST /auth/email/verify`](#post-auth-email-verify).
 
 | Body field | Type | |
 |---|---|---|
@@ -167,6 +167,24 @@ The signed-in user, in the `user` shape of the [token response](#token-response)
 ### POST /auth/email/verification-notification
 
 Sends a new verification email. Limited to 6 a minute.
+
+### POST /auth/email/verify
+
+Verifies the email with the link from the verification email, so the user can finish in the app instead of on the website. Works before the email is verified.
+
+```json request
+{ "url": "https://penniepal.com/email/verify/9b1d…/5f8e…?expires=1765900000&signature=3c7a…" }
+```
+
+| Body field | Type | |
+|---|---|---|
+| `url` | string | Required. The whole link, as the app opened it |
+
+The link looks like `https://penniepal.com/email/verify/{id}/{hash}?expires=…&signature=…` and works for 60 minutes. It must be for the signed-in user and their current email address. Answers with the user, in the `user` shape of the [token response](#token-response), with `emailVerified` set to `true`; the finance endpoints work from then on.
+
+An expired or changed link, or one for another account, answers `422` with an error on `url`. Offer to [send a new link](#post-auth-email-verification-notification). Limited to 6 a minute.
+
+> **Tip** If the user opens the link in the app while signed out, have them sign in first, then send the link. Without the app installed, the link opens the website, which asks them to sign in there.
 
 ## Rate limits
 

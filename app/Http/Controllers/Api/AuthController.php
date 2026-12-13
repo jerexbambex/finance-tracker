@@ -8,11 +8,13 @@ use App\Http\Requests\Api\Auth\LoginRequest;
 use App\Http\Requests\Api\Auth\RefreshRequest;
 use App\Http\Requests\Api\Auth\RegisterRequest;
 use App\Http\Requests\Api\Auth\TwoFactorChallengeRequest;
+use App\Http\Requests\Api\Auth\VerifyEmailRequest;
 use App\Http\Resources\Api\UserResource;
 use App\Models\RefreshToken;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,12 +22,14 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Fortify;
 use Laravel\Sanctum\NewAccessToken;
 use Laravel\Sanctum\PersonalAccessToken;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Sign-in for the mobile app: short-lived Sanctum access tokens plus a
@@ -237,6 +241,46 @@ class AuthController extends Controller
         $user->sendEmailVerificationNotification();
 
         return response()->apiSuccess(message: 'A new verification link has been sent to your email address.');
+    }
+
+    /**
+     * Verifies the email with the link from the verification email, which the
+     * app opens instead of the website. The website's checks, on the link as
+     * it was sent: a valid, unexpired signature, for the signed-in user's
+     * current email address.
+     */
+    public function verifyEmail(VerifyEmailRequest $request): JsonResponse
+    {
+        $user = $request->user();
+        $link = Request::create($request->validated('url'));
+
+        try {
+            $route = app('router')->getRoutes()->match($link);
+        } catch (HttpException) {
+            $route = null;
+        }
+
+        if ($route?->getName() !== 'verification.verify' || ! URL::hasValidSignature($link)) {
+            throw ValidationException::withMessages([
+                'url' => 'This link has expired or isn\'t valid. Ask for a new one.',
+            ]);
+        }
+
+        if (! hash_equals((string) $user->getKey(), (string) $route->parameter('id'))
+            || ! hash_equals(sha1($user->getEmailForVerification()), (string) $route->parameter('hash'))) {
+            throw ValidationException::withMessages([
+                'url' => 'This link is for a different account or email address.',
+            ]);
+        }
+
+        if (! $user->hasVerifiedEmail() && $user->markEmailAsVerified()) {
+            event(new Verified($user));
+        }
+
+        return response()->apiSuccess(
+            UserResource::make($user)->resolve($request),
+            'Your email address is verified.',
+        );
     }
 
     /**
