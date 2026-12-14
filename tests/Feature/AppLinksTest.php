@@ -73,7 +73,7 @@ test('the app opens every page it has a screen for', function () {
         '/reminders', '/reminders/create',
         '/chat', '/chat/9b1d',
         '/settings', '/settings/profile', '/settings/password', '/settings/two-factor',
-        '/settings/appearance', '/settings/billing', '/settings/data-management',
+        '/settings/appearance', '/settings/data-management',
         '/login', '/register', '/forgot-password', '/reset-password/abc', '/email/verify/1/9f2c',
     ];
 
@@ -82,23 +82,16 @@ test('the app opens every page it has a screen for', function () {
     }
 });
 
-test('downloads, data and pages the app has no screen for stay on the website', function () {
-    foreach (['/', '/reports/pdf', '/insights/ai/status', '/export/transactions', '/docs/api', '/privacy-policy', '/status'] as $page) {
+test('downloads, data, billing and pages the app has no screen for stay on the website', function () {
+    $pages = [
+        '/', '/reports/pdf', '/insights/ai/status', '/export/transactions', '/docs/api', '/privacy-policy', '/status',
+        // Payments stay on the web; Stripe Checkout and the billing portal return here.
+        '/settings/billing',
+    ];
+
+    foreach ($pages as $page) {
         expect(opensInApp($page))->toBeFalse("{$page} should stay on the website");
     }
-});
-
-test('the files name the Penniepal app by default', function () {
-    // As config/services.php has it with nothing in the env.
-    expect(config('services.mobile_app.ios_app_ids'))->toBe(['XS6GK997VY.com.app.margin'])
-        ->and(config('services.mobile_app.android_package'))->toBe('com.margin')
-        ->and(config('services.mobile_app.android_sha256_fingerprints'))
-        ->toBe(['05:8A:98:BD:62:25:34:7D:7A:02:C0:A1:C1:E1:23:E7:8C:27:9A:81:EF:C9:BC:8D:C4:7E:98:AB:8E:37:FA:B4']);
-
-    $this->get(route('app-links.apple'))->assertOk()
-        ->assertJsonPath('applinks.details.0.appIDs', ['XS6GK997VY.com.app.margin']);
-    $this->get(route('app-links.android'))->assertOk()
-        ->assertJsonPath('0.target.package_name', 'com.margin');
 });
 
 test('Android gets the package and its signing fingerprints', function () {

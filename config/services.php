@@ -68,26 +68,23 @@ return [
         'url' => env('EXCHANGE_RATE_API_URL', 'https://open.er-api.com/v6/latest/USD'),
     ],
 
-    // The mobile app (Penniepal for iOS and Android), for the files that let
-    // it open penniepal.com links instead of the browser. The env overrides
-    // each value; left empty, these are used.
+    // The mobile app's identity, for the files that let it open penniepal.com
+    // links instead of the browser. Set only in the env: until a platform's
+    // values are set, its file answers 404 and links open the website.
     'mobile_app' => [
         // "TEAMID.bundle.id", comma-separated for more than one app.
-        'ios_app_ids' => array_values(array_filter(array_map('trim', explode(',', (string) (env('IOS_APP_IDS') ?: 'XS6GK997VY.com.app.margin'))))),
-        'android_package' => env('ANDROID_PACKAGE_NAME') ?: 'com.margin',
-        // SHA-256 signing certificate fingerprints ("AB:CD:…"), comma-separated.
-        // The default is the key the app's Android builds are signed with today
-        // (Flutter's debug key on the build Mac). Once it's on Google Play, set
-        // ANDROID_SHA256_FINGERPRINTS to Play App Signing's key and the upload
-        // key (Play Console → Test and release → App integrity), plus this one
-        // while builds signed with it are in use.
-        'android_sha256_fingerprints' => array_values(array_filter(array_map('trim', explode(',', (string) (env('ANDROID_SHA256_FINGERPRINTS') ?: '05:8A:98:BD:62:25:34:7D:7A:02:C0:A1:C1:E1:23:E7:8C:27:9A:81:EF:C9:BC:8D:C4:7E:98:AB:8E:37:FA:B4'))))),
+        'ios_app_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('IOS_APP_IDS', ''))))),
+        'android_package' => env('ANDROID_PACKAGE_NAME'),
+        // SHA-256 signing certificate fingerprints ("AB:CD:…"), comma-separated:
+        // the upload key and Play App Signing's key both, when Play re-signs.
+        'android_sha256_fingerprints' => array_values(array_filter(array_map('trim', explode(',', (string) env('ANDROID_SHA256_FINGERPRINTS', ''))))),
         // The pages the app opens: each one it has a screen for, landing on the
         // same place in it. iOS reads them here (a trailing * matches anything
         // under the section); Android's are in the app's manifest, and the app
         // routes them in lib/app/router.dart. Keep the three in step. Single
         // pages are exact, so /reports/pdf and /insights/ai/status (a download
-        // and JSON) stay on the website.
+        // and JSON) stay on the website. So does billing: app store rules keep
+        // payments on the web, and Stripe returns to /settings/billing.
         'paths' => [
             // The emailed links: password reset and email verification.
             '/reset-password/*', '/email/verify/*',
@@ -100,7 +97,9 @@ return [
             '/recurring-transactions', '/recurring-transactions/*',
             '/reminders', '/reminders/*',
             '/chat', '/chat/*',
-            '/settings', '/settings/*',
+            // Settings, page by page: everything but billing.
+            '/settings', '/settings/profile', '/settings/password', '/settings/two-factor',
+            '/settings/appearance', '/settings/data-management',
             // Single pages.
             '/dashboard', '/insights', '/cash-flow', '/net-worth', '/reports',
             '/search', '/notifications', '/transfers/create', '/import/transactions',
