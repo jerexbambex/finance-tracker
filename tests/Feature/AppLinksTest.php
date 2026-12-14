@@ -21,13 +21,7 @@ test('iOS gets the app IDs, the paths the app opens and password sharing', funct
             'applinks' => [
                 'details' => [[
                     'appIDs' => ['ABCDE12345.com.example.app'],
-                    'components' => [
-                        ['/' => '/reset-password/*'],
-                        ['/' => '/email/verify/*'],
-                        ['/' => '/dashboard'],
-                        ['/' => '/budgets'],
-                        ['/' => '/reminders'],
-                    ],
+                    'components' => array_map(fn (string $path) => ['/' => $path], config('services.mobile_app.paths')),
                 ]],
             ],
             'webcredentials' => ['apps' => ['ABCDE12345.com.example.app']],
@@ -52,6 +46,51 @@ test('the app opens the links the emails send', function () {
         $path = parse_url($link, PHP_URL_PATH);
         expect(collect($patterns)->contains(fn (string $pattern) => preg_match($pattern, $path) === 1))
             ->toBeTrue("{$path} is not opened by the app");
+    }
+});
+
+/**
+ * Whether the app opens $path: what both iOS (these patterns) and the app's
+ * Android manifest claim.
+ */
+function opensInApp(string $path): bool
+{
+    return collect(config('services.mobile_app.paths'))->contains(
+        fn (string $pattern) => preg_match('#^'.str_replace('\\*', '.+', preg_quote($pattern, '#')).'$#', $path) === 1,
+    );
+}
+
+test('the app opens every page it has a screen for', function () {
+    $pages = [
+        '/dashboard', '/insights', '/cash-flow', '/net-worth', '/reports', '/search', '/notifications',
+        '/accounts', '/accounts/9b1d', '/accounts/9b1d/edit', '/accounts/create',
+        '/transactions', '/transactions/9b1d', '/transactions/9b1d/edit', '/transactions/create',
+        '/transfers/create', '/import/transactions',
+        '/budgets', '/budgets/9b1d', '/budgets/create', '/budgets/recommendations',
+        '/goals', '/goals/9b1d', '/goals/create',
+        '/categories', '/categories/9b1d/edit',
+        '/recurring-transactions', '/recurring-transactions/9b1d',
+        '/reminders', '/reminders/create',
+        '/chat', '/chat/9b1d',
+        '/settings', '/settings/profile', '/settings/password', '/settings/two-factor',
+        '/settings/appearance', '/settings/data-management',
+        '/login', '/register', '/forgot-password', '/reset-password/abc', '/email/verify/1/9f2c',
+    ];
+
+    foreach ($pages as $page) {
+        expect(opensInApp($page))->toBeTrue("{$page} is not opened by the app");
+    }
+});
+
+test('downloads, data, billing and pages the app has no screen for stay on the website', function () {
+    $pages = [
+        '/', '/reports/pdf', '/insights/ai/status', '/export/transactions', '/docs/api', '/privacy-policy', '/status',
+        // Payments stay on the web; Stripe Checkout and the billing portal return here.
+        '/settings/billing',
+    ];
+
+    foreach ($pages as $page) {
+        expect(opensInApp($page))->toBeFalse("{$page} should stay on the website");
     }
 });
 

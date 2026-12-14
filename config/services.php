@@ -69,8 +69,8 @@ return [
     ],
 
     // The mobile app's identity, for the files that let it open penniepal.com
-    // links (password reset) instead of the browser. Until they're set, the
-    // files answer 404 and links open the website.
+    // links instead of the browser. Set only in the env: until a platform's
+    // values are set, its file answers 404 and links open the website.
     'mobile_app' => [
         // "TEAMID.bundle.id", comma-separated for more than one app.
         'ios_app_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('IOS_APP_IDS', ''))))),
@@ -78,10 +78,33 @@ return [
         // SHA-256 signing certificate fingerprints ("AB:CD:…"), comma-separated:
         // the upload key and Play App Signing's key both, when Play re-signs.
         'android_sha256_fingerprints' => array_values(array_filter(array_map('trim', explode(',', (string) env('ANDROID_SHA256_FINGERPRINTS', ''))))),
-        // Paths the app opens (iOS reads them here; Android's are in the
-        // app's manifest): the password reset and email verification links,
-        // and the pages the notification emails link to.
-        'paths' => ['/reset-password/*', '/email/verify/*', '/dashboard', '/budgets', '/reminders'],
+        // The pages the app opens: each one it has a screen for, landing on the
+        // same place in it. iOS reads them here (a trailing * matches anything
+        // under the section); Android's are in the app's manifest, and the app
+        // routes them in lib/app/router.dart. Keep the three in step. Single
+        // pages are exact, so /reports/pdf and /insights/ai/status (a download
+        // and JSON) stay on the website. So does billing: app store rules keep
+        // payments on the web, and Stripe returns to /settings/billing.
+        'paths' => [
+            // The emailed links: password reset and email verification.
+            '/reset-password/*', '/email/verify/*',
+            // Sections: the list, and each item's pages (show, edit, create).
+            '/accounts', '/accounts/*',
+            '/transactions', '/transactions/*',
+            '/budgets', '/budgets/*',
+            '/goals', '/goals/*',
+            '/categories', '/categories/*',
+            '/recurring-transactions', '/recurring-transactions/*',
+            '/reminders', '/reminders/*',
+            '/chat', '/chat/*',
+            // Settings, page by page: everything but billing.
+            '/settings', '/settings/profile', '/settings/password', '/settings/two-factor',
+            '/settings/appearance', '/settings/data-management',
+            // Single pages.
+            '/dashboard', '/insights', '/cash-flow', '/net-worth', '/reports',
+            '/search', '/notifications', '/transfers/create', '/import/transactions',
+            '/login', '/register', '/forgot-password',
+        ],
     ],
 
 ];
