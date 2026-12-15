@@ -38,6 +38,7 @@ class ApiDocs
             'transactions' => 'Transactions',
             'transfers' => 'Transfers',
             'statements' => 'Statement import',
+            'receipts' => 'Receipt scanning',
         ],
         'Planning' => [
             'budgets' => 'Budgets',

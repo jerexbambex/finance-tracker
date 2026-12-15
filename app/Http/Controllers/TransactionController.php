@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Receipts\AttachReceipt;
 use App\Actions\Transactions\CategorizeTransactions;
 use App\Actions\Transactions\DeleteTransaction;
 use App\Actions\Transactions\SaveTransaction;
@@ -276,6 +277,18 @@ class TransactionController extends Controller
         );
 
         return redirect()->route('transactions.index')->with('success', 'Transaction updated successfully.');
+    }
+
+    /** "Attach receipt" on a scanned receipt's match: the receipt goes on the recorded transaction. */
+    public function attachReceipt(Request $request, Transaction $transaction, AttachReceipt $attacher)
+    {
+        $this->authorize('update', $transaction);
+        $request->validate(['receipt' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120']);
+        abort_unless(in_array($transaction->type, ['income', 'expense', 'refund'], true), 422, 'Receipts go on income, expenses and refunds.');
+
+        $attacher->handle($transaction, $request->file('receipt'));
+
+        return redirect()->route('transactions.show', $transaction)->with('success', 'Receipt attached.');
     }
 
     public function destroy(Request $request, Transaction $transaction, DeleteTransaction $deleter)

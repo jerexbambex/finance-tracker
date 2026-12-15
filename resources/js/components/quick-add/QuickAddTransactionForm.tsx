@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 
 import { CategoryOption } from '@/components/category-icon';
 import { CategorySuggestionHint } from '@/components/category-suggestion-hint';
+import { type ReceiptDraft, ReceiptScanner } from '@/components/receipt-scanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,12 +39,31 @@ export default function QuickAddTransactionForm({ accounts, categories, onDone, 
     amount: '',
     description: '',
     transaction_date: todayLocal(),
+    // Set by a scanned receipt: the items read, and the photo itself.
+    notes: '',
+    receipt: null as File | null,
   });
 
-  const filteredCategories = categories.filter((cat) => cat.type === data.type);
+  // A refund (from a scanned refund receipt) is filed under spending.
+  const categoryType = data.type === 'income' ? 'income' : 'expense';
+  const filteredCategories = categories.filter((cat) => cat.type === categoryType);
+
+  const applyReceipt = (draft: ReceiptDraft, file: File) => {
+    setData((prev) => ({
+      ...prev,
+      type: draft.type,
+      account_id: draft.account_id && accounts.some((a) => a.id === draft.account_id) ? draft.account_id : prev.account_id,
+      category_id: draft.category_id && categories.some((c) => c.id === draft.category_id) ? draft.category_id : prev.type === 'income' ? '' : prev.category_id,
+      description: draft.description ?? prev.description,
+      amount: draft.amount !== null ? String(draft.amount) : prev.amount,
+      transaction_date: draft.date ?? prev.transaction_date,
+      notes: draft.notes ?? prev.notes,
+      receipt: file,
+    }));
+  };
   const suggestedFrom = useCategorySuggestion({
     description: data.description,
-    type: data.type,
+    type: categoryType,
     categoryId: data.category_id,
     categories: filteredCategories,
     setCategoryId: (id) => setData('category_id', id),
@@ -61,6 +81,8 @@ export default function QuickAddTransactionForm({ accounts, categories, onDone, 
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <ReceiptScanner onDraft={applyReceipt} compact />
+
       {/* One tap to switch type, instead of opening a select — this is the
           field every entry starts with. */}
       <ToggleGroup
@@ -76,6 +98,12 @@ export default function QuickAddTransactionForm({ accounts, categories, onDone, 
         <ToggleGroupItem value="income" className="flex-1 h-11 data-[state=on]:bg-green-500/10 data-[state=on]:text-green-600">
           Income
         </ToggleGroupItem>
+        {/* Only from a scanned refund receipt: money back, filed under spending. */}
+        {data.type === 'refund' && (
+          <ToggleGroupItem value="refund" className="flex-1 h-11 data-[state=on]:bg-sky-500/10 data-[state=on]:text-sky-600">
+            Refund
+          </ToggleGroupItem>
+        )}
       </ToggleGroup>
 
       {/* Big, numeric-keypad-friendly, autofocused — the second thing anyone
@@ -152,12 +180,19 @@ export default function QuickAddTransactionForm({ accounts, categories, onDone, 
         {errors.transaction_date && <p className="text-red-500 text-sm mt-1">{errors.transaction_date}</p>}
       </div>
 
+      {data.receipt && (
+        <p className="text-[11px] text-muted-foreground">
+          Receipt attached{data.notes ? `: ${data.notes}` : ''}
+        </p>
+      )}
+      {errors.receipt && <p className="text-red-500 text-sm">{errors.receipt}</p>}
+
       <div className="flex gap-2 justify-end pt-1">
         <Button type="button" variant="outline" className="h-11" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={processing} className="h-11 flex-1">
-          {processing ? 'Adding...' : `Add ${data.type === 'income' ? 'Income' : 'Expense'}`}
+          {processing ? 'Adding...' : `Add ${data.type === 'income' ? 'Income' : data.type === 'refund' ? 'Refund' : 'Expense'}`}
         </Button>
       </div>
     </form>

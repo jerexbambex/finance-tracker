@@ -182,7 +182,8 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
                     value={data.amount}
                     onChange={(e) => setData('amount', e.target.value)}
                     placeholder="0.00"
-                    className={`h-10 pl-8 font-mono text-sm rounded-xl bg-background/80 ${errors.amount ? 'border-destructive' : 'border-border/70'}`}
+                    style={{ paddingLeft: `calc(0.875rem + ${currencySymbol.length}ch + 0.375rem)` }}
+                    className={`h-10 font-mono text-sm rounded-xl bg-background/80 ${errors.amount ? 'border-destructive' : 'border-border/70'}`}
                   />
                 </div>
                 {errors.amount && <p className="text-destructive text-xs mt-1">{errors.amount}</p>}
@@ -273,7 +274,8 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
                           placeholder="0.00"
                           value={split.amount}
                           onChange={(e) => updateSplit(index, 'amount', e.target.value)}
-                          className="h-9 pl-6 font-mono text-xs rounded-lg bg-background"
+                          style={{ paddingLeft: `calc(0.625rem + ${currencySymbol.length}ch + 0.25rem)` }}
+                          className="h-9 font-mono text-xs rounded-lg bg-background"
                         />
                       </div>
                       <Button

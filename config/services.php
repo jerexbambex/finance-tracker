@@ -49,6 +49,11 @@ return [
         'aws_region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
         // The finance assistant in /chat. Haiku keeps a message well under a cent.
         'chat_model' => env('CHAT_AI_MODEL', 'claude-haiku-5-5'),
+        // Reads receipt photos into a transaction draft: about a tenth of a cent each on Haiku.
+        'receipt_model' => env('RECEIPT_AI_MODEL', 'claude-haiku-5-5'),
+        // Reads a receipt again when the first read's total is missing, blurred
+        // or doesn't add up to its items and tax. Empty = never re-read.
+        'receipt_fallback_model' => env('RECEIPT_AI_FALLBACK_MODEL', 'claude-sonnet-5-5'),
         // US dollars per million tokens [input, output], for spending caps.
         // A model not listed is costed at the most expensive rate.
         'prices' => [

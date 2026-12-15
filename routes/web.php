@@ -15,6 +15,7 @@ use App\Http\Controllers\ImportController;
 use App\Http\Controllers\NetWorthController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\RecurringTransactionController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\ReportsController;
@@ -70,7 +71,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('transactions/suggest-category', [TransactionController::class, 'suggestCategory'])
         ->middleware('throttle:120,1')
         ->name('transactions.suggest-category');
+    // Reads a receipt into a draft for the add-transaction form; one AI call each.
+    Route::post('receipts/scan', [ReceiptController::class, 'scan'])->middleware('throttle:20,1')->name('receipts.scan');
     Route::resource('transactions', TransactionController::class);
+    Route::post('transactions/{transaction}/receipt', [TransactionController::class, 'attachReceipt'])->name('transactions.receipt');
     Route::post('transactions/bulk-delete', [TransactionController::class, 'bulkDelete'])->name('transactions.bulk-delete');
     Route::post('transactions/bulk-categorize', [TransactionController::class, 'bulkCategorize'])->name('transactions.bulk-categorize');
     Route::post('saved-filters', [TransactionController::class, 'saveFilter'])->name('filters.save');

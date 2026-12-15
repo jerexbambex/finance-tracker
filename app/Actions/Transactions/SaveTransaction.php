@@ -2,6 +2,7 @@
 
 namespace App\Actions\Transactions;
 
+use App\Actions\Receipts\AttachReceipt;
 use App\Models\Account;
 use App\Models\Tag;
 use App\Models\Transaction;
@@ -24,7 +25,7 @@ use Throwable;
  */
 class SaveTransaction
 {
-    public function __construct(private BudgetAlerts $alerts) {}
+    public function __construct(private BudgetAlerts $alerts, private AttachReceipt $attachReceipt) {}
 
     /**
      * @param  array{account_id: string, category_id?: ?string, type: string, amount: float|int|string, description: string, transaction_date: mixed, notes?: ?string}  $data
@@ -103,8 +104,7 @@ class SaveTransaction
 
         // Stored outside the database transaction: it's a file, not balance-critical.
         if ($receipt !== null) {
-            $transaction->clearMediaCollection('receipts');
-            $transaction->addMedia($receipt)->toMediaCollection('receipts');
+            $this->attachReceipt->handle($transaction, $receipt);
         }
 
         $transaction->unsetRelation('splits');

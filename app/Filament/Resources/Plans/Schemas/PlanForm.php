@@ -23,7 +23,7 @@ class PlanForm
                     TextInput::make('slug')->required()->maxLength(50)->unique(ignoreRecord: true)->alphaDash(),
                     TextInput::make('description')->maxLength(255)->columnSpanFull(),
                     TagsInput::make('features')
-                        ->helperText('Shown as a list on the plan card. Press Enter after each one. The PDF, page and assistant message limits are added from the AI limits section, so don\'t type them here.')
+                        ->helperText('Shown as a list on the plan card. Press Enter after each one. The PDF, page, assistant message and receipt scan limits are added from the AI limits section, so don\'t type them here.')
                         ->columnSpanFull(),
                     TextInput::make('sort_order')->numeric()->integer()->minValue(0)->default(0),
                     Toggle::make('is_active')->label('Offered to users')->default(true),
@@ -49,10 +49,11 @@ class PlanForm
                     TextInput::make('pdf_reads_per_month')->label('Statements per month')->numeric()->integer()->minValue(0),
                     TextInput::make('max_pages_per_statement')->label('Max pages per statement')->numeric()->integer()->minValue(1),
                     TextInput::make('chat_messages_per_month')->label('Assistant messages per month')->numeric()->integer()->minValue(0),
+                    TextInput::make('receipt_scans_per_month')->label('Receipt scans per month')->numeric()->integer()->minValue(0),
                     self::money('monthly_ai_budget_cents', 'Monthly AI allowance per user (US$)', '$')
                         ->required(false)
                         ->default(null)
-                        ->helperText('What one user’s AI use (PDF statements, assistant, insights) may cost us per month, at API prices. Users see it as “AI usage” in their plan; see Billing → AI usage for actual tokens and cost.'),
+                        ->helperText('What one user’s AI use (PDF statements, assistant, insights, receipt scans) may cost us per month, at API prices. Users see it as “AI usage” in their plan; see Billing → AI usage for actual tokens and cost.'),
                 ]),
         ]);
     }
