@@ -45,7 +45,7 @@ The chat to continue: the latest one, or a new, empty one when the user hasn't w
 - **`messages`** are the latest messages, oldest first. Assistant messages are Markdown; `parts` splits them into text, tool calls and reasoning.
 - **`offset`** is how far through the chat's event stream these messages go. Stream from here to get anything newer.
 - **`interrupts`** lists actions waiting for the user's approval (see [Approvals](#approvals)).
-- **`allowance`** is the plan's messages this month. `limit` is `null` when unlimited.
+- **`allowance`** is the plan's messages this month. `limit` is `null` when unlimited. It's counted per account, so every device and the website share it. Approving or rejecting a change doesn't use a message, and a message that fails is given back.
 - **`attachments.maxFiles`** is `0`: files can't be sent to the assistant. To bring in a statement, use [Statement import](/docs/api/statements).
 
 ### POST /chats
@@ -166,3 +166,5 @@ Show it with Approve and Reject buttons, then post the decision to the same send
 ```
 
 Use `"approved": false` to reject. Answer every open interrupt in one request, or it answers `409` with the ones still open. Then stream as usual: the assistant carries on from there.
+
+Answering doesn't use one of the plan's messages, so it works with none left. If the month's AI allowance itself is used up, the assistant says so instead, and the approval stays open.

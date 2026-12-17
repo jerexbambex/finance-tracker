@@ -13,5 +13,5 @@ class ChatTurn extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['user_id'];
+    protected $fillable = ['user_id', 'run_id'];
 }
