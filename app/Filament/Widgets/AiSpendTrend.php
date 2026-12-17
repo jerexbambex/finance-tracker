@@ -26,6 +26,7 @@ class AiSpendTrend extends ChartWidget
         AiUsageRecord::STATEMENT => '#f59e0b',
         AiUsageRecord::ASSISTANT => '#10b981',
         AiUsageRecord::INSIGHTS => '#6366f1',
+        AiUsageRecord::RECEIPT => '#ec4899',
     ];
 
     protected function getData(): array

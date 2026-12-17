@@ -20,7 +20,9 @@ class AiUsageRecord extends Model
 
     public const INSIGHTS = 'insights';
 
-    public const FEATURES = [self::STATEMENT => 'PDF statements', self::ASSISTANT => 'Assistant', self::INSIGHTS => 'Spending insights'];
+    public const RECEIPT = 'receipt';
+
+    public const FEATURES = [self::STATEMENT => 'PDF statements', self::ASSISTANT => 'Assistant', self::INSIGHTS => 'Spending insights', self::RECEIPT => 'Receipt scans'];
 
     public const UPDATED_AT = null;
 

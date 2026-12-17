@@ -125,6 +125,16 @@ Same fields as creating. Leaving out `tags` or `splits` keeps the ones it has; s
 
 Moving a transaction to another account moves its effect on the balances too. Transfers, opening balances and balance adjustments can't be edited here and answer `403`. Set an opening balance with [`PUT /accounts/{id}/opening-balance`](/docs/api/accounts); delete an adjustment instead.
 
+### POST /transactions/{id}/receipt
+
+Puts a receipt on a transaction that's already recorded, replacing any it had: use it when a [scanned receipt](/docs/api/receipts) matches a transaction from a statement import, say. Nothing else about the transaction changes.
+
+| Body field | Type | |
+|---|---|---|
+| `receipt` | file | Required. JPG, PNG or PDF, up to 5 MB, as `multipart/form-data` |
+
+Answers `200` with the transaction. Only income, expenses and refunds take a receipt: others answer `422`.
+
 ### DELETE /transactions/{id}
 
 Deletes the transaction and reverses its effect on the balance. Deleting either side of a transfer deletes both.

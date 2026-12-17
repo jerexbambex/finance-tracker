@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Receipts\AttachReceipt;
 use App\Actions\Transactions\CategorizeTransactions;
 use App\Actions\Transactions\DeleteTransaction;
 use App\Actions\Transactions\SaveTransaction;
@@ -104,6 +105,21 @@ class TransactionController extends ApiController
         );
 
         return response()->apiSuccess($this->present($transaction, $request));
+    }
+
+    /** Puts a receipt on a recorded income, expense or refund, replacing any it had. */
+    public function receipt(Request $request, string $transaction, AttachReceipt $attacher): JsonResponse
+    {
+        $record = $request->user()->transactions()->findOrFail($transaction);
+        $request->validate(['receipt' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120']]);
+
+        if (! in_array($record->type, ['income', 'expense', 'refund'], true)) {
+            return response()->apiError('Receipts go on income, expenses and refunds.', 422, ['receipt' => ['Receipts go on income, expenses and refunds.']]);
+        }
+
+        $attacher->handle($record, $request->file('receipt'));
+
+        return response()->apiSuccess($this->present($record, $request), 'Receipt attached.');
     }
 
     public function destroy(Request $request, string $transaction, DeleteTransaction $deleter): JsonResponse

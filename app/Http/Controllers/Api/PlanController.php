@@ -33,6 +33,7 @@ class PlanController extends ApiController
                 'statementReads' => ['used' => $summary['reads_used'], 'limit' => $summary['reads_limit']],
                 'maxPagesPerStatement' => $summary['max_pages'],
                 'chatMessages' => ['used' => $summary['chat_used'], 'limit' => $summary['chat_limit']],
+                'receiptScans' => ['used' => $summary['receipts_used'], 'limit' => $summary['receipts_limit']],
                 // A share of the month's AI allowance, never money: that's our cost, not the user's price.
                 'aiAllowanceUsed' => $summary['ai_used_ratio'],
                 'resetsOn' => $usage->meter($user)['resets_on'] ?? now($user->timezone ?: config('app.timezone'))->addMonthNoOverflow()->startOfMonth()->toDateString(),

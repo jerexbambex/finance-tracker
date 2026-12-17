@@ -30,6 +30,8 @@ interface Usage {
     max_pages: number | null;
     chat_used: number;
     chat_limit: number | null;
+    receipts_used: number;
+    receipts_limit: number | null;
     /** Share of the plan's monthly AI allowance used (0–1); null when uncapped. */
     ai_used_ratio: number | null;
     spend_left_ratio: number | null;
@@ -178,6 +180,31 @@ export default function Billing({
                                         )}
                                         style={{
                                             width: `${Math.min(100, (usage.chat_used / Math.max(1, usage.chat_limit)) * 100)}%`,
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                        {usage.receipts_limit !== null && (
+                            <div>
+                                <div className="flex justify-between text-xs text-muted-foreground">
+                                    <span>Receipt scans</span>
+                                    <span>
+                                        {usage.receipts_used} of{' '}
+                                        {usage.receipts_limit} used
+                                    </span>
+                                </div>
+                                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                                    <div
+                                        className={cn(
+                                            'h-full rounded-full',
+                                            usage.receipts_used >=
+                                                usage.receipts_limit
+                                                ? 'bg-amber-500'
+                                                : 'bg-primary',
+                                        )}
+                                        style={{
+                                            width: `${Math.min(100, (usage.receipts_used / Math.max(1, usage.receipts_limit)) * 100)}%`,
                                         }}
                                     />
                                 </div>

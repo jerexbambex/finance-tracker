@@ -42,6 +42,7 @@ class AiStatsOverview extends StatsOverviewWidget
                 'failed_reads' => StatementRead::where('created_at', '>=', $since)->where('status', StatementRead::FAILED)->count(),
                 'messages' => ChatTurn::where('created_at', '>=', $since)->count(),
                 'insights' => AiUsageRecord::where('created_at', '>=', $since)->where('feature', AiUsageRecord::INSIGHTS)->count(),
+                'receipts' => AiUsageRecord::where('created_at', '>=', $since)->where('feature', AiUsageRecord::RECEIPT)->count(),
             ];
         });
 
@@ -73,7 +74,7 @@ class AiStatsOverview extends StatsOverviewWidget
             Stat::make('Model calls', Number::format($data['calls']))
                 ->description("{$data['messages']} messages · {$data['reads']} PDFs"
                     .($data['failed_reads'] ? " ({$data['failed_reads']} failed)" : '')
-                    ." · {$data['insights']} insights")
+                    ." · {$data['insights']} insights · ".($data['receipts'] ?? 0).' receipts')
                 ->descriptionIcon('heroicon-m-sparkles')
                 ->color('gray'),
         ];

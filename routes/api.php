@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OnboardingAnswersController;
 use App\Http\Controllers\Api\OnboardingController;
 use App\Http\Controllers\Api\PlanController;
+use App\Http\Controllers\Api\ReceiptController;
 use App\Http\Controllers\Api\RecurringTransactionController;
 use App\Http\Controllers\Api\ReminderController;
 use App\Http\Controllers\Api\ReportController;
@@ -87,6 +88,9 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::post('/transactions/bulk-delete', [TransactionController::class, 'bulkDestroy'])
         ->name('transactions.bulk-delete');
     Route::apiResource('transactions', TransactionController::class);
+    Route::post('/transactions/{transaction}/receipt', [TransactionController::class, 'receipt'])->name('transactions.receipt');
+    // Reads a receipt into a transaction draft; one AI call each.
+    Route::post('/receipts/scan', [ReceiptController::class, 'scan'])->middleware('throttle:20,1')->name('receipts.scan');
     Route::post('/transfers', [TransferController::class, 'store'])->name('transfers.store');
 
     Route::get('/budgets/recommendations', [BudgetController::class, 'recommendations'])->name('budgets.recommendations');

@@ -19,8 +19,8 @@ use Illuminate\Support\Facades\Cache;
  * - each plan's monthly AI allowance (Plan::monthly_ai_budget_cents) caps
  *   what one user's PDF reads, assistant messages and insights cost together;
  * - an app-wide ceiling (STATEMENT_AI_MONTHLY_BUDGET_USD) caps everyone;
- * - feature counts sit on top: PDF statements (and pages per statement) and
- *   assistant messages per plan.
+ * - feature counts sit on top: PDF statements (and pages per statement),
+ *   assistant messages and receipt scans per plan.
  *
  * A PDF read is reserved (StatementRead, pending, estimated cost) before it
  * starts, so reads started side by side all count; its estimate counts
@@ -45,6 +45,9 @@ class AiUsage
     private const CHAT_ESTIMATE = [20000, 1000];
 
     private const INSIGHTS_ESTIMATE = [2000, 1000];
+
+    /** One receipt photo (at most 1568px on its long side) and the draft read from it. */
+    private const RECEIPT_ESTIMATE = [3000, 1000];
 
     /** Prompt cache pricing relative to normal input (Anthropic: reads 0.1×, 5-minute writes 1.25×). */
     private const CACHE_READ_RATE = 0.1;
@@ -194,6 +197,36 @@ class AiUsage
         return ChatTurn::where('user_id', $user->id)->where('created_at', '>=', $this->monthStart($user))->count();
     }
 
+    // ── Receipt scans ────────────────────────────────────────────────────────
+
+    /**
+     * Why the user can't scan another receipt, or null if they can.
+     *
+     * @return array{message: string, reason: string}|null reason: plan_receipts, plan_budget or paused
+     */
+    public function receiptRefusal(User $user): ?array
+    {
+        $plan = $user->plan();
+
+        if ($plan->receipt_scans_per_month !== null && $this->receiptScansThisMonth($user) >= $plan->receipt_scans_per_month) {
+            return [
+                'message' => "You’ve used the {$plan->receipt_scans_per_month} receipt scans in your {$plan->name} plan this month.".$this->upgradeHint($plan).' You can still add the transaction by hand.',
+                'reason' => 'plan_receipts',
+            ];
+        }
+
+        return $this->allowanceBlock($user, $this->costMicros((string) config('services.anthropic.receipt_model'), ...self::RECEIPT_ESTIMATE), 'Receipt scanning is');
+    }
+
+    /** Every scan Claude was paid for counts, whether or not it found a receipt. */
+    public function receiptScansThisMonth(User $user): int
+    {
+        return AiUsageRecord::where('user_id', $user->id)
+            ->where('feature', AiUsageRecord::RECEIPT)
+            ->where('created_at', '>=', $this->monthStart($user))
+            ->count();
+    }
+
     // ── Totals ───────────────────────────────────────────────────────────────
 
     /** Every AI feature together, plus PDF reads still running (at their estimate). */
@@ -240,7 +273,7 @@ class AiUsage
     }
 
     /**
-     * @return array{plan: string, reads_used: int, reads_limit: ?int, max_pages: ?int, chat_used: int, chat_limit: ?int, ai_used_ratio: ?float, spend_left_ratio: ?float, tokens: array<string, array{label: string, calls: int, input_tokens: int, output_tokens: int}>}
+     * @return array{plan: string, reads_used: int, reads_limit: ?int, max_pages: ?int, chat_used: int, chat_limit: ?int, receipts_used: int, receipts_limit: ?int, ai_used_ratio: ?float, spend_left_ratio: ?float, tokens: array<string, array{label: string, calls: int, input_tokens: int, output_tokens: int}>}
      */
     public function summary(User $user): array
     {
@@ -255,6 +288,8 @@ class AiUsage
             'max_pages' => $plan->max_pages_per_statement,
             'chat_used' => $this->chatMessagesThisMonth($user),
             'chat_limit' => $plan->chat_messages_per_month,
+            'receipts_used' => $this->receiptScansThisMonth($user),
+            'receipts_limit' => $plan->receipt_scans_per_month,
             'ai_used_ratio' => $budget === 0 ? 1.0 : $used,
             'spend_left_ratio' => $used === null ? null : 1 - $used,
             'tokens' => $this->tokensThisMonth($user),
@@ -292,16 +327,24 @@ class AiUsage
     /** The plan's monthly AI allowance and the app-wide ceiling, for a call estimated at $estimate. */
     private function allowanceRefusal(User $user, int $estimate, string $feature): ?string
     {
+        return $this->allowanceBlock($user, $estimate, $feature)['message'] ?? null;
+    }
+
+    /**
+     * @return array{message: string, reason: string}|null reason: plan_budget or paused
+     */
+    private function allowanceBlock(User $user, int $estimate, string $feature): ?array
+    {
         $plan = $user->plan();
 
         if ($plan->monthly_ai_budget_cents !== null
             && $this->spentThisMonth($user) + $estimate > $plan->monthly_ai_budget_cents * self::MICROS_PER_CENT) {
-            return "You’ve reached this month’s AI allowance on the {$plan->name} plan.".$this->upgradeHint($plan);
+            return ['message' => "You’ve reached this month’s AI allowance on the {$plan->name} plan.".$this->upgradeHint($plan), 'reason' => 'plan_budget'];
         }
 
         $appBudget = config('services.anthropic.monthly_budget_usd');
         if (is_numeric($appBudget) && $this->appSpentThisMonth() + $estimate > (float) $appBudget * 1_000_000) {
-            return "{$feature} paused until next month. Everything else in Penniepal still works.";
+            return ['message' => "{$feature} paused until next month. Everything else in Penniepal still works.", 'reason' => 'paused'];
         }
 
         return null;

@@ -1,10 +1,11 @@
 import { Head, useForm, Link } from '@inertiajs/react';
 import { Split as SplitIcon, Receipt } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 
 import { CategoryOption } from '@/components/category-icon';
 import { CategorySuggestionHint } from '@/components/category-suggestion-hint';
 import { FormFooter, FormShell } from '@/components/form-shell';
+import { type ReceiptDraft, ReceiptScanner } from '@/components/receipt-scanner';
 import { type RefundPurchase, useRefundLink } from '@/components/refund-of-notice';
 import { TransactionTypePicker, categoryTypeFor, type EntryType } from '@/components/transaction-type-picker';
 import { Button } from '@/components/ui/button';
@@ -96,6 +97,35 @@ export default function Create({ accounts, categories, duplicate = null, refundO
         .find((p) => p.type === 'currency')?.value ?? selectedAccount.currency
     : '$';
 
+  // The currency printed on a scanned receipt, to warn when the account is in another.
+  const [receiptCurrency, setReceiptCurrency] = useState<string | null>(null);
+
+  const applyReceipt = (draft: ReceiptDraft, file: File) => {
+    setReceiptCurrency(draft.currency);
+    setData((prev) => {
+      const current = accounts.find((a) => a.id === prev.account_id);
+      // The account it was paid from when the receipt tells; otherwise move to
+      // an account in the receipt's currency when the chosen one isn't.
+      const paidFrom = draft.account_id ? accounts.find((a) => a.id === draft.account_id) : undefined;
+      const sameCurrency =
+        draft.currency && current?.currency !== draft.currency ? accounts.find((a) => a.currency === draft.currency) : undefined;
+      const category = draft.category_id && categories.some((c) => c.id === draft.category_id) ? draft.category_id : null;
+
+      return {
+        ...prev,
+        account_id: paidFrom?.id ?? sameCurrency?.id ?? prev.account_id,
+        type: draft.type,
+        // Refunds and purchases both take spending categories.
+        category_id: category ?? (prev.type === 'income' ? '' : prev.category_id),
+        description: draft.description ?? prev.description,
+        amount: draft.amount !== null ? String(draft.amount) : prev.amount,
+        transaction_date: draft.date ?? prev.transaction_date,
+        notes: draft.notes ?? prev.notes,
+        receipt: file,
+      };
+    });
+  };
+
   const filteredCategories = categories.filter((cat) => cat.type === categoryTypeFor(data.type));
   const suggestedFrom = useCategorySuggestion({
     description: data.description,
@@ -131,6 +161,16 @@ export default function Create({ accounts, categories, duplicate = null, refundO
 
       <FormShell icon={Receipt} title={duplicate ? 'Duplicate transaction' : 'Add Transaction'} description={duplicate ? `Copy of “${duplicate.description}”, dated today. Change anything before saving.` : 'Record a new income, expense, or category split in your ledger.'} backHref="/transactions" backLabel="Back to Transactions">
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* A refund of a purchase is already filled in from the purchase. */}
+            {!purchase && <ReceiptScanner onDraft={applyReceipt} />}
+
+            {receiptCurrency && selectedAccount && receiptCurrency !== selectedAccount.currency && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                The receipt is in {receiptCurrency}, but {selectedAccount.name} is in {selectedAccount.currency}. Choose a {receiptCurrency} account, or
+                change the amount to what was charged in {selectedAccount.currency}.
+              </p>
+            )}
+
             <TransactionTypePicker value={data.type} onChange={setType} />
 
             {refundNotice}
@@ -196,7 +236,8 @@ export default function Create({ accounts, categories, duplicate = null, refundO
                     value={data.amount}
                     onChange={(e) => setData('amount', e.target.value)}
                     placeholder="0.00"
-                    className={`h-10 pl-8 font-mono text-sm rounded-xl bg-background/80 ${errors.amount ? 'border-destructive' : 'border-border/70'}`}
+                    style={{ paddingLeft: `calc(0.875rem + ${currencySymbol.length}ch + 0.375rem)` }}
+                    className={`h-10 font-mono text-sm rounded-xl bg-background/80 ${errors.amount ? 'border-destructive' : 'border-border/70'}`}
                   />
                 </div>
                 {errors.amount && <p className="text-destructive text-xs mt-1">{errors.amount}</p>}
@@ -287,7 +328,8 @@ export default function Create({ accounts, categories, duplicate = null, refundO
                           placeholder="0.00"
                           value={split.amount}
                           onChange={(e) => updateSplit(index, 'amount', e.target.value)}
-                          className="h-9 pl-6 font-mono text-xs rounded-lg bg-background"
+                          style={{ paddingLeft: `calc(0.625rem + ${currencySymbol.length}ch + 0.25rem)` }}
+                          className="h-9 font-mono text-xs rounded-lg bg-background"
                         />
                       </div>
                       <Button
@@ -342,7 +384,10 @@ export default function Create({ accounts, categories, duplicate = null, refundO
                   onChange={(e) => setData('receipt', e.target.files?.[0] || null)}
                   className="mt-1.5 h-10 rounded-xl text-xs bg-background/80 border-border/70 cursor-pointer file:text-xs file:font-medium"
                 />
-                <p className="text-[11px] text-muted-foreground mt-1">PNG, JPG or PDF up to 5MB</p>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  {data.receipt ? `Attached: ${data.receipt.name}` : 'PNG, JPG or PDF up to 5MB'}
+                </p>
+                {errors.receipt && <p className="text-destructive text-xs mt-1">{errors.receipt}</p>}
               </div>
             </div>
 
