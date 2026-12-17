@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 /**
@@ -36,6 +35,7 @@ class PdfStatementImports
         private AiUsage $usage,
         private PageCounter $pages,
         private PdfStatementExtractor $extractor,
+        private PdfSplitter $splitter,
     ) {}
 
     /** New PDFs a user can have read per day. Each read is a paid API call. */
@@ -90,7 +90,10 @@ class PdfStatementImports
         // Plan limits: pages are counted locally and tokens with Anthropic's free
         // counting endpoint, so a refused read costs nothing.
         try {
-            $read = $this->usage->reserve($user, $this->pages->count($pdf), $this->extractor->countTokens($pdf));
+            $pages = $this->pages->count($pdf);
+            $tokens = $this->extractor->countTokens($pdf);
+            $parts = $this->splitter->parts((string) config('services.anthropic.statement_model'), $pages, $tokens);
+            $read = $this->usage->reserve($user, $pages, $tokens, $parts);
         } catch (UnreadableStatement $e) {
             Cache::forget($key);
 
@@ -176,7 +179,7 @@ class PdfStatementImports
             return $pdf;
         }
 
-        $qpdf = (new ExecutableFinder)->find('qpdf');
+        $qpdf = Qpdf::find();
         if ($qpdf === null) {
             throw new UnreadableStatement(
                 'This PDF is password-protected. Open it, save or print a copy without the password, and upload that.',
@@ -184,10 +187,8 @@ class PdfStatementImports
             );
         }
 
-        $in = tempnam(sys_get_temp_dir(), 'stmt');
-        $out = $in.'.out';
-        try {
-            file_put_contents($in, $pdf);
+        return Qpdf::onCopy($pdf, function (string $in) use ($qpdf, $password) {
+            $out = dirname($in).'/out.pdf';
             $process = new Process([$qpdf, '--password='.($password ?? ''), '--decrypt', $in, $out]);
             $process->run();
 
@@ -199,9 +200,6 @@ class PdfStatementImports
             }
 
             return (string) file_get_contents($out);
-        } finally {
-            @unlink($in);
-            @unlink($out);
-        }
+        });
     }
 }

@@ -64,12 +64,13 @@ class ExtractPdfStatement implements ShouldQueue
                 'model' => $result['model'] ?? null,
                 'input_tokens' => $result['input_tokens'] ?? null,
                 'output_tokens' => $result['output_tokens'] ?? null,
+                'calls' => count($result['reads'] ?? [1]),
                 'rows' => count($result['rows']) - 1,
             ]);
             PdfStatementImports::complete($this->userId, $this->fileHash, $this->contentHash, $result);
         } catch (UnreadableStatement $e) {
             // Claude answered, so the read was paid for even though it gave no rows.
-            $read && $usage->charge($read);
+            $read && $usage->charge($read, $e->reads);
             PdfStatementImports::fail($this->userId, $this->fileHash, $e->getMessage());
         } finally {
             Storage::disk('local')->delete($this->path);

@@ -20,6 +20,7 @@ A modern personal finance management application built with Laravel and React.
 - MySQL 8.0+
 - Node.js 22+
 - Composer
+- qpdf (optional, recommended in production): opens password-protected PDF statements, and splits long ones so each request stays under the model's long-prompt price. Without it those are refused and read whole, respectively.
 
 ### Installation
 
