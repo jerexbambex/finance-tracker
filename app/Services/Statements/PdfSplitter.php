@@ -21,21 +21,26 @@ class PdfSplitter
     /**
      * How much of the price step the pages may fill. The rest is for what the
      * token count leaves out: the user's categories, the output format and
-     * the rows carried over from the part before.
+     * the rows carried over from the part before, a few thousand tokens at
+     * most. Any lower cuts statements that would have been cheap whole, and
+     * each cut is a place to miss or repeat a row.
      */
-    private const FILL = 0.8;
+    private const FILL = 0.95;
 
     /**
-     * The most tokens one page is likely to take: up to 4,784 for its image
-     * and about 3,000 for its text. Used when tokens can't be counted.
+     * Tokens a full page takes, for when they can't be counted: at most 1,568
+     * for its image, on every model, and up to about 3,000 for its text.
      */
+    private const PAGE_TOKENS = 4600;
+
+    /** More than even a very dense page takes: fewer pages than this allows needn't be counted. */
     private const MAX_PAGE_TOKENS = 8000;
 
     /** How many parts a statement will be read in, to price the read before it starts. */
     public function parts(string $model, ?int $pages, ?int $tokens): int
     {
         $limit = $this->limit($model);
-        $tokens ??= ($pages ?? 0) * self::MAX_PAGE_TOKENS;
+        $tokens ??= ($pages ?? 0) * self::PAGE_TOKENS;
 
         if ($limit === null || $pages === 1 || $tokens <= $limit) {
             return 1;
@@ -83,7 +88,7 @@ class PdfSplitter
             return [$pdf];
         }
 
-        $tokens = $countTokens($pdf) ?? $pages * self::MAX_PAGE_TOKENS;
+        $tokens = $countTokens($pdf) ?? $pages * self::PAGE_TOKENS;
         if ($tokens <= $limit) {
             return [$pdf];
         }

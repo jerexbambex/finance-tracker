@@ -3,6 +3,7 @@
 use Anthropic\Messages\Message;
 use App\Jobs\ExtractPdfStatement;
 use App\Models\AiUsageRecord;
+use App\Models\StatementExtraction;
 use App\Models\StatementRead;
 use App\Models\User;
 use App\Services\AiUsage;
@@ -114,27 +115,35 @@ test('a long statement is reserved at the price of its parts', function (int $pa
 test('a long statement is cut into whole pages that each stay under the limit', function () {
     $parts = fakeSplitter(40)->split(HAIKU, '1-40', tokensPerPage(fn () => 4500));
 
-    expect($parts)->toBe(['1-14', '15-28', '29-40']);
+    expect($parts)->toBe(['1-20', '21-40']);
 });
 
 test('a part that is still too long because its pages are denser is cut again', function () {
-    // 100,000 tokens, but 72,000 of them on the last 12 pages.
+    // 118,000 tokens, but 90,000 of them on the last 12 pages.
     $tokens = tokensPerPage(fn ($page) => $page <= 28 ? 1000 : 7500);
     $parts = fakeSplitter(40)->split(HAIKU, '1-40', $tokens);
 
     expect(implode(',', $parts))->toStartWith('1-')->toEndWith('-40')
-        ->and(max(array_map($tokens, $parts)))->toBeLessThanOrEqual(80_000)
+        ->and(max(array_map($tokens, $parts)))->toBeLessThanOrEqual(95_000)
         ->and(array_sum(array_map(tokensPerPage(fn () => 1), $parts)))->toBe(40);
 });
 
-test('pages are assumed dense when their tokens cannot be counted', function () {
-    expect(fakeSplitter(20)->split(HAIKU, '1-20', fn () => null))->toBe(['1-10', '11-20']);
+test('pages are assumed full when their tokens cannot be counted', function (int $pages, array $parts) {
+    expect(fakeSplitter($pages)->split(HAIKU, "1-{$pages}", fn () => null))->toBe($parts);
+})->with([
+    'too long' => [40, ['1-20', '21-40']],
+    'short enough even if every page is full' => [20, ['1-20']],
+]);
+
+test('a short statement of very dense pages is still counted, and cut', function () {
+    expect(fakeSplitter(20)->split(HAIKU, '1-20', tokensPerPage(fn () => 6000)))->toBe(['1-10', '11-20']);
 });
 
 test('a statement is read whole when cutting it would not help or cannot be done', function (PdfSplitter $splitter, string $model, int $perPage) {
     expect($splitter->split($model, '1-40', tokensPerPage(fn () => $perPage)))->toBe(['1-40']);
 })->with([
     'short enough' => [fn () => fakeSplitter(40), HAIKU, 1500],
+    'just under the long-prompt price' => [fn () => fakeSplitter(40), HAIKU, 2250],
     'no long-prompt price' => [fn () => fakeSplitter(40), SONNET, 4500],
     'qpdf is not installed' => [fn () => fakeSplitter(40, qpdf: null), HAIKU, 4500],
 ]);
@@ -150,8 +159,9 @@ test('a PDF qpdf cannot cut is read whole, and reported', function () {
 
 test('the number of parts is known before the read, to price it', function () {
     expect(fakeSplitter(40)->parts(HAIKU, 40, 150_000))->toBe(2)
-        ->and(fakeSplitter(40)->parts(HAIKU, 40, 60_000))->toBe(1)
-        ->and(fakeSplitter(40)->parts(HAIKU, 40, null))->toBe(4)
+        ->and(fakeSplitter(40)->parts(HAIKU, 40, 90_000))->toBe(1)
+        ->and(fakeSplitter(40)->parts(HAIKU, 40, null))->toBe(2)
+        ->and(fakeSplitter(20)->parts(HAIKU, 20, null))->toBe(1)
         ->and(fakeSplitter(40)->parts(HAIKU, 1, 150_000))->toBe(1)
         ->and(fakeSplitter(40)->parts(SONNET, 40, 150_000))->toBe(1)
         ->and(fakeSplitter(40, qpdf: null)->parts(HAIKU, 40, 150_000))->toBe(1);
@@ -160,7 +170,7 @@ test('the number of parts is known before the read, to price it', function () {
 test('qpdf cuts a real PDF into its pages, in order', function () {
     Exceptions::fake();
     $dompdf = new Dompdf;
-    $dompdf->loadHtml(implode('<div style="page-break-after: always"></div>', array_map(fn ($n) => "<p>Page number {$n}</p>", range(1, 12))));
+    $dompdf->loadHtml(implode('<div style="page-break-after: always"></div>', array_map(fn ($n) => "<p>Page number {$n}</p>", range(1, 24))));
     $dompdf->render();
 
     $parts = (new PdfSplitter)->split(HAIKU, $dompdf->output(), fn () => null);
@@ -169,8 +179,8 @@ test('qpdf cuts a real PDF into its pages, in order', function () {
 
     $text = array_map(fn ($part) => array_map(fn ($page) => trim($page->getText()), (new Parser)->parseContent($part)->getPages()), $parts);
     expect($text)->toBe([
-        array_map(fn ($n) => "Page number {$n}", range(1, 6)),
-        array_map(fn ($n) => "Page number {$n}", range(7, 12)),
+        array_map(fn ($n) => "Page number {$n}", range(1, 12)),
+        array_map(fn ($n) => "Page number {$n}", range(13, 24)),
     ]);
 })->skip(fn () => Qpdf::find() === null, 'qpdf is not installed');
 
@@ -241,6 +251,29 @@ test('a fallback read that fails leaves the first one standing, and is still cos
     expect($result['model'])->toBe(HAIKU)
         ->and($result['reconciles'])->toBeFalse()
         ->and(array_column($result['reads'], 'model'))->toBe([HAIKU, SONNET]);
+});
+
+test('when the API fails on the fallback read, the first one stands and is charged', function () {
+    Exceptions::fake();
+    $extractor = longStatementExtractor(['a', 'b']);
+    $extractor->shouldReceive('request')->times(3)->andReturnUsing(function (array $params) {
+        static $calls = 0;
+
+        return match (++$calls) {
+            1 => statementMessage([['2026-10-01', 'Salary', 5000]], opening: 0),
+            2 => statementMessage([['2026-10-30', 'Airtime', -100]], closing: 4000),
+            default => throw new RuntimeException('overloaded'),
+        };
+    });
+
+    $read = runRead($extractor)->fresh();
+    $stored = StatementExtraction::sole();
+
+    expect($read->status)->toBe(StatementRead::DONE)
+        ->and(AiUsageRecord::pluck('cost_micros')->all())->toBe([16_000, 16_000])
+        ->and($stored->rows)->toHaveCount(3)
+        ->and($stored->reconciles)->toBeFalse();
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'overloaded');
 });
 
 test('a statement with no transactions in any part says so', function () {

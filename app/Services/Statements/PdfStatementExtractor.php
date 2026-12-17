@@ -98,9 +98,15 @@ class PdfStatementExtractor
         if ($result['reconciles'] === false && $fallback !== '' && $fallback !== $result['model']) {
             try {
                 $second = $this->readWith($fallback, $pdf, $categories);
-            } catch (UnreadableStatement $e) {
-                // The first read stands, but this one was paid for too.
-                $second = ['reads' => $e->reads] + $result;
+            } catch (Throwable $e) {
+                // The first read was paid for, so it stands, and the user is told it
+                // doesn't add up. This one was paid for too if Claude answered; an
+                // API error isn't billed.
+                $answered = $e instanceof UnreadableStatement;
+                if (! $answered) {
+                    report($e);
+                }
+                $second = ['reads' => $answered ? $e->reads : []] + $result;
             }
 
             return self::withReads($second, [...$result['reads'], ...$second['reads']]);
