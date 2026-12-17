@@ -21,6 +21,9 @@ use Throwable;
  *
  * If the statement prints an opening and closing balance, the transactions
  * are checked against them, so the user is told when rows may be missing.
+ *
+ * A long statement is read in parts, one after the other (see PdfSplitter),
+ * and put back together before that check.
  */
 class PdfStatementExtractor
 {
@@ -47,6 +50,11 @@ class PdfStatementExtractor
      * drift over a long statement before calling the totals a mismatch.
      */
     private const RECONCILE_TOLERANCE = 0.05;
+
+    /** Rows from the part before that the next part is shown, to carry on from. */
+    private const CARRIED_ROWS = 3;
+
+    public function __construct(private PdfSplitter $splitter = new PdfSplitter) {}
 
     /**
      * Input tokens the PDF will take, from Anthropic's token counting endpoint,
@@ -75,7 +83,7 @@ class PdfStatementExtractor
 
     /**
      * @param  array{expense?: list<string>, income?: list<string>}  $categories  the user's category names, to suggest one per row
-     * @return array{rows: list<list<string>>, reconciles: ?bool, opening_balance: ?float, currency: ?string, model: string, input_tokens: int, output_tokens: int}
+     * @return array{rows: list<list<string>>, reconciles: ?bool, opening_balance: ?float, currency: ?string, model: string, input_tokens: int, output_tokens: int, reads: list<array{model: string, input_tokens: int, output_tokens: int}>}
      *
      * @throws UnreadableStatement
      */
@@ -83,21 +91,19 @@ class PdfStatementExtractor
     {
         // A cheap, fast model reads the statement. If its transactions don't
         // add up to the statement's own balances, a stronger model reads it
-        // again; both reads are listed in 'reads' so each is costed.
+        // again; every call made is listed in 'reads' so each is costed.
         $result = $this->readWith((string) config('services.anthropic.statement_model'), $pdf, $categories);
         $fallback = (string) config('services.anthropic.statement_fallback_model');
 
         if ($result['reconciles'] === false && $fallback !== '' && $fallback !== $result['model']) {
             try {
                 $second = $this->readWith($fallback, $pdf, $categories);
-            } catch (UnreadableStatement) {
-                return $result;
+            } catch (UnreadableStatement $e) {
+                // The first read stands, but this one was paid for too.
+                $second = ['reads' => $e->reads] + $result;
             }
-            $second['reads'] = [...$result['reads'], ...$second['reads']];
-            $second['input_tokens'] += $result['input_tokens'];
-            $second['output_tokens'] += $result['output_tokens'];
 
-            return $second;
+            return self::withReads($second, [...$result['reads'], ...$second['reads']]);
         }
 
         return $result;
@@ -111,29 +117,113 @@ class PdfStatementExtractor
     {
         $expense = array_values(array_unique($categories['expense'] ?? []));
         $income = array_values(array_unique($categories['income'] ?? []));
-        $instruction = 'List the transactions in this statement.';
+        $categoryList = '';
         if ($expense !== [] || $income !== []) {
-            $instruction .= "\n\nThe user's spending categories: ".implode('; ', $expense)
+            $categoryList = "\n\nThe user's spending categories: ".implode('; ', $expense)
                 ."\nThe user's income categories: ".implode('; ', $income);
         }
 
-        $message = $this->request([
-            'model' => $model,
-            'maxTokens' => 64000,
-            'system' => self::SYSTEM,
-            'messages' => [[
-                'role' => 'user',
-                'content' => [
-                    ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => base64_encode($pdf)]],
-                    ['type' => 'text', 'text' => $instruction],
-                ],
-            ]],
-            'outputConfig' => [
-                'effort' => 'medium',
-                'format' => ['type' => 'json_schema', 'schema' => self::schema(array_values(array_unique([...$expense, ...$income])))],
-            ],
-        ]);
+        $format = ['type' => 'json_schema', 'schema' => self::schema(array_values(array_unique([...$expense, ...$income])))];
 
+        $parts = $this->splitter->split($model, $pdf, fn (string $part) => $this->countTokens($part));
+        $data = ['transactions' => [], 'opening_balance' => null, 'closing_balance' => null, 'currency' => null];
+        $reads = [];
+        try {
+            foreach ($parts as $i => $part) {
+                $message = $this->request([
+                    'model' => $model,
+                    'maxTokens' => 64000,
+                    'system' => self::SYSTEM,
+                    'messages' => [[
+                        'role' => 'user',
+                        'content' => [
+                            ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => base64_encode($part)]],
+                            ['type' => 'text', 'text' => 'List the transactions in this statement.'.self::partNote($i + 1, count($parts), $data).$categoryList],
+                        ],
+                    ]],
+                    'outputConfig' => ['effort' => 'medium', 'format' => $format],
+                ]);
+                $reads[] = ['model' => (string) $message->model, 'input_tokens' => $message->usage->inputTokens, 'output_tokens' => $message->usage->outputTokens];
+
+                $read = $this->decode($message);
+                array_push($data['transactions'], ...$read['transactions']);
+                $data['opening_balance'] ??= $read['opening_balance'] ?? null;
+                $data['closing_balance'] = $read['closing_balance'] ?? $data['closing_balance'];
+                $data['currency'] ??= $read['currency'] ?? null;
+            }
+            if ($data['transactions'] === []) {
+                throw new UnreadableStatement('No transactions were found in this PDF. Is it a bank statement?');
+            }
+        } catch (UnreadableStatement $e) {
+            throw $e->withReads($reads);
+        } catch (Throwable $e) {
+            if ($reads === []) {
+                throw $e;
+            }
+            // The API failed part way: the parts already read were paid for.
+            report($e);
+            throw (new UnreadableStatement('We couldn’t read this PDF just now. Please try again in a few minutes.'))->withReads($reads);
+        }
+
+        return self::withReads([
+            'rows' => $this->toRows($data['transactions'], $expense, $income),
+            'reconciles' => $this->reconciles($data),
+            'opening_balance' => is_numeric($data['opening_balance']) ? (float) $data['opening_balance'] : null,
+            'currency' => is_string($data['currency']) ? strtoupper($data['currency']) : null,
+            'model' => end($reads)['model'],
+        ], $reads);
+    }
+
+    /**
+     * Adds the model calls behind a result to it, so what statement reading
+     * costs can be totalled.
+     *
+     * @param  list<array{model: string, input_tokens: int, output_tokens: int}>  $reads
+     */
+    private static function withReads(array $result, array $reads): array
+    {
+        return [
+            'input_tokens' => array_sum(array_column($reads, 'input_tokens')),
+            'output_tokens' => array_sum(array_column($reads, 'output_tokens')),
+            'reads' => $reads,
+        ] + $result;
+    }
+
+    /**
+     * What a part of a long statement needs to know that its own pages don't
+     * say. The period and the year are often printed on the first page only.
+     *
+     * @param  array{transactions: list<array<string, mixed>>, currency: ?string}  $before  what the parts before it gave
+     */
+    private static function partNote(int $part, int $parts, array $before): string
+    {
+        if ($parts === 1) {
+            return '';
+        }
+
+        $note = "\n\nThe statement is long, so it is read in {$parts} parts and these pages are part {$part}. List only the transactions on these pages; there may be none."
+            .' Give the opening and closing balance only where these pages print them for the whole statement, otherwise null: a balance brought or carried forward and the running balance are neither.';
+
+        $rows = $before['transactions'];
+        if ($rows === []) {
+            return $note;
+        }
+
+        $note .= "\n\nThe parts before this one run from {$rows[0]['date']} to ".end($rows)['date'].($before['currency'] ? " in {$before['currency']}" : '').' and end with:';
+        foreach (array_slice($rows, -self::CARRIED_ROWS) as $row) {
+            $note .= "\n- {$row['date']} | {$row['description']} | {$row['direction']} | {$row['amount']}";
+        }
+
+        return $note."\nUse them to tell the year, and whether the day or the month comes first. They are already listed: if these pages start with the rest of the last one, leave it out.";
+    }
+
+    /**
+     * @return array{transactions: list<array<string, mixed>>, opening_balance?: mixed, closing_balance?: mixed, currency?: mixed}
+     *
+     * @throws UnreadableStatement
+     */
+    private function decode(Message|BetaMessage $message): array
+    {
         if ($message->stopReason === 'refusal') {
             throw new UnreadableStatement('This PDF could not be read. Try a CSV or Excel export from your bank instead.');
         }
@@ -151,21 +241,8 @@ class PdfStatementExtractor
         if (! is_array($data) || ! is_array($data['transactions'] ?? null)) {
             throw new UnreadableStatement('This PDF could not be read. Try again, or use a CSV or Excel export from your bank.');
         }
-        if ($data['transactions'] === []) {
-            throw new UnreadableStatement('No transactions were found in this PDF. Is it a bank statement?');
-        }
 
-        return [
-            'rows' => $this->toRows($data['transactions'], $expense, $income),
-            'reconciles' => $this->reconciles($data),
-            'opening_balance' => is_numeric($data['opening_balance'] ?? null) ? (float) $data['opening_balance'] : null,
-            'currency' => is_string($data['currency'] ?? null) ? strtoupper($data['currency']) : null,
-            // Kept with the result, so spend on statement reading can be totalled.
-            'model' => (string) $message->model,
-            'input_tokens' => $message->usage->inputTokens,
-            'output_tokens' => $message->usage->outputTokens,
-            'reads' => [['model' => (string) $message->model, 'input_tokens' => $message->usage->inputTokens, 'output_tokens' => $message->usage->outputTokens]],
-        ];
+        return $data;
     }
 
     /**
@@ -226,7 +303,7 @@ class PdfStatementExtractor
      *
      * @param  array<string, mixed>  $params
      */
-    private function request(array $params): Message|BetaMessage
+    protected function request(array $params): Message|BetaMessage
     {
         if (config('services.anthropic.driver') === 'bedrock') {
             // Bedrock model ids carry a prefix, and Bedrock has no server-side fallback.

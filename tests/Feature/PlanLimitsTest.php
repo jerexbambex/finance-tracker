@@ -173,7 +173,7 @@ test('CSV imports are never limited', function () {
 test('costs use the model price, and an unknown model the dearest one', function () {
     $usage = app(AiUsage::class);
 
-    expect($usage->costMicros('claude-haiku-5-5', 1_000_000, 0))->toBe(100_000)
+    expect($usage->costMicros('claude-haiku-5-5', 100_000, 0))->toBe(10_000)
         ->and($usage->costMicros('anthropic.claude-opus-5-5', 1_000_000, 0))->toBe(4_000_000)
         ->and($usage->costMicros('claude-new-model', 0, 1_000_000))->toBe(20_000_000);
 });

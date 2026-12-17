@@ -33,6 +33,10 @@ jobs:
         with:
           node-version: '22'
 
+      # Splits long PDF statements; its tests are skipped without it.
+      - name: Install qpdf
+        run: sudo apt-get update && sudo apt-get install -y qpdf
+
       - name: Install Node Dependencies
         run: npm i
 

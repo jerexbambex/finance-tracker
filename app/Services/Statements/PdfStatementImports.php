@@ -36,6 +36,7 @@ class PdfStatementImports
         private AiUsage $usage,
         private PageCounter $pages,
         private PdfStatementExtractor $extractor,
+        private PdfSplitter $splitter,
     ) {}
 
     /** New PDFs a user can have read per day. Each read is a paid API call. */
@@ -90,7 +91,10 @@ class PdfStatementImports
         // Plan limits: pages are counted locally and tokens with Anthropic's free
         // counting endpoint, so a refused read costs nothing.
         try {
-            $read = $this->usage->reserve($user, $this->pages->count($pdf), $this->extractor->countTokens($pdf));
+            $pages = $this->pages->count($pdf);
+            $tokens = $this->extractor->countTokens($pdf);
+            $parts = $this->splitter->parts((string) config('services.anthropic.statement_model'), $pages, $tokens);
+            $read = $this->usage->reserve($user, $pages, $tokens, $parts);
         } catch (UnreadableStatement $e) {
             Cache::forget($key);
 

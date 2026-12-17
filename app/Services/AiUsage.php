@@ -73,7 +73,8 @@ class AiUsage
     /**
      * Millionths of a US dollar. $inputTokens is the total, including any
      * tokens read from or written to the prompt cache, which are priced at
-     * their own rates so users are charged what we actually pay.
+     * their own rates so users are charged what we actually pay. For one
+     * request: adding several up first can cross a long-prompt price none did.
      */
     public function costMicros(string $model, int $inputTokens, int $outputTokens, int $cacheReadTokens = 0, int $cacheWriteTokens = 0): int
     {
@@ -81,6 +82,12 @@ class AiUsage
         $bare = preg_replace('/^anthropic\./', '', $model);
         // Unknown model (a new fallback, say): cost it at the dearest known rate.
         [$in, $out] = $prices[$bare] ?? collect($prices)->sortByDesc(fn ($p) => $p[1])->first() ?? [0, 0];
+
+        // Over the model's prompt size, every token of the request costs more.
+        $long = config('services.anthropic.long_prompt_prices', [])[$bare] ?? null;
+        if ($long !== null && $inputTokens > $long[0]) {
+            [, $in, $out] = $long;
+        }
 
         $uncached = max(0, $inputTokens - $cacheReadTokens - $cacheWriteTokens);
 
@@ -90,19 +97,20 @@ class AiUsage
     // ── PDF statements ───────────────────────────────────────────────────────
 
     /**
-     * Checks every limit and reserves the read, atomically per user.
+     * Checks every limit and reserves the read, atomically per user. $parts
+     * is how many requests it will be read in (PdfSplitter), each priced alone.
      *
      * @throws UnreadableStatement with a reason the page can offer an upgrade for
      */
-    public function reserve(User $user, ?int $pages, ?int $countedTokens): StatementRead
+    public function reserve(User $user, ?int $pages, ?int $countedTokens, int $parts = 1): StatementRead
     {
-        return Cache::lock("statement-reads:{$user->id}", 10)->block(5, function () use ($user, $pages, $countedTokens) {
+        return Cache::lock("statement-reads:{$user->id}", 10)->block(5, function () use ($user, $pages, $countedTokens, $parts) {
             $plan = $user->plan();
             $model = (string) config('services.anthropic.statement_model');
             $inputTokens = $countedTokens
                 ?? ($pages ?? $plan->max_pages_per_statement ?? self::UNKNOWN_SIZE_PAGES) * self::TOKENS_PER_PAGE_ESTIMATE;
             $outputTokens = (int) ceil($inputTokens * self::OUTPUT_ESTIMATE_RATIO);
-            $estimate = $this->costMicros($model, $inputTokens, $outputTokens);
+            $estimate = $parts * $this->costMicros($model, (int) ceil($inputTokens / $parts), (int) ceil($outputTokens / $parts));
 
             $this->authorizeRead($user, $plan, $pages, $estimate);
 
@@ -119,29 +127,39 @@ class AiUsage
     }
 
     /**
-     * The read finished: record each model call it made (a fallback re-read
-     * makes two) and replace the reservation's estimate with the totals.
+     * The read finished: record each model call it made (one per part, and a
+     * fallback re-read) and replace the reservation's estimate with the totals.
      *
      * @param  list<array{model: string, input_tokens: int, output_tokens: int}>  $calls
      */
     public function settle(StatementRead $read, array $calls): void
     {
+        $this->close($read, StatementRead::DONE, $calls);
+    }
+
+    /**
+     * Claude was paid but returned nothing usable: counts toward spend, not
+     * reads. At the estimate when the calls made aren't known.
+     *
+     * @param  list<array{model: string, input_tokens: int, output_tokens: int}>  $calls
+     */
+    public function charge(StatementRead $read, array $calls = []): void
+    {
+        $this->close($read, StatementRead::FAILED, $calls ?: [$read->only(['model', 'input_tokens', 'output_tokens'])]);
+    }
+
+    /** @param  list<array{model: string, input_tokens: int, output_tokens: int}>  $calls */
+    private function close(StatementRead $read, string $status, array $calls): void
+    {
         $records = array_map(fn (array $call) => $this->record($read->user_id, AiUsageRecord::STATEMENT, $call['model'], $call['input_tokens'], $call['output_tokens']), $calls);
 
         $read->update([
-            'status' => StatementRead::DONE,
+            'status' => $status,
             'model' => end($calls)['model'] ?? $read->model,
             'input_tokens' => array_sum(array_column($calls, 'input_tokens')),
             'output_tokens' => array_sum(array_column($calls, 'output_tokens')),
             'cost_micros' => array_sum(array_map(fn ($r) => $r->cost_micros, $records)),
         ]);
-    }
-
-    /** Claude was paid but returned nothing usable: counts toward spend (at the estimate), not reads. */
-    public function charge(StatementRead $read): void
-    {
-        $this->record($read->user_id, AiUsageRecord::STATEMENT, $read->model, $read->input_tokens, $read->output_tokens);
-        $read->update(['status' => StatementRead::FAILED]);
     }
 
     /** The read never reached Claude: it costs nothing and counts for nothing. */

@@ -56,6 +56,12 @@ return [
             'claude-sonnet-5-5' => [2.00, 10.00],
             'claude-haiku-5-5' => [0.10, 0.50],
         ],
+        // Models that charge more for a whole request once its prompt (cached
+        // tokens included) is over a size: [tokens, input price, output price].
+        // Long PDF statements are read in parts to stay under it (PdfSplitter).
+        'long_prompt_prices' => [
+            'claude-haiku-5-5' => [100_000, 0.50, 2.50],
+        ],
         // Ceiling on what PDF reading can cost across all users per calendar
         // month, in US dollars; reads pause when it's reached. Empty = no ceiling.
         'monthly_budget_usd' => env('STATEMENT_AI_MONTHLY_BUDGET_USD'),
