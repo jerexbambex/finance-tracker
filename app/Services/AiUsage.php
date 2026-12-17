@@ -169,6 +169,16 @@ class AiUsage
             return "You’ve used the {$plan->chat_messages_per_month} assistant messages in your {$plan->name} plan this month.".$this->upgradeHint($plan);
         }
 
+        return $this->approvalRefusal($user);
+    }
+
+    /**
+     * Why the assistant can't carry on once the user approves or rejects a
+     * change, or null if it can. That finishes a message already counted, so
+     * only the AI allowance applies, not the plan's number of messages.
+     */
+    public function approvalRefusal(User $user): ?string
+    {
         return $this->allowanceRefusal($user, $this->costMicros((string) config('services.anthropic.chat_model'), ...self::CHAT_ESTIMATE), 'The assistant');
     }
 
@@ -178,15 +188,21 @@ class AiUsage
         return $this->allowanceRefusal($user, $this->costMicros((string) config('services.anthropic.chat_model'), ...self::INSIGHTS_ESTIMATE), 'AI insights are');
     }
 
-    public function startChatTurn(User $user): ChatTurn
+    /**
+     * Checks every limit and counts the message, atomically per user, so
+     * messages sent at once from several devices can't pass the limit together.
+     *
+     * @return ChatTurn|string the counted message, or why it can't be sent
+     */
+    public function startChatTurn(User $user): ChatTurn|string
     {
-        return ChatTurn::create(['user_id' => $user->id]);
+        return Cache::lock("chat-turns:{$user->id}", 10)->block(5, fn () => $this->chatRefusal($user) ?? ChatTurn::create(['user_id' => $user->id]));
     }
 
-    /** The latest message failed: it no longer counts toward the plan's messages. */
-    public function refundChatTurn(User $user): void
+    /** The message this run was answering failed: it no longer counts toward the plan's messages. */
+    public function refundChatTurn(string $runId): void
     {
-        ChatTurn::where('user_id', $user->id)->where('created_at', '>=', now()->subHour())->latest()->first()?->delete();
+        ChatTurn::where('run_id', $runId)->delete();
     }
 
     public function chatMessagesThisMonth(User $user): int

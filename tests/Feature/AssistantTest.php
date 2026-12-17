@@ -295,14 +295,19 @@ test('new chats are titled without an extra model call', function () {
 
 test('a message that fails is given back, but what it cost still counts', function () {
     $usage = app(AiUsage::class);
-    $usage->startChatTurn($this->user);
+    $run = (string) Str::uuid7();
+    $usage->startChatTurn($this->user)->update(['run_id' => $run]);
     $usage->record($this->user, 'assistant', 'claude-haiku-5-5', 1000, 100);
     $thread = new Thread('web', AssistantChats::channel($this->user), (string) Str::uuid7(), directMessage: true, bot: 'assistant');
 
-    event(new WebTurnFinished($thread, 'run-1', RunStatus::Completed));
+    event(new WebTurnFinished($thread, $run, RunStatus::Completed));
     expect($usage->chatMessagesThisMonth($this->user))->toBe(1);
 
-    event(new WebTurnFinished($thread, 'run-1', RunStatus::Failed));
+    // Another run failing is none of this message's business.
+    event(new WebTurnFinished($thread, (string) Str::uuid7(), RunStatus::Failed));
+    expect($usage->chatMessagesThisMonth($this->user))->toBe(1);
+
+    event(new WebTurnFinished($thread, $run, RunStatus::Failed));
     expect($usage->chatMessagesThisMonth($this->user))->toBe(0)
         ->and($usage->spentThisMonth($this->user))->toBeGreaterThan(0);
 });
