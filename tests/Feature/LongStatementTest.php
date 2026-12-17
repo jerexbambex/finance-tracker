@@ -8,13 +8,13 @@ use App\Models\User;
 use App\Services\AiUsage;
 use App\Services\Statements\PdfSplitter;
 use App\Services\Statements\PdfStatementExtractor;
+use App\Services\Statements\Qpdf;
 use App\Services\Statements\UnreadableStatement;
 use Dompdf\Dompdf;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Mockery\MockInterface;
 use Smalot\PdfParser\Parser;
-use Symfony\Component\Process\ExecutableFinder;
 
 /*
  * Haiku charges five times as much for a whole request once its prompt is
@@ -158,18 +158,21 @@ test('the number of parts is known before the read, to price it', function () {
 });
 
 test('qpdf cuts a real PDF into its pages, in order', function () {
+    Exceptions::fake();
     $dompdf = new Dompdf;
     $dompdf->loadHtml(implode('<div style="page-break-after: always"></div>', array_map(fn ($n) => "<p>Page number {$n}</p>", range(1, 12))));
     $dompdf->render();
 
     $parts = (new PdfSplitter)->split(HAIKU, $dompdf->output(), fn () => null);
+    // Not cutting isn't an error to the user, so say here what went wrong.
+    expect(array_map(fn ($e) => $e->getMessage(), Exceptions::reported()))->toBe([]);
 
     $text = array_map(fn ($part) => array_map(fn ($page) => trim($page->getText()), (new Parser)->parseContent($part)->getPages()), $parts);
     expect($text)->toBe([
         array_map(fn ($n) => "Page number {$n}", range(1, 6)),
         array_map(fn ($n) => "Page number {$n}", range(7, 12)),
     ]);
-})->skip(fn () => (new ExecutableFinder)->find('qpdf') === null, 'qpdf is not installed');
+})->skip(fn () => Qpdf::find() === null, 'qpdf is not installed');
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 

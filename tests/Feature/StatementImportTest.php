@@ -9,7 +9,9 @@ use App\Models\Transaction;
 use App\Services\CsvTransactionParser;
 use App\Services\Statements\PdfStatementExtractor;
 use App\Services\Statements\PdfStatementImports;
+use App\Services\Statements\Qpdf;
 use App\Services\Statements\UnreadableStatement;
+use Dompdf\Dompdf;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -308,6 +310,27 @@ test('a password-protected PDF asks for its password when it cannot be opened', 
     expect($response->json('errors.password.0'))->toBeIn(['password_required', null]);
     Queue::assertNothingPushed();
 });
+
+test('a password-protected PDF is read once its password is given', function () {
+    Queue::fake();
+    $account = statementAccount();
+    $dompdf = new Dompdf;
+    $dompdf->loadHtml('<p>Statement</p>');
+    $dompdf->render();
+    $dompdf->getCanvas()->get_cpdf()->setEncryption('1234', 'owner');
+    $pdf = $dompdf->output();
+    $preview = fn (string $password) => $this->actingAs($account->user)->post(
+        route('import.preview'),
+        ['file' => UploadedFile::fake()->createWithContent('statement.pdf', $pdf), 'password' => $password],
+        ['Accept' => 'application/json'],
+    );
+
+    $preview('0000')->assertUnprocessable()->assertJsonPath('errors.password.0', 'password_incorrect');
+    Queue::assertNothingPushed();
+
+    $preview('1234')->assertStatus(202);
+    Queue::assertPushed(ExtractPdfStatement::class, fn ($job) => ! str_contains(Storage::disk('local')->get($job->path), '/Encrypt'));
+})->skip(fn () => Qpdf::find() === null, 'qpdf is not installed');
 
 // ── The extractor's output ──────────────────────────────────────────────────
 

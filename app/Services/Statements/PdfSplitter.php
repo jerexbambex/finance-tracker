@@ -4,7 +4,6 @@ namespace App\Services\Statements;
 
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
-use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -61,18 +60,13 @@ class PdfSplitter
             return [$pdf];
         }
 
-        $file = tempnam(sys_get_temp_dir(), 'stmt');
         try {
-            file_put_contents($file, $pdf);
-
-            return $this->cut($file, 1, $this->pageCount($file), $pdf, $limit, $countTokens);
+            return Qpdf::onCopy($pdf, fn (string $file) => $this->cut($file, 1, $this->pageCount($file), $pdf, $limit, $countTokens));
         } catch (Throwable $e) {
             // A PDF qpdf can't cut can still be read whole.
             report($e);
 
             return [$pdf];
-        } finally {
-            @unlink($file);
         }
     }
 
@@ -115,7 +109,7 @@ class PdfSplitter
 
     protected function qpdf(): ?string
     {
-        return (new ExecutableFinder)->find('qpdf');
+        return Qpdf::find();
     }
 
     protected function pageCount(string $file): int
@@ -126,14 +120,10 @@ class PdfSplitter
     /** The given pages of $file as a PDF of their own. */
     protected function pages(string $file, int $from, int $to): string
     {
-        $out = "{$file}.{$from}-{$to}";
-        try {
-            $this->run([$file, '--pages', '.', "{$from}-{$to}", '--', $out]);
+        $out = dirname($file)."/{$from}-{$to}.pdf";
+        $this->run([$file, '--pages', '.', "{$from}-{$to}", '--', $out]);
 
-            return (string) file_get_contents($out);
-        } finally {
-            @unlink($out);
-        }
+        return (string) file_get_contents($out);
     }
 
     /** @param  list<string>  $arguments */
