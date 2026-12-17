@@ -51,7 +51,7 @@ class ExtractPdfStatement implements ShouldQueue
                 return;
             }
 
-            $result = $extractor->extract($pdf, $this->categoryNames($user));
+            $result = $extractor->extract($pdf, $this->categoryNames($user), $read ? fn (array $call) => $usage->noteCall($read, $call) : null);
             if ($read) {
                 $usage->settle($read, $result['reads'] ?? [[
                     'model' => $result['model'] ?? $read->model,
@@ -80,9 +80,10 @@ class ExtractPdfStatement implements ShouldQueue
     public function failed(Throwable $e): void
     {
         Log::error('ExtractPdfStatement failed: '.$e->getMessage());
-        // API and connection errors aren't billed: give the read back.
+        // API and connection errors aren't billed, so the read is given back. But if
+        // the job was stopped part way, the calls it had finished were paid for.
         if ($this->readId && ($read = StatementRead::find($this->readId))) {
-            app(AiUsage::class)->release($read);
+            app(AiUsage::class)->abandon($read);
         }
         Storage::disk('local')->delete($this->path);
         PdfStatementImports::fail($this->userId, $this->fileHash, 'We couldn’t read this PDF just now. Please try again in a few minutes.');

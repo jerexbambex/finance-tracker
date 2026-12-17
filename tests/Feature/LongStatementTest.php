@@ -12,6 +12,7 @@ use App\Services\Statements\PdfStatementExtractor;
 use App\Services\Statements\Qpdf;
 use App\Services\Statements\UnreadableStatement;
 use Dompdf\Dompdf;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Mockery\MockInterface;
@@ -293,10 +294,16 @@ function runRead(PdfStatementExtractor $extractor): StatementRead
     $read = app(AiUsage::class)->reserve($user, 10, 120_000, 2);
     $job = new ExtractPdfStatement($user->id, 'file', 'content', 's.pdf', $read->id);
 
+    $run = new Fiber(fn () => $job->handle($extractor, app(AiUsage::class)));
+
     try {
-        $job->handle($extractor, app(AiUsage::class));
+        $run->start();
     } catch (Throwable $e) {
         $job->failed($e);
+    }
+    if (! $run->isTerminated()) {
+        // Stopped mid-call (see timeRunsOut): the worker fails a fresh copy of the job.
+        unserialize(serialize($job))->failed(new TimeoutExceededException);
     }
 
     return $read;
@@ -337,4 +344,51 @@ test('when the API fails on the first part, nothing is charged', function () {
 
     expect(runRead($extractor)->fresh())->toBeNull()
         ->and(AiUsageRecord::count())->toBe(0);
+});
+
+/** A model call during which the worker stops the job: it's never answered, and nothing after it runs. */
+function timeRunsOut(): void
+{
+    Fiber::suspend();
+}
+
+test('when the job is stopped part way, the calls it had finished are charged', function () {
+    $extractor = longStatementExtractor(['a', 'b']);
+    // Both parts are read, then time runs out during the fallback model's read.
+    $extractor->shouldReceive('request')->times(3)->andReturnUsing(function () {
+        static $calls = 0;
+
+        return match (++$calls) {
+            1 => statementMessage([['2026-10-01', 'Salary', 5000]], opening: 0),
+            2 => statementMessage([['2026-10-30', 'Airtime', -100]], closing: 4000),
+            default => timeRunsOut(),
+        };
+    });
+
+    $read = runRead($extractor)->fresh();
+
+    expect($read->status)->toBe(StatementRead::FAILED)
+        ->and($read->cost_micros)->toBe(32_000)
+        ->and($read->input_tokens)->toBe(120_000)
+        ->and(AiUsageRecord::pluck('cost_micros')->all())->toBe([16_000, 16_000])
+        ->and(app(AiUsage::class)->spentThisMonth($read->user))->toBe(32_000)
+        ->and(app(AiUsage::class)->readsThisMonth($read->user))->toBe(0);
+});
+
+test('when the job is stopped before any call finished, nothing is charged', function () {
+    $extractor = longStatementExtractor(['a']);
+    $extractor->shouldReceive('request')->once()->andReturnUsing(timeRunsOut(...));
+
+    expect(runRead($extractor)->fresh())->toBeNull()
+        ->and(AiUsageRecord::count())->toBe(0);
+});
+
+test('a read that was settled is not charged again if the job fails after it', function () {
+    $extractor = longStatementExtractor(['a']);
+    $extractor->shouldReceive('request')->once()->andReturn(statementMessage([['2026-10-01', 'Salary', 5000]]));
+    $read = runRead($extractor);
+
+    (new ExtractPdfStatement($read->user_id, 'file', 'content', 's.pdf', $read->id))->failed(new TimeoutExceededException);
+
+    expect(AiUsageRecord::sole()->cost_micros)->toBe(16_000);
 });

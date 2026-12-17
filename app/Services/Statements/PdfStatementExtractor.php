@@ -83,21 +83,22 @@ class PdfStatementExtractor
 
     /**
      * @param  array{expense?: list<string>, income?: list<string>}  $categories  the user's category names, to suggest one per row
+     * @param  (callable(array{model: string, input_tokens: int, output_tokens: int}): void)|null  $onCall  told of each model call once it's answered
      * @return array{rows: list<list<string>>, reconciles: ?bool, opening_balance: ?float, currency: ?string, model: string, input_tokens: int, output_tokens: int, reads: list<array{model: string, input_tokens: int, output_tokens: int}>}
      *
      * @throws UnreadableStatement
      */
-    public function extract(string $pdf, array $categories = []): array
+    public function extract(string $pdf, array $categories = [], ?callable $onCall = null): array
     {
         // A cheap, fast model reads the statement. If its transactions don't
         // add up to the statement's own balances, a stronger model reads it
         // again; every call made is listed in 'reads' so each is costed.
-        $result = $this->readWith((string) config('services.anthropic.statement_model'), $pdf, $categories);
+        $result = $this->readWith((string) config('services.anthropic.statement_model'), $pdf, $categories, $onCall);
         $fallback = (string) config('services.anthropic.statement_fallback_model');
 
         if ($result['reconciles'] === false && $fallback !== '' && $fallback !== $result['model']) {
             try {
-                $second = $this->readWith($fallback, $pdf, $categories);
+                $second = $this->readWith($fallback, $pdf, $categories, $onCall);
             } catch (Throwable $e) {
                 // The first read was paid for, so it stands, and the user is told it
                 // doesn't add up. This one was paid for too if Claude answered; an
@@ -117,9 +118,10 @@ class PdfStatementExtractor
 
     /**
      * @param  array{expense?: list<string>, income?: list<string>}  $categories
+     * @param  (callable(array{model: string, input_tokens: int, output_tokens: int}): void)|null  $onCall
      * @return array{rows: list<list<string>>, reconciles: ?bool, opening_balance: ?float, currency: ?string, model: string, input_tokens: int, output_tokens: int, reads: list<array{model: string, input_tokens: int, output_tokens: int}>}
      */
-    protected function readWith(string $model, string $pdf, array $categories): array
+    protected function readWith(string $model, string $pdf, array $categories, ?callable $onCall = null): array
     {
         $expense = array_values(array_unique($categories['expense'] ?? []));
         $income = array_values(array_unique($categories['income'] ?? []));
@@ -149,7 +151,10 @@ class PdfStatementExtractor
                     ]],
                     'outputConfig' => ['effort' => 'medium', 'format' => $format],
                 ]);
-                $reads[] = ['model' => (string) $message->model, 'input_tokens' => $message->usage->inputTokens, 'output_tokens' => $message->usage->outputTokens];
+                $reads[] = $call = ['model' => (string) $message->model, 'input_tokens' => $message->usage->inputTokens, 'output_tokens' => $message->usage->outputTokens];
+                if ($onCall) {
+                    $onCall($call);
+                }
 
                 $read = $this->decode($message);
                 array_push($data['transactions'], ...$read['transactions']);

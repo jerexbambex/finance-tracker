@@ -235,8 +235,8 @@ test('a read that does not add up is read again by the fallback model, and both 
     ];
 
     $extractor = Mockery::mock(PdfStatementExtractor::class)->makePartial()->shouldAllowMockingProtectedMethods();
-    $extractor->shouldReceive('readWith')->with('claude-haiku-5-5', Mockery::any(), Mockery::any())->once()->andReturn($read('claude-haiku-5-5', false));
-    $extractor->shouldReceive('readWith')->with('claude-sonnet-5-5', Mockery::any(), Mockery::any())->once()->andReturn($read('claude-sonnet-5-5', true));
+    $extractor->shouldReceive('readWith')->with('claude-haiku-5-5', Mockery::any(), Mockery::any(), Mockery::any())->once()->andReturn($read('claude-haiku-5-5', false));
+    $extractor->shouldReceive('readWith')->with('claude-sonnet-5-5', Mockery::any(), Mockery::any(), Mockery::any())->once()->andReturn($read('claude-sonnet-5-5', true));
 
     $result = $extractor->extract('%PDF');
     expect($result['model'])->toBe('claude-sonnet-5-5')

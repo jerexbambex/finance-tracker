@@ -163,12 +163,42 @@ class AiUsage
             'output_tokens' => array_sum(array_column($calls, 'output_tokens')),
             'cost_micros' => array_sum(array_map(fn ($r) => $r->cost_micros, $records)),
         ]);
+        Cache::forget(self::callsKey($read));
     }
 
     /** The read never reached Claude: it costs nothing and counts for nothing. */
     public function release(StatementRead $read): void
     {
         $read->delete();
+    }
+
+    /**
+     * Notes a model call of a running read as soon as it's answered. The job
+     * can be stopped at any moment (its time limit, a deploy), and then this
+     * is all that's known of what was paid for: see abandon().
+     *
+     * @param  array{model: string, input_tokens: int, output_tokens: int}  $call
+     */
+    public function noteCall(StatementRead $read, array $call): void
+    {
+        Cache::put(self::callsKey($read), [...Cache::get(self::callsKey($read), []), $call], now()->addDay());
+    }
+
+    /**
+     * The job stopped without settling the read: charges the calls it had
+     * noted, or gives the read back if there were none. A call cut off before
+     * its answer was complete isn't charged, as its cost isn't known.
+     */
+    public function abandon(StatementRead $read): void
+    {
+        $calls = $read->status === StatementRead::PENDING ? Cache::get(self::callsKey($read), []) : [];
+
+        $calls === [] ? $this->release($read) : $this->charge($read, $calls);
+    }
+
+    private static function callsKey(StatementRead $read): string
+    {
+        return "statement-read-calls:{$read->id}";
     }
 
     public function readsThisMonth(User $user): int
