@@ -347,9 +347,9 @@ test('when the API fails on the first part, nothing is charged', function () {
 });
 
 /** A model call during which the worker stops the job: it's never answered, and nothing after it runs. */
-function timeRunsOut(): void
+function timeRunsOut(): mixed
 {
-    Fiber::suspend();
+    return Fiber::suspend();
 }
 
 test('when the job is stopped part way, the calls it had finished are charged', function () {
