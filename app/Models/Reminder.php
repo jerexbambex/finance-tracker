@@ -75,6 +75,12 @@ class Reminder extends Model
         return $this->belongsTo(Category::class);
     }
 
+    /** The transaction recorded as this bill's payment, if any. */
+    public function payment()
+    {
+        return $this->hasOne(Transaction::class);
+    }
+
     // Due dates are whole days: compare against today's date, not "now".
     // (isPast() is true all of the due day, and Carbon 3's diffInDays() is
     // signed, which made every future reminder count as "soon".)

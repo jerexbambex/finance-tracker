@@ -31,6 +31,10 @@ class Transaction extends Model implements HasMedia
         'transaction_date',
         'notes',
         'is_recurring',
+        // The bill this pays, set by RecordBillPayment and the recurring job only.
+        'reminder_id',
+        'recurring_transaction_id',
+        'bill_due_date',
     ];
 
     public function registerMediaCollections(): void
@@ -42,6 +46,7 @@ class Transaction extends Model implements HasMedia
     protected $casts = [
         'transaction_date' => 'date',
         'is_recurring' => 'boolean',
+        'bill_due_date' => 'date',
     ];
 
     // Convert cents to dollars for display
@@ -163,6 +168,24 @@ class Transaction extends Model implements HasMedia
     public function refunds()
     {
         return $this->hasMany(self::class, 'refund_of_id')->where('type', 'refund');
+    }
+
+    /** The reminder this pays, when it is a bill's payment. */
+    public function reminder()
+    {
+        return $this->belongsTo(Reminder::class);
+    }
+
+    /** The schedule whose due date (bill_due_date) this pays. */
+    public function recurringTransaction()
+    {
+        return $this->belongsTo(RecurringTransaction::class);
+    }
+
+    /** Whether this is a bill's payment: linked to one, or recorded by a schedule before links existed. */
+    public function paysBill(): bool
+    {
+        return $this->reminder_id !== null || $this->recurring_transaction_id !== null || $this->is_recurring;
     }
 
     /** How much of this purchase has been refunded, in dollars. */

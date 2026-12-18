@@ -44,6 +44,10 @@ class TransactionResource extends JsonResource
                 'amount' => (float) $this->refundOf->amount,
                 'date' => $this->refundOf->transaction_date?->toDateString(),
             ]),
+            // The bill this pays: a reminder, or one due date of a recurring schedule.
+            'reminderId' => $this->reminder_id,
+            'recurringTransactionId' => $this->recurring_transaction_id,
+            'billDueDate' => $this->bill_due_date?->toDateString(),
             'refundedAmount' => $this->when(
                 $this->type === 'expense' && array_key_exists('refunded_cents', $this->getAttributes()),
                 fn () => (int) $this->refunded_cents / 100,

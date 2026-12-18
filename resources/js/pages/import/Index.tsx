@@ -57,8 +57,10 @@ type PreviewRow =
       category: string | null;
       /** Where the category comes from: the file's own column, or a suggestion. */
       category_source: CategorySource | null;
-      /** Already in the account; only present when an account is selected. */
+      /** Already in the account (or a skipped bill payment); only present when an account is selected. */
       duplicate?: boolean;
+      /** Looks like a bill payment already recorded in the account (same amount, within 3 days). */
+      bill_payment?: { description: string; date: string };
     }
   | { line: number; ok: false; error: string };
 
@@ -93,7 +95,7 @@ interface Preview {
   guess: { date_order_certain: boolean };
   settings: Settings;
   rows: PreviewRow[];
-  summary: { total: number; valid: number; invalid: number; duplicates: number };
+  summary: { total: number; valid: number; invalid: number; duplicates: number; bill_payments: number };
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -153,6 +155,7 @@ function toFormData(
   addOpeningBalance = false,
   adjustBalance = false,
   moveOpening = false,
+  importBillPayments = false,
 ): FormData {
   const form = new FormData();
   form.append('file', file);
@@ -160,6 +163,7 @@ function toFormData(
   if (addOpeningBalance) form.append('add_opening_balance', '1');
   if (adjustBalance) form.append('adjust_balance', '1');
   if (moveOpening) form.append('move_opening', '1');
+  if (importBillPayments) form.append('import_bill_payments', '1');
   if (accountId) form.append('account_id', accountId);
   if (password) form.append('password', password);
   if (settings) {
@@ -197,6 +201,8 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
   const [adjustBalance, setAdjustBalance] = useState(false);
   // On by default: left off, rows already counted in the opening balance are counted again.
   const [moveOpening, setMoveOpening] = useState(true);
+  /** Rows that look like bills already recorded are skipped unless the user asks for them. */
+  const [importBillPayments, setImportBillPayments] = useState(false);
   const requestId = useRef(0);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Set by "Try again": the next preview asks the server to forget a failed PDF read. */
@@ -213,7 +219,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
       const retry = retryNext.current;
       retryNext.current = false;
       axios
-        .post<Preview | { status: 'processing' }>('/import/transactions/preview', toFormData(file, accountId, settings, password, retry))
+        .post<Preview | { status: 'processing' }>('/import/transactions/preview', toFormData(file, accountId, settings, password, retry, false, false, false, importBillPayments))
         .then(({ data }) => {
           if (id !== requestId.current) return;
           setError(null);
@@ -258,7 +264,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
       clearTimeout(timer);
       if (pollTimer.current) clearTimeout(pollTimer.current);
     };
-  }, [file, accountId, settings, password, poll]);
+  }, [file, accountId, settings, password, poll, importBillPayments]);
 
   const chooseFile = (next: File | null) => {
     setFile(next);
@@ -273,6 +279,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
     setAddOpeningBalance(true);
     setAdjustBalance(false);
     setMoveOpening(true);
+    setImportBillPayments(false);
   };
 
   // The opening balance and gap differ per account: choices made for another account don't carry over.
@@ -281,6 +288,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
     setAddOpeningBalance(true);
     setAdjustBalance(false);
     setMoveOpening(true);
+    setImportBillPayments(false);
   };
 
   const setMapping = (field: Field, value: string) =>
@@ -289,7 +297,7 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
   const handleImport = () => {
     if (!file || !settings || !preview) return;
     if (settings.has_header && preview.source !== 'pdf') save(preview.columns, settings);
-    router.post('/import/transactions', toFormData(file, accountId, settings, password, false, addingOpening, adjusting, movingOpening), {
+    router.post('/import/transactions', toFormData(file, accountId, settings, password, false, addingOpening, adjusting, movingOpening, importBillPayments), {
       forceFormData: true,
       onStart: () => setImporting(true),
       onFinish: () => setImporting(false),
@@ -745,6 +753,20 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
                 {preview.summary.duplicates > 0 && (
                   <span className="text-muted-foreground">{preview.summary.duplicates} already imported (skipped)</span>
                 )}
+                {preview.summary.bill_payments > 0 && (
+                  <span className="text-muted-foreground">
+                    {preview.summary.bill_payments} already recorded as {preview.summary.bill_payments === 1 ? 'a bill' : 'bills'}{' '}
+                    {importBillPayments ? '(importing)' : '(skipped)'}
+                    {' · '}
+                    <button
+                      type="button"
+                      onClick={() => setImportBillPayments((v) => !v)}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {importBillPayments ? 'Skip them' : 'Import them anyway'}
+                    </button>
+                  </span>
+                )}
                 {preview.summary.invalid > 0 && (
                   <span className="text-amber-600 dark:text-amber-400">{preview.summary.invalid} can&rsquo;t be read</span>
                 )}
@@ -786,8 +808,16 @@ export default function Index({ accounts, importErrors, selectedAccountId, pdfUs
                         </td>
                         <td className="px-4 py-2 max-w-[18rem] truncate">
                           {row.description}
-                          {row.duplicate && (
+                          {row.duplicate && !row.bill_payment && (
                             <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">Already imported</span>
+                          )}
+                          {row.bill_payment && (
+                            <span
+                              className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium"
+                              title={`Recorded as ${row.bill_payment.description} on ${new Date(`${row.bill_payment.date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`}
+                            >
+                              Bill already recorded
+                            </span>
                           )}
                         </td>
                         <td className="px-4 py-2">

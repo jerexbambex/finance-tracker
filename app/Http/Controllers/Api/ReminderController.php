@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Actions\Reminders\CompleteReminder;
 use App\Http\Requests\Api\Reminders\SaveReminderRequest;
 use App\Http\Resources\Api\ReminderResource;
+use App\Http\Resources\Api\TransactionResource;
 use App\Models\Reminder;
+use App\Services\Bills\BillMatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,7 +20,7 @@ class ReminderController extends ApiController
         $request->validate(['completed' => ['nullable', 'boolean'], 'status' => ['nullable', Rule::in(['overdue', 'today', 'soon', 'upcoming', 'completed'])]]);
 
         $reminders = $request->user()->reminders()
-            ->with('category')
+            ->with(['category', 'payment:id,reminder_id'])
             ->when($request->has('completed'), fn ($query) => $query->where('is_completed', $request->boolean('completed')))
             ->orderBy('due_date')
             ->get();
@@ -62,6 +64,18 @@ class ReminderController extends ApiController
         ]);
     }
 
+    /**
+     * Expenses that may already be this bill's payment, so marking it paid
+     * can record one of them (POST /transactions/{id}/bill) instead of
+     * adding the expense again.
+     */
+    public function matches(Request $request, string $reminder, BillMatcher $matcher): JsonResponse
+    {
+        $model = $request->user()->reminders()->findOrFail($reminder);
+
+        return response()->apiSuccess(TransactionResource::collection($matcher->forReminder($model))->resolve($request));
+    }
+
     public function destroy(Request $request, string $reminder): JsonResponse
     {
         $request->user()->reminders()->findOrFail($reminder)->delete();
@@ -74,6 +88,6 @@ class ReminderController extends ApiController
      */
     private function present(Reminder $reminder, Request $request): array
     {
-        return ReminderResource::make($reminder->fresh('category'))->resolve($request);
+        return ReminderResource::make($reminder->fresh(['category', 'payment:id,reminder_id']))->resolve($request);
     }
 }

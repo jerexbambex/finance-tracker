@@ -15,7 +15,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('transactions:process-recurring')->daily();
+Schedule::command('transactions:process-recurring')->daily()->withoutOverlapping();
 
 // Carry budgets into the new period. Runs daily (not only on the 1st) so a
 // missed night still recovers; the rolled_over_at stamp keeps it idempotent.

@@ -35,6 +35,8 @@ class ReminderResource extends JsonResource
                 $this->isDueSoon($today) => 'soon',
                 default => 'upcoming',
             },
+            // The transaction recorded as its payment, if any.
+            'paymentId' => $this->whenLoaded('payment', fn () => $this->payment?->id),
             'categoryId' => $this->category_id,
             'category' => $this->whenLoaded('category', fn () => $this->category ? CategoryResource::make($this->category) : null),
             'createdAt' => $this->created_at?->toIso8601String(),

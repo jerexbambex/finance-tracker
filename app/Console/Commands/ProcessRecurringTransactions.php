@@ -27,8 +27,19 @@ class ProcessRecurringTransactions extends Command
             // Atomic: created transaction (+ observer balance update) and the
             // next_due_date advance commit together, so a mid-loop failure can't
             // create the transaction without advancing the schedule (or vice versa).
-            DB::transaction(function () use ($recurring) {
-                Transaction::create([
+            $created = DB::transaction(function () use ($recurring) {
+                // Read again under a lock: a payment recorded by its owner (which
+                // moves the schedule on), or another run, may have got here first.
+                $recurring = RecurringTransaction::whereKey($recurring->id)->lockForUpdate()->with('account')->first();
+                if ($recurring === null || ! $recurring->is_active || $recurring->next_due_date->gt(now())) {
+                    return null;
+                }
+
+                $due = $recurring->next_due_date->copy()->startOfDay();
+                // Each due date is recorded once: one its owner already recorded
+                // as this bill's payment just moves the schedule on.
+                $paid = $recurring->payments()->whereDate('bill_due_date', $due)->exists();
+                $transaction = $paid ? null : Transaction::create([
                     'user_id' => $recurring->user_id,
                     'account_id' => $recurring->account_id,
                     'category_id' => $recurring->category_id,
@@ -38,18 +49,22 @@ class ProcessRecurringTransactions extends Command
                     'description' => $recurring->description.' (Auto)',
                     'transaction_date' => now(),
                     'is_recurring' => true,
+                    'recurring_transaction_id' => $recurring->id,
+                    'bill_due_date' => $due,
                 ]);
 
                 $recurring->advanceSchedule();
                 $recurring->save();
+
+                return $transaction;
             });
 
-            if ($recurring->type === 'expense' && $recurring->user) {
+            if ($created?->type === 'expense' && $recurring->user) {
                 // Outside the DB transaction: a mail failure mustn't undo the payment.
                 $alerts->checkCategory($recurring->user, $recurring->category_id, now());
             }
 
-            $processed++;
+            $processed += $created ? 1 : 0;
         }
 
         $this->info("Processed {$processed} recurring transactions.");

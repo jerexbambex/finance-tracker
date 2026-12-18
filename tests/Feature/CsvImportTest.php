@@ -86,7 +86,7 @@ test('preview proposes a mapping and shows rows exactly as they will be saved', 
         ->assertJsonPath('rows.1.amount', 3500)
         ->assertJsonPath('rows.2.ok', false)
         ->assertJsonPath('rows.2.line', 4)
-        ->assertJsonPath('summary', ['total' => 3, 'valid' => 2, 'invalid' => 1, 'duplicates' => 0]);
+        ->assertJsonPath('summary', ['total' => 3, 'valid' => 2, 'invalid' => 1, 'duplicates' => 0, 'bill_payments' => 0]);
 });
 
 test('preview rejects a mapping without the required columns', function () {

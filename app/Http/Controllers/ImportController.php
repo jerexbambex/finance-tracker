@@ -74,8 +74,12 @@ class ImportController extends Controller
         if ($categorized > 0) {
             $message .= " ({$categorized} auto-categorized)";
         }
-        if ($skipped > 0) {
-            $message .= ", skipped {$skipped} already imported";
+        $billPayments = $result['bill_payments'] ?? 0;
+        if ($skipped - $billPayments > 0) {
+            $message .= ', skipped '.($skipped - $billPayments).' already imported';
+        }
+        if ($billPayments > 0) {
+            $message .= ", skipped {$billPayments} already recorded as ".($billPayments === 1 ? 'a bill' : 'bills');
         }
         if ($errors !== []) {
             $message .= ', '.count($errors).' row'.(count($errors) !== 1 ? 's' : '').' could not be read';
@@ -102,6 +106,7 @@ class ImportController extends Controller
             'add_opening_balance' => 'sometimes|boolean',
             'adjust_balance' => 'sometimes|boolean',
             'move_opening' => 'sometimes|boolean',
+            'import_bill_payments' => 'sometimes|boolean',
             'mapping' => 'sometimes|array',
             'mapping.*' => 'nullable|integer|min:0',
         ]);
@@ -123,6 +128,7 @@ class ImportController extends Controller
             'add_opening_balance' => $request->boolean('add_opening_balance'),
             'adjust_balance' => $request->boolean('adjust_balance'),
             'move_opening' => $request->boolean('move_opening'),
+            'import_bill_payments' => $request->boolean('import_bill_payments'),
             'password' => $request->input('password'),
             'retry' => $request->boolean('retry'),
         ], fn ($value) => $value !== null);

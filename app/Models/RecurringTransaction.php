@@ -7,6 +7,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 class RecurringTransaction extends Model
@@ -132,5 +133,25 @@ class RecurringTransaction extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /** Transactions recorded as this schedule's payments, one per due date. */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
+    /**
+     * How many days before its due date a payment still counts as this due
+     * date's, not the one before: a week, but less than half a period, so a
+     * weekly schedule's early payment is never taken for last week's.
+     */
+    public function earlyDays(): int
+    {
+        return match ($this->frequency) {
+            'daily' => 0,
+            'weekly' => 3,
+            default => 7,
+        };
     }
 }

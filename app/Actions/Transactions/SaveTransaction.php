@@ -2,8 +2,11 @@
 
 namespace App\Actions\Transactions;
 
+use App\Actions\Bills\RecordBillPayment;
 use App\Actions\Receipts\AttachReceipt;
 use App\Models\Account;
+use App\Models\RecurringTransaction;
+use App\Models\Reminder;
 use App\Models\Tag;
 use App\Models\Transaction;
 use App\Models\User;
@@ -25,7 +28,7 @@ use Throwable;
  */
 class SaveTransaction
 {
-    public function __construct(private BudgetAlerts $alerts, private AttachReceipt $attachReceipt) {}
+    public function __construct(private BudgetAlerts $alerts, private AttachReceipt $attachReceipt, private RecordBillPayment $billPayment) {}
 
     /**
      * @param  array{account_id: string, category_id?: ?string, type: string, amount: float|int|string, description: string, transaction_date: mixed, notes?: ?string}  $data
@@ -35,6 +38,10 @@ class SaveTransaction
      *
      * $data['refund_of_id'] links a refund to the purchase it gives money back
      * on; left out, an edited refund keeps its link.
+     *
+     * $bill records it as that bill's payment, in the same database
+     * transaction: if the bill is already paid (BillAlreadyPaid), nothing is
+     * saved. See RecordBillPayment.
      */
     public function handle(
         User $user,
@@ -44,6 +51,7 @@ class SaveTransaction
         ?array $splits = null,
         ?UploadedFile $receipt = null,
         array $errorKeys = [],
+        Reminder|RecurringTransaction|null $bill = null,
     ): Transaction {
         $fail = fn (string $field, string $message) => throw ValidationException::withMessages([$errorKeys[$field] ?? $field => $message]);
         // Where the money counted before an edit, so those budgets are re-checked too
@@ -63,7 +71,7 @@ class SaveTransaction
         // Atomic: the row, the observer's balance change, splits and tags commit together.
         // Retried on deadlock: a refund locks itself then its purchase, while
         // deleting a purchase locks it then (via the foreign key) its refunds.
-        $transaction = DB::transaction(function () use ($user, $data, $fields, $transaction, $tags, $splits, $fail) {
+        $transaction = DB::transaction(function () use ($user, $data, $fields, $transaction, $tags, $splits, $fail, $bill, $errorKeys) {
             // Checked under row locks, so two refunds saved at once can't
             // together give back more than the purchase cost.
             $this->guardRefundedPurchase($transaction, $fields, $fail);
@@ -97,6 +105,10 @@ class SaveTransaction
                     ->map(fn (string $name) => Tag::firstOrCreate(['user_id' => $user->id, 'name' => $name], ['color' => '#6b7280'])->id);
 
                 $transaction->tags()->sync($tagIds->all());
+            }
+
+            if ($bill !== null) {
+                $this->billPayment->handle($transaction, $bill, $errorKeys);
             }
 
             return $transaction;

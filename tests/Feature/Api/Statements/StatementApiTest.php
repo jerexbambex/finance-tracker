@@ -48,7 +48,7 @@ test('a CSV is previewed with its guessed mapping, then imported once', function
         ->assertJsonPath('data.source', 'csv')
         ->assertJsonPath('data.settings.hasHeader', true)
         ->assertJsonPath('data.settings.mapping.date', 0)
-        ->assertJsonPath('data.summary', ['total' => 3, 'valid' => 2, 'invalid' => 1, 'duplicates' => 0])
+        ->assertJsonPath('data.summary', ['total' => 3, 'valid' => 2, 'invalid' => 1, 'duplicates' => 0, 'billPayments' => 0])
         ->assertJsonPath('data.rows.0.description', 'Shoprite Lekki')
         ->assertJsonPath('data.rows.0.categorySource', 'file');
 

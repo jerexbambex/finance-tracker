@@ -25,7 +25,15 @@ use Illuminate\Validation\ValidationException;
  * Options (all optional; anything left out falls back to the parser's guess):
  * has_header, mapping (field => column index), date_order,
  * positive_is_expense, auto_categorize (default true), password, retry,
- * add_opening_balance, adjust_balance, move_opening (default false).
+ * add_opening_balance, adjust_balance, move_opening, import_bill_payments
+ * (default false).
+ *
+ * Rows already in the account are skipped (duplicate), and so are rows that
+ * look like a bill payment already recorded there (bill_payment: same type
+ * and amount within 3 days of one a schedule recorded, or one recorded as a
+ * bill's payment): the bank's row and the recorded payment are the same
+ * money. import_bill_payments imports those anyway. Both are shown in the
+ * preview, so nothing is dropped without the user seeing it.
  *
  * Imported rows only move an account's balance, so the preview also checks
  * the balance the rows will start from:
@@ -47,6 +55,9 @@ use Illuminate\Validation\ValidationException;
 class StatementImport
 {
     private const PREVIEW_ROWS = 15;
+
+    /** How far from a recorded bill payment a statement row can fall and still be it. */
+    private const BILL_PAYMENT_DAYS = 3;
 
     public function __construct(
         private CsvTransactionParser $parser,
@@ -84,9 +95,12 @@ class StatementImport
         }
         if ($account) {
             $parsed = $this->markDuplicates($account, $parsed);
+            $parsed = $this->markBillPayments($account, $parsed, (bool) ($options['import_bill_payments'] ?? false));
         }
         $valid = count(array_filter($parsed, fn ($r) => $r['ok']));
-        $duplicates = count(array_filter($parsed, fn ($r) => $r['duplicate'] ?? false));
+        // Skipped rows: duplicates, and bill payments unless they're imported.
+        $skipped = count(array_filter($parsed, fn ($r) => $r['duplicate'] ?? false));
+        $billPayments = count(array_filter($parsed, fn ($r) => isset($r['bill_payment'])));
 
         // Only the rows shown get a suggested category; the import works out the rest.
         $shown = $this->withCategories(
@@ -116,9 +130,10 @@ class StatementImport
             'rows' => $shown,
             'summary' => [
                 'total' => count($parsed),
-                'valid' => $valid - $duplicates,
+                'valid' => $valid - $skipped,
                 'invalid' => count($parsed) - $valid,
-                'duplicates' => $duplicates,
+                'duplicates' => count(array_filter($parsed, fn ($r) => ($r['duplicate'] ?? false) && ! isset($r['bill_payment']))),
+                'bill_payments' => $billPayments,
             ],
         ];
     }
@@ -169,6 +184,7 @@ class StatementImport
             Account::whereKey($account->id)->lockForUpdate()->first();
 
             $parsed = $this->markDuplicates($account, $parsed);
+            $parsed = $this->markBillPayments($account, $parsed, (bool) ($options['import_bill_payments'] ?? false));
             // Worked out before any row is saved: the rows themselves would count as history.
             $check = $this->openingBalance($statement, $parsed, $account);
             $opening = ($options['add_opening_balance'] ?? false) && $check && $check['can_add'] ? $check : null;
@@ -226,6 +242,8 @@ class StatementImport
             return [
                 'imported' => $imported,
                 'skipped' => $skipped,
+                // Of those skipped, the rows already recorded as bill payments.
+                'bill_payments' => count(array_filter($parsed, fn ($r) => ($r['duplicate'] ?? false) && isset($r['bill_payment']))),
                 'categorized' => $categorized,
                 'created' => $created,
                 'opening_balance' => $opening ? $opening['amount'] : null,
@@ -592,6 +610,72 @@ class StatementImport
             $seen[$key] = ($seen[$key] ?? 0) + 1;
 
             return $row + ['duplicate' => $seen[$key] <= ($existing[$key] ?? 0)];
+        }, $rows);
+    }
+
+    /**
+     * Flag each row that looks like a bill payment already in the account:
+     * one a recurring schedule recorded ("Netflix (Auto)", dated the day it
+     * ran) or one recorded as a bill's payment, of the same type and amount
+     * within 3 days. Bank narrations rarely match the bill's name, so the
+     * amount and the date decide. Each payment matches one row, the closest.
+     * A flagged row is skipped like a duplicate unless $importThem.
+     *
+     * @template T of array
+     *
+     * @param  list<T>  $rows  rows marked with markDuplicates
+     * @return list<T>
+     */
+    private function markBillPayments(Account $account, array $rows, bool $importThem): array
+    {
+        $open = array_filter($rows, fn ($r) => $r['ok'] && ! ($r['duplicate'] ?? false));
+        if ($open === []) {
+            return $rows;
+        }
+        $dates = array_column($open, 'date');
+        // A payment that is one of this file's own rows (imported before, then
+        // recorded as the bill's) is that row's duplicate, not another row's.
+        $fileKeys = array_flip(array_map(
+            fn ($r) => $this->dedupeKey($r['type'], $r['date'], $r['amount'], $r['description']),
+            array_values(array_filter($rows, fn ($r) => $r['ok'])),
+        ));
+
+        $payments = Transaction::where('account_id', $account->id)
+            ->where(fn ($q) => $q->whereNotNull('reminder_id')->orWhereNotNull('recurring_transaction_id')->orWhere('is_recurring', true))
+            ->whereBetween('transaction_date', [
+                Carbon::parse(min($dates))->subDays(self::BILL_PAYMENT_DAYS)->toDateString().' 00:00:00',
+                Carbon::parse(max($dates))->addDays(self::BILL_PAYMENT_DAYS)->toDateString().' 23:59:59',
+            ])
+            ->get(['id', 'type', 'amount', 'description', 'transaction_date'])
+            ->reject(fn (Transaction $t) => isset($fileKeys[$this->dedupeKey($t->type, $t->transaction_date->toDateString(), (float) $t->amount, (string) $t->description)]));
+        if ($payments->isEmpty()) {
+            return $rows;
+        }
+
+        $used = [];
+
+        return array_map(function ($row) use ($payments, &$used, $importThem) {
+            if (! $row['ok'] || ($row['duplicate'] ?? false)) {
+                return $row;
+            }
+            $day = Carbon::parse($row['date'])->startOfDay();
+            $cents = (int) round($row['amount'] * 100);
+            $match = $payments
+                ->filter(fn (Transaction $t) => ! isset($used[$t->id])
+                    && $t->type === $row['type']
+                    && (int) round($t->amount * 100) === $cents
+                    && abs($t->transaction_date->copy()->startOfDay()->diffInDays($day)) <= self::BILL_PAYMENT_DAYS)
+                ->sortBy(fn (Transaction $t) => abs($t->transaction_date->copy()->startOfDay()->diffInDays($day)))
+                ->first();
+            if ($match === null) {
+                return $row;
+            }
+            $used[$match->id] = true;
+
+            return array_merge($row, [
+                'duplicate' => ! $importThem,
+                'bill_payment' => ['description' => $match->description, 'date' => $match->transaction_date->toDateString()],
+            ]);
         }, $rows);
     }
 

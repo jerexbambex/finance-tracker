@@ -45,6 +45,7 @@ Every field is optional. Anything left out uses what was guessed from the file.
 | `addOpeningBalance` | boolean | Import only. Book the statement's opening balance (see below). Default `false` |
 | `adjustBalance` | boolean | Import only. Book the gap between the account and the statement (see below). Default `false` |
 | `moveOpening` | boolean | Import only. Move the account's opening balance back before the rows (see below). Default `false` |
+| `importBillPayments` | boolean | Import rows that look like bill payments already recorded (see below) instead of skipping them. Default `false` |
 | `password` | string | For password-protected PDFs |
 | `retry` | boolean | Read a PDF again after a failed read |
 
@@ -67,7 +68,7 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
       { "line": 2, "ok": true, "date": "2026-11-03", "description": "Shoprite Lekki", "amount": 4500, "type": "expense", "category": "Groceries", "categorySource": "file", "duplicate": false },
       { "line": 4, "ok": false, "error": "Unrecognised date \"not a date\"" }
     ],
-    "summary": { "total": 3, "valid": 2, "invalid": 1, "duplicates": 0 }
+    "summary": { "total": 3, "valid": 2, "invalid": 1, "duplicates": 0, "billPayments": 0 }
   }
 }
 ```
@@ -79,6 +80,7 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
 - **`statementCurrency`** (PDFs only) is the currency printed on the statement, to warn when it doesn't match the account.
 - **`openingBalance`** (PDFs only) is the balance printed at the start of the statement, checked against the account, or `null` when the statement doesn't print one. See below.
 - **`openingShift`** (any file, with `accountId`) is set when rows reach back before the account's opening balance. See below.
+- **`billPayment`** (with `accountId`) is set on a row that looks like a bill payment already recorded in the account: one a [recurring transaction](/docs/api/recurring-transactions) recorded ("Netflix (Auto)"), or one recorded as a [bill's payment](/docs/api/transactions#bill-payments), of the same type and amount within 3 days. It gives that payment's `description` and `date`. Bank wording rarely matches the bill's name, so the amount and date decide, and each recorded payment matches one row, the closest. These rows are skipped, like duplicates (`duplicate: true`), since the bank's row and the recorded payment are the same money; send `importBillPayments: true` to import them anyway. **`summary.billPayments`** counts them either way, and `summary.duplicates` counts only rows already imported. Show both, with a way to import the bill payments.
 
 #### Opening balance and balance check
 
@@ -109,7 +111,7 @@ The import checks everything again under a lock on the account, so two imports o
 
 ### POST /statements/{id}/import
 
-Takes the same fields as preview, with `accountId` **required**. Rows already in the account are skipped, so importing an overlapping statement is safe.
+Takes the same fields as preview, with `accountId` **required**. Rows already in the account are skipped, so importing an overlapping statement is safe, and so are rows that look like bill payments already recorded, unless `importBillPayments` is `true`. `skipped` counts both; `billPayments` is how many of them were bill payments.
 
 ```json response 200
 {
@@ -118,6 +120,7 @@ Takes the same fields as preview, with `accountId` **required**. Rows already in
     "status": "imported",
     "imported": 42,
     "skipped": 3,
+    "billPayments": 1,
     "categorized": 37,
     "openingBalance": null,
     "balanceAdjustment": 57.53,
