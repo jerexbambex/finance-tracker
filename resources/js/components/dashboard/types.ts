@@ -103,6 +103,10 @@ export interface SafeToSpend {
     currency: string;
     balance: number;
     bills_total: number;
+    /** This month's budgets, spending and what's left after the bills; null without a budget. */
+    budget: { total: number; spent: number; left: number } | null;
+    /** Which of the two answers `available` is: the money after bills, or the budget left. */
+    limited_by: 'balance' | 'budget';
     available: number;
     per_day: number;
     days_left: number;
