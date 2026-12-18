@@ -18,7 +18,8 @@ use Throwable;
  *
  * A cheap, fast model reads the receipt first. When it couldn't read the
  * total, or the items, tax and total it read don't add up, a stronger model
- * reads it again; both reads are listed in 'reads' so each is costed.
+ * reads it again; both reads are listed in 'reads' so each is costed, the
+ * re-read too when it fails and the first read is kept.
  */
 class ReceiptReader
 {
@@ -67,7 +68,15 @@ class ReceiptReader
 
         try {
             $second = $this->readWith($fallback, $attachment, $categories, $today, $currency);
-        } catch (UnreadableReceipt) {
+        } catch (UnreadableReceipt $e) {
+            // Keep the first read, but the failed re-read was paid for too.
+            if ($e->usage === null) {
+                return $first;
+            }
+            $first['reads'][] = $e->usage;
+            $first['input_tokens'] += $e->usage['input_tokens'];
+            $first['output_tokens'] += $e->usage['output_tokens'];
+
             return $first;
         }
 

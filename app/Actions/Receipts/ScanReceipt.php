@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Cache;
  * receipt goes up again with the transaction (or onto one it matches).
  *
  * Checks the plan's receipt scans and AI allowance first; every scan Claude
- * is paid for is recorded, even one that finds no receipt.
+ * is paid for is recorded, even one that finds no receipt. A re-read by the
+ * stronger model is recorded as an extra call: costed, not another scan.
  */
 class ScanReceipt
 {
@@ -77,9 +78,10 @@ class ScanReceipt
             throw $e;
         }
 
-        // A re-read by the stronger model is a second call: each is costed.
-        foreach ($read['reads'] ?? [$read] as $call) {
-            $this->usage->record($user, AiUsageRecord::RECEIPT, $call['model'], $call['input_tokens'], $call['output_tokens']);
+        // A re-read by the stronger model is a second call: each is costed,
+        // but it's still one scan of the plan's.
+        foreach (array_values($read['reads'] ?? [$read]) as $i => $call) {
+            $this->usage->record($user, AiUsageRecord::RECEIPT, $call['model'], $call['input_tokens'], $call['output_tokens'], extraCall: $i > 0);
         }
 
         if (! $read['is_receipt']) {

@@ -106,6 +106,16 @@ test('the first read is kept when the re-read finds no total', function () {
         ->and($read['reads'])->toHaveCount(2);
 });
 
+test('a re-read that fails keeps the first read, and is still listed so it is charged', function () {
+    $reader = fakeReader(receiptAnswer(['total' => null]), '');
+
+    $read = $reader->read(UploadedFile::fake()->image('r.jpg'));
+
+    expect($read['merchant'])->toBe('Chicken Republic')
+        ->and(array_column($read['reads'], 'model'))->toBe(['claude-haiku-5-5', 'claude-sonnet-5-5'])
+        ->and($read['input_tokens'])->toBe(3200);
+});
+
 test('no re-read when there is no fallback model', function () {
     config(['services.anthropic.receipt_fallback_model' => '']);
     $reader = fakeReader(receiptAnswer(['total' => null]));
