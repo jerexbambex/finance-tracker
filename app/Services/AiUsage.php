@@ -59,11 +59,12 @@ class AiUsage
     // ── Recording ────────────────────────────────────────────────────────────
 
     /** Records one model call. $inputTokens is the total, cache reads and writes included. */
-    public function record(User|string $user, string $feature, string $model, int $inputTokens, int $outputTokens, int $cacheReadTokens = 0, int $cacheWriteTokens = 0): AiUsageRecord
+    public function record(User|string $user, string $feature, string $model, int $inputTokens, int $outputTokens, int $cacheReadTokens = 0, int $cacheWriteTokens = 0, bool $extraCall = false): AiUsageRecord
     {
         return AiUsageRecord::create([
             'user_id' => $user instanceof User ? $user->id : $user,
             'feature' => $feature,
+            'extra_call' => $extraCall,
             'model' => $model,
             'input_tokens' => $inputTokens,
             'output_tokens' => $outputTokens,
@@ -252,11 +253,15 @@ class AiUsage
         return $this->allowanceBlock($user, $this->costMicros((string) config('services.anthropic.receipt_model'), ...self::RECEIPT_ESTIMATE), 'Receipt scanning is');
     }
 
-    /** Every scan Claude was paid for counts, whether or not it found a receipt. */
+    /**
+     * Every scan Claude was paid for counts, whether or not it found a
+     * receipt; once, even when the stronger model read it again.
+     */
     public function receiptScansThisMonth(User $user): int
     {
         return AiUsageRecord::where('user_id', $user->id)
             ->where('feature', AiUsageRecord::RECEIPT)
+            ->where('extra_call', false)
             ->where('created_at', '>=', $this->monthStart($user))
             ->count();
     }
