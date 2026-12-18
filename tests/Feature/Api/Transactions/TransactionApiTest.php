@@ -91,6 +91,7 @@ test('editing moves the money between accounts', function () {
 
 test('a receipt can be uploaded', function () {
     Storage::fake('public');
+    Storage::fake('receipts');
 
     $this->post('/api/v1/transactions', apiTransactionPayload(['receipt' => UploadedFile::fake()->image('receipt.jpg')]))
         ->assertCreated()

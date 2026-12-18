@@ -39,7 +39,9 @@ class Transaction extends Model implements HasMedia
 
     public function registerMediaCollections(): void
     {
+        // Private: receipts are only reachable through signed, expiring URLs.
         $this->addMediaCollection('receipts')
+            ->useDisk('receipts')
             ->singleFile();
     }
 

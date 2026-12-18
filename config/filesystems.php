@@ -38,6 +38,18 @@ return [
             'report' => false,
         ],
 
+        // Receipts: private, served only through short-lived signed URLs
+        // (Illuminate\Filesystem\ServeFile, which also sends a sandboxing CSP).
+        'receipts' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/receipts'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/files/receipts',
+            'serve' => true,
+            'visibility' => 'private',
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

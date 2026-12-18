@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\EmailAddressChanged;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -14,11 +15,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Cashier\Billable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Spatie\Permission\Traits\HasRoles;
 use STS\FilamentImpersonate\Facades\Impersonation;
 
@@ -151,6 +154,39 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmailContr
     public function netWorthSnapshots()
     {
         return $this->hasMany(NetWorthSnapshot::class);
+    }
+
+    protected static function booted(): void
+    {
+        // Receipts are media rows on the user's transactions; the database
+        // cascade removes the transactions without model events, so the
+        // files would outlive the account.
+        static::deleting(function (User $user) {
+            Media::query()
+                ->where('model_type', (new Transaction)->getMorphClass())
+                ->whereIn('model_id', $user->transactions()->select('id'))
+                ->each(fn (Media $media) => $media->delete());
+        });
+
+        // Tell the old address, whichever way the email was changed.
+        static::updated(function (User $user) {
+            $old = $user->getOriginal('email');
+            if ($user->wasChanged('email') && is_string($old) && $old !== '') {
+                Notification::route('mail', $old)->notify(new EmailAddressChanged($user->name, $user->email));
+            }
+        });
+    }
+
+    /** Only super admins impersonate: the read-only admin role must not borrow anyone's rights. */
+    public function canImpersonate(): bool
+    {
+        return $this->hasRole('super_admin');
+    }
+
+    /** Staff accounts are never impersonated, so impersonation can't climb to another admin's rights. */
+    public function canBeImpersonated(): bool
+    {
+        return ! $this->hasAnyRole(['admin', 'super_admin']);
     }
 
     public function canAccessPanel(Panel $panel): bool

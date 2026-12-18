@@ -3,6 +3,7 @@
 use App\Models\User;
 use Filament\Facades\Filament;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\Models\Role;
 use STS\FilamentImpersonate\Facades\Impersonation;
 
@@ -44,4 +45,27 @@ it('lets a non-admin reach the panel only while being impersonated', function ()
     Impersonation::enter($this->admin, $this->user, 'web');
 
     expect($this->user->canAccessPanel($panel))->toBeTrue();
+});
+
+it('lets only super admins impersonate, and never another member of staff', function () {
+    Role::findOrCreate('super_admin', 'web');
+    $super = User::factory()->create();
+    $super->assignRole('super_admin');
+
+    // The panel's Impersonate action checks both (STS\FilamentImpersonate\Actions\Impersonate).
+    expect($this->admin->canImpersonate())->toBeFalse()
+        ->and($super->canImpersonate())->toBeTrue()
+        ->and($this->user->canBeImpersonated())->toBeTrue()
+        ->and($this->admin->canBeImpersonated())->toBeFalse()
+        ->and($super->canBeImpersonated())->toBeFalse();
+});
+
+it('records who impersonated whom', function () {
+    Impersonation::enter($this->admin, $this->user, 'web');
+    $this->get(route('filament-impersonate.leave'));
+
+    $logged = Activity::whereIn('event', ['Impersonation started', 'Impersonation ended'])->get();
+
+    expect($logged->pluck('event')->sort()->values()->all())->toBe(['Impersonation ended', 'Impersonation started'])
+        ->and($logged->every(fn (Activity $activity) => $activity->causer_id === $this->admin->id && $activity->subject_id === $this->user->id))->toBeTrue();
 });

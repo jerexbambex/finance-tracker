@@ -239,3 +239,48 @@ it('links a category named like a built-in one to it instead of making a copy', 
     expect(Category::where('user_id', $fresh->id)->count())->toBe(0)
         ->and(Transaction::where('user_id', $fresh->id)->pluck('category_id')->all())->toBe([$builtIn->id]);
 });
+
+it('links restored bill payments to the restored bills, never to the original owner\'s', function () {
+    $owner = User::factory()->create();
+    $account = Account::factory()->create(['user_id' => $owner->id, 'currency' => 'USD', 'balance' => 0]);
+    $rent = Reminder::create(['user_id' => $owner->id, 'title' => 'Rent', 'amount' => 1150, 'due_date' => '2026-11-03', 'is_recurring' => true, 'frequency' => 'monthly']);
+    $netflix = RecurringTransaction::create(['user_id' => $owner->id, 'account_id' => $account->id, 'type' => 'expense', 'amount' => 15, 'description' => 'Netflix', 'frequency' => 'monthly', 'next_due_date' => '2026-12-01', 'is_active' => true]);
+    Transaction::factory()->create(['user_id' => $owner->id, 'account_id' => $account->id, 'type' => 'expense', 'amount' => 1150, 'currency' => 'USD', 'reminder_id' => $rent->id, 'bill_due_date' => '2026-11-03']);
+    Transaction::factory()->create(['user_id' => $owner->id, 'account_id' => $account->id, 'type' => 'expense', 'amount' => 15, 'currency' => 'USD', 'recurring_transaction_id' => $netflix->id, 'bill_due_date' => '2026-11-01']);
+    $json = exportBackup($this, $owner);
+
+    $other = User::factory()->create();
+    restoreBackup($this, $other, $json)->assertSessionHas('success');
+
+    $restored = Transaction::where('user_id', $other->id)->get();
+    $paidRent = $restored->firstWhere('amount', 1150);
+    $paidNetflix = $restored->firstWhere('amount', 15);
+
+    expect($restored)->toHaveCount(2)
+        ->and(Reminder::find($paidRent->reminder_id)?->user_id)->toBe($other->id)
+        ->and($paidRent->bill_due_date->toDateString())->toBe('2026-11-03')
+        ->and(RecurringTransaction::find($paidNetflix->recurring_transaction_id)?->user_id)->toBe($other->id)
+        ->and($paidNetflix->bill_due_date->toDateString())->toBe('2026-11-01');
+
+    // Restored again (the IDs were someone else's, so it's a second copy): no
+    // clash with the first copy's payments, and still nothing of the owner's.
+    restoreBackup($this, $other, $json)->assertSessionHas('success');
+
+    $billIds = Transaction::where('user_id', $other->id)->get()->flatMap(fn (Transaction $t) => [$t->reminder_id, $t->recurring_transaction_id])->filter();
+    expect($billIds)->toHaveCount(4)
+        ->and(Reminder::whereIn('id', $billIds)->pluck('user_id')->merge(RecurringTransaction::whereIn('id', $billIds)->pluck('user_id'))->unique()->all())->toBe([$other->id])
+        // The owner's bills are still paid by the owner's transactions alone.
+        ->and(Transaction::where('reminder_id', $rent->id)->pluck('user_id')->all())->toBe([$owner->id])
+        ->and(Transaction::where('recurring_transaction_id', $netflix->id)->pluck('user_id')->all())->toBe([$owner->id]);
+});
+
+it('keeps a tag renamed since the backup instead of creating it again', function () {
+    $user = User::factory()->create();
+    seedWorkspace($user);
+    $json = exportBackup($this, $user);
+    Tag::where('user_id', $user->id)->update(['name' => 'every week']);
+
+    restoreBackup($this, $user, $json)->assertSessionHas('success');
+
+    expect(Tag::where('user_id', $user->id)->pluck('name')->all())->toBe(['every week']);
+});

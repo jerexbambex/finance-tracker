@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Actions\Receipts\ScanReceipt;
 use App\Services\Receipts\UnreadableReceipt;
 use App\Support\Api\CamelKeys;
+use App\Support\ReceiptUpload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -18,7 +19,7 @@ class ReceiptController extends ApiController
     public function scan(Request $request, ScanReceipt $scanner): JsonResponse
     {
         $request->validate([
-            'receipt' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'receipt' => ReceiptUpload::rules(),
         ]);
 
         try {

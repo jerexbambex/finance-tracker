@@ -8,12 +8,14 @@ use App\Models\GoalContribution;
 use App\Models\Transaction;
 use App\Observers\GoalContributionObserver;
 use App\Observers\TransactionObserver;
+use App\Support\ActivityLog\ImpersonationActivityLogger;
 use App\Support\ActivityLog\LoginActivityLogger;
 use App\Support\ActivityLog\NotificationActivityLogger;
 use App\Support\ActivityLog\ResourceActivityObserver;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +27,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Drivers\Web\WebChat;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use STS\FilamentImpersonate\Events\EnterImpersonation;
+use STS\FilamentImpersonate\Events\LeaveImpersonation;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -42,6 +46,20 @@ class AppServiceProvider extends ServiceProvider
         $this->registerActivityLogging();
         $this->registerApiResponses();
         $this->registerApiRateLimits();
+        $this->registerPasswordResetLinks();
+    }
+
+    /**
+     * Reset links are built from APP_URL, never from the request's host: a
+     * request that sets Host (or X-Forwarded-Host, straight to the origin)
+     * must not be able to send a victim a link to another site.
+     */
+    private function registerPasswordResetLinks(): void
+    {
+        ResetPassword::createUrlUsing(fn (object $notifiable, string $token) => rtrim((string) config('app.url'), '/').route('password.reset', [
+            'token' => $token,
+            'email' => $notifiable->getEmailForPasswordReset(),
+        ], false));
     }
 
     /**
@@ -81,6 +99,9 @@ class AppServiceProvider extends ServiceProvider
             return [
                 Limit::perMinute(5)->by('api-auth:'.$who.'|'.$request->ip()),
                 Limit::perMinute(30)->by('api-auth-ip:'.$request->ip()),
+                // The IP comes from X-Forwarded-For, which a client can change on
+                // every request; this one holds per account whatever the IP says.
+                Limit::perMinute(10)->by('api-auth-who:'.$who),
             ];
         });
 
@@ -94,6 +115,7 @@ class AppServiceProvider extends ServiceProvider
     private function registerActivityLogging(): void
     {
         Event::listen(Login::class, LoginActivityLogger::class);
+        Event::listen([EnterImpersonation::class, LeaveImpersonation::class], ImpersonationActivityLogger::class);
         Event::listen(NotificationSent::class, NotificationActivityLogger::class);
         Event::listen(NotificationFailed::class, NotificationActivityLogger::class);
         // App\Listeners\RecordAgentUsage is auto-discovered: registering it here too would record every AI call twice.

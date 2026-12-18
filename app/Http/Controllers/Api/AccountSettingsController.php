@@ -37,9 +37,14 @@ class AccountSettingsController extends ApiController
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255', 'regex:/^[\pL\pM\s\-\.\'\x{2019}]+$/u'],
             'email' => ['sometimes', 'required', 'string', 'lowercase', 'email', 'max:255', Rule::unique(User::class)->ignore($user->id)],
+            // A new email can reset the password, so changing it takes the current one.
+            'currentPassword' => [Rule::requiredIf(fn () => $request->filled('email') && Str::lower((string) $request->input('email')) !== Str::lower($user->email)), 'string', 'current_password:sanctum'],
             'baseCurrency' => ['sometimes', 'required', Rule::enum(Currency::class)],
             'timezone' => ['sometimes', 'required', 'string', Rule::in(DateTimeZone::listIdentifiers())],
-        ], ['name.regex' => 'The name may only contain letters, spaces, hyphens, apostrophes, and periods.']);
+        ], [
+            'name.regex' => 'The name may only contain letters, spaces, hyphens, apostrophes, and periods.',
+            'currentPassword.required' => 'Enter your current password to change your email address.',
+        ]);
 
         $user->fill(array_filter([
             'name' => $validated['name'] ?? null,

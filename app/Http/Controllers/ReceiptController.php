@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Receipts\ScanReceipt;
 use App\Services\Receipts\UnreadableReceipt;
+use App\Support\ReceiptUpload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -17,7 +18,7 @@ class ReceiptController extends Controller
     public function scan(Request $request, ScanReceipt $scanner): JsonResponse
     {
         $request->validate([
-            'receipt' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'receipt' => ReceiptUpload::rules(),
         ]);
 
         try {

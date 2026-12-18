@@ -82,3 +82,15 @@ test('users are rate limited', function () {
 
     $response->assertTooManyRequests();
 });
+
+test('a changing X-Forwarded-For does not get round the login limit', function () {
+    $user = User::factory()->create();
+    $attempt = fn (string $ip) => $this->withHeader('X-Forwarded-For', $ip)
+        ->post(route('login.store'), ['email' => $user->email, 'password' => 'wrong-password']);
+
+    foreach (range(1, 10) as $i) {
+        $attempt("203.0.113.{$i}");
+    }
+
+    $attempt('203.0.113.99')->assertTooManyRequests();
+});

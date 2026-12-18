@@ -17,3 +17,13 @@ test('new users can register', function () {
     $this->assertAuthenticated();
     $response->assertRedirect(route('dashboard', absolute: false));
 });
+
+test('sign-ups are rate limited', function () {
+    $attempt = fn () => $this->post(route('register.store'), ['name' => 'Test', 'email' => 'not-an-email', 'password' => 'x', 'password_confirmation' => 'y']);
+
+    foreach (range(1, 5) as $i) {
+        $attempt()->assertRedirect();
+    }
+
+    $attempt()->assertTooManyRequests();
+});

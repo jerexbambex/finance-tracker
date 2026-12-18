@@ -48,3 +48,27 @@ test('correct password must be provided to update password', function () {
         ->assertSessionHasErrors('current_password')
         ->assertRedirect(route('user-password.edit'));
 });
+
+test('a password changed elsewhere signs this browser out', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)->get(route('dashboard'))->assertOk();
+
+    // Changed in the app, by a reset, or in another browser.
+    $user->forceFill(['password' => 'N3w-passw0rd!'])->save();
+
+    $this->get(route('dashboard'))->assertRedirect(route('login'));
+    $this->assertGuest();
+});
+
+test('changing the password here keeps this browser signed in', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)->get(route('dashboard'))->assertOk();
+
+    $this->put(route('user-password.update'), [
+        'current_password' => 'password',
+        'password' => 'N3w-passw0rd!',
+        'password_confirmation' => 'N3w-passw0rd!',
+    ])->assertSessionHasNoErrors();
+
+    $this->get(route('dashboard'))->assertOk();
+});

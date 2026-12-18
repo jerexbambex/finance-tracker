@@ -5,6 +5,7 @@ namespace App\Http\Requests\Api\Transactions;
 use App\Models\RecurringTransaction;
 use App\Models\Reminder;
 use App\Rules\RefundCategory;
+use App\Support\ReceiptUpload;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
@@ -52,7 +53,7 @@ class SaveTransactionRequest extends FormRequest
             'splits.*.categoryId' => ['required', 'uuid', $this->usableCategory()],
             'splits.*.amount' => ['required', 'numeric', 'min:0.01'],
             'splits.*.description' => ['nullable', 'string', 'max:255'],
-            'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'receipt' => ReceiptUpload::rules(required: false),
             // The bill this pays, when creating: see RecordBillPayment. An
             // existing transaction is linked with POST /transactions/{id}/bill.
             'reminderId' => [$this->creating() ? 'nullable' : 'prohibited', 'uuid', 'prohibits:recurringTransactionId', Rule::exists('reminders', 'id')->where('user_id', $this->user()->id)],

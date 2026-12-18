@@ -29,6 +29,7 @@ use App\Models\Testimonial;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
+use Laravel\Fortify\Http\Controllers\RegisteredUserController;
 
 Route::get('/', function () {
     $testimonials = Testimonial::with('user')
@@ -52,6 +53,13 @@ Route::get('/', function () {
 Route::get('/privacy-policy', function () {
     return Inertia::render('PrivacyPolicy');
 })->name('privacy-policy');
+
+// Fortify registers POST /register without a rate limit, and each sign-up
+// sends an email. This replaces it (routes here load after Fortify's) with
+// the same controller behind throttle:register (FortifyServiceProvider).
+Route::post('/register', [RegisteredUserController::class, 'store'])
+    ->middleware(['guest:'.config('fortify.guard'), 'throttle:register'])
+    ->name('register.store');
 
 Route::get('/status', [StatusController::class, 'index'])->name('status');
 Route::get('/status/history', [StatusController::class, 'history'])->name('status.history');

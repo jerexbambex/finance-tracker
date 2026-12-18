@@ -19,6 +19,7 @@ use App\Services\Bills\BillMatcher;
 use App\Services\CategorySuggester;
 use App\Services\TransactionList;
 use App\Support\Api\CamelKeys;
+use App\Support\ReceiptUpload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -176,7 +177,7 @@ class TransactionController extends ApiController
     public function receipt(Request $request, string $transaction, AttachReceipt $attacher): JsonResponse
     {
         $record = $request->user()->transactions()->findOrFail($transaction);
-        $request->validate(['receipt' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120']]);
+        $request->validate(['receipt' => ReceiptUpload::rules()]);
 
         if (! in_array($record->type, ['income', 'expense', 'refund'], true)) {
             return response()->apiError('Receipts go on income, expenses and refunds.', 422, ['receipt' => ['Receipts go on income, expenses and refunds.']]);

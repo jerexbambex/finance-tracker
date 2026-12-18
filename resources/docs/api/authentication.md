@@ -188,4 +188,4 @@ An expired or changed link, or one for another account, answers `422` with an er
 
 ## Rate limits
 
-Register, login, two-factor, refresh, forgot-password and reset-password allow 5 attempts a minute per email (or token) and IP address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).
+Register, login, two-factor, refresh, forgot-password and reset-password allow 5 attempts a minute per email (or token) and IP address, 10 a minute per email (or token) from any address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).
