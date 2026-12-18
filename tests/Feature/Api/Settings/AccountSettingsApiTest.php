@@ -3,6 +3,7 @@
 use App\Models\Account;
 use App\Models\RefreshToken;
 use App\Models\User;
+use App\Notifications\EmailAddressChanged;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Hash;
@@ -43,7 +44,7 @@ test('the profile is updated, and a new email has to be verified again', functio
         ->assertJsonPath('data.emailVerified', true);
     expect($this->user->fresh()->onboarding['currency_confirmed_at'])->not->toBeNull();
 
-    $this->patchJson('/api/v1/auth/profile', ['email' => 'ada.obi@example.com'], settingsAs($session))
+    $this->patchJson('/api/v1/auth/profile', ['email' => 'ada.obi@example.com', 'currentPassword' => 'password'], settingsAs($session))
         ->assertOk()
         ->assertJsonPath('data.emailVerified', false);
     Notification::assertSentTo($this->user->fresh(), VerifyEmail::class);
@@ -152,4 +153,26 @@ test('two-factor sign-in is set up, confirmed, and then asked for at login', fun
     $this->travel(61)->seconds(); // past the 10-a-minute limit on password checks
     $this->postJson('/api/v1/auth/two-factor/recovery-codes', ['password' => 'password'], settingsAs($session))->assertStatus(409);
     $this->postJson('/api/v1/auth/two-factor/recovery-codes/regenerate', ['password' => 'password'], settingsAs($session))->assertStatus(409);
+});
+
+test('changing the email takes the current password, and the old address is told', function () {
+    Notification::fake();
+    $session = settingsSignIn($this->user);
+
+    $this->patchJson('/api/v1/auth/profile', ['email' => 'ada.new@example.com'], settingsAs($session))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('currentPassword');
+    $this->patchJson('/api/v1/auth/profile', ['email' => 'ada.new@example.com', 'currentPassword' => 'wrong'], settingsAs($session))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('currentPassword');
+    expect($this->user->fresh()->email)->toBe('ada@example.com');
+
+    // Sending the same address, or none, needs no password.
+    $this->patchJson('/api/v1/auth/profile', ['email' => 'ada@example.com', 'name' => 'Ada Obi'], settingsAs($session))->assertOk();
+    Notification::assertNothingSent();
+
+    $this->patchJson('/api/v1/auth/profile', ['email' => 'ada.new@example.com', 'currentPassword' => 'password'], settingsAs($session))->assertOk();
+
+    expect($this->user->fresh()->email)->toBe('ada.new@example.com');
+    Notification::assertSentOnDemand(EmailAddressChanged::class, fn (EmailAddressChanged $notification, array $channels, object $notifiable) => $notifiable->routes['mail'] === 'ada@example.com' && $notification->newEmail === 'ada.new@example.com');
 });

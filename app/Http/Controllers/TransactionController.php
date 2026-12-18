@@ -13,6 +13,7 @@ use App\Models\Transaction;
 use App\Rules\RefundCategory;
 use App\Services\CategorySuggester;
 use App\Services\TransactionList;
+use App\Support\ReceiptUpload;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -148,7 +149,7 @@ class TransactionController extends Controller
             'description' => 'required|string|max:255',
             'transaction_date' => 'required|date',
             'notes' => 'nullable|string',
-            'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'receipt' => ReceiptUpload::rules(required: false),
             'tags' => 'nullable|string',
             'is_split' => 'nullable|boolean',
             'splits' => 'nullable|array|prohibited_if:type,refund',
@@ -253,7 +254,7 @@ class TransactionController extends Controller
             'description' => 'required|string|max:255',
             'transaction_date' => 'required|date',
             'notes' => 'nullable|string',
-            'receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'receipt' => ReceiptUpload::rules(required: false),
             'tags' => 'nullable|string',
             'is_split' => 'nullable|boolean',
             'splits' => 'nullable|array|prohibited_if:type,refund',
@@ -283,7 +284,7 @@ class TransactionController extends Controller
     public function attachReceipt(Request $request, Transaction $transaction, AttachReceipt $attacher)
     {
         $this->authorize('update', $transaction);
-        $request->validate(['receipt' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120']);
+        $request->validate(['receipt' => ReceiptUpload::rules()]);
         abort_unless(in_array($transaction->type, ['income', 'expense', 'refund'], true), 422, 'Receipts go on income, expenses and refunds.');
 
         $attacher->handle($transaction, $request->file('receipt'));

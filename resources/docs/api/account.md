@@ -8,10 +8,13 @@ Send only what changes.
 |---|---|---|
 | `name` | string | Letters, spaces, hyphens, apostrophes and periods |
 | `email` | string | Must not belong to another account |
+| `currentPassword` | string | Required when `email` changes. Not needed for the other fields |
 | `baseCurrency` | string | A supported currency code, such as `NGN`. Totals and net worth are shown in it |
 | `timezone` | string | An IANA name such as `Africa/Lagos`. Decides when "today" starts for reminders and budgets |
 
-Answers with the [user](/docs/api/authentication#token-response). Changing the email sets `emailVerified` to `false` and sends a verification link to the new address. Until the user opens it, the finance endpoints answer `403`.
+Answers with the [user](/docs/api/authentication#token-response). Changing the email sets `emailVerified` to `false` and sends a verification link to the new address. Until the user opens it, the finance endpoints answer `403`. The old address gets an email saying the address was changed.
+
+A new email can be used to reset the password, so changing it takes the current password: without it, or with a wrong one, the answer is `422` with an error on `currentPassword`.
 
 > **Tip** Send the phone's timezone after each sign-in. The website picks it up from the browser, but the app has to send it.
 

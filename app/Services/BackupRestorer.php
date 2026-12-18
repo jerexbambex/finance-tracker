@@ -160,8 +160,13 @@ class BackupRestorer
                 continue;
             }
 
-            [$id] = $this->claimId(Tag::class, $row['id'] ?? null);
+            [$id, $exists] = $this->claimId(Tag::class, $row['id'] ?? null);
             $this->ids['tags'][$row['id'] ?? $id] = $id;
+            // This user's own tag, renamed since the backup: keep it as it is.
+            if ($exists) {
+                continue;
+            }
+
             $this->create(new Tag, $id, $this->attributes(Tag::class, $row));
             $this->tally('tags');
         }
@@ -252,6 +257,7 @@ class BackupRestorer
             }
 
             [$id, $exists] = $this->claimId(RecurringTransaction::class, $row['id'] ?? null);
+            $this->ids['recurring_transactions'][$row['id'] ?? $id] = $id;
             if ($exists) {
                 continue;
             }
@@ -268,6 +274,7 @@ class BackupRestorer
     {
         foreach ($rows as $row) {
             [$id, $exists] = $this->claimId(Reminder::class, $row['id'] ?? null);
+            $this->ids['reminders'][$row['id'] ?? $id] = $id;
             if ($exists) {
                 continue;
             }
@@ -305,6 +312,7 @@ class BackupRestorer
                 $attributes['account_id'] = $accountId;
                 $attributes['category_id'] = $this->mapped('categories', $row['category_id'] ?? null);
                 $attributes['currency'] ??= $currencies[$accountId] ?? 'USD';
+                [$attributes['reminder_id'], $attributes['recurring_transaction_id'], $attributes['bill_due_date']] = $this->billPayment($row);
 
                 if (! empty($row['transfer_group_id'])) {
                     $attributes['transfer_group_id'] = $this->transferGroup($row['transfer_group_id']);
@@ -386,6 +394,32 @@ class BackupRestorer
         return $row->getAttribute('user_id') ?? false;
     }
 
+    /**
+     * The bill a restored transaction paid, through the bills restored in this
+     * run (so never another user's), and only while that due date has no
+     * payment yet: each reminder and each due date of a schedule is paid once.
+     *
+     * @return array{0: ?string, 1: ?string, 2: ?string} reminder_id, recurring_transaction_id, bill_due_date
+     */
+    private function billPayment(array $row): array
+    {
+        $none = [null, null, null];
+        $dueDate = is_string($row['bill_due_date'] ?? null) ? Carbon::parse($row['bill_due_date'])->toDateString() : null;
+
+        if ($reminderId = $this->mapped('reminders', $row['reminder_id'] ?? null)) {
+            return Transaction::where('reminder_id', $reminderId)->exists() ? $none : [$reminderId, null, $dueDate];
+        }
+
+        $scheduleId = $this->mapped('recurring_transactions', $row['recurring_transaction_id'] ?? null);
+        if (! $scheduleId || ! $dueDate) {
+            return $none;
+        }
+
+        $paid = Transaction::where('recurring_transaction_id', $scheduleId)->whereDate('bill_due_date', $dueDate)->exists();
+
+        return $paid ? $none : [null, $scheduleId, $dueDate];
+    }
+
     private function mapped(string $table, ?string $oldId): ?string
     {
         return $oldId ? ($this->ids[$table][$oldId] ?? null) : null;
@@ -417,7 +451,7 @@ class BackupRestorer
 
         $attributes = Arr::except(
             Arr::only($row, $instance->getFillable()),
-            ['user_id', 'account_id', 'category_id', 'goal_id', 'transaction_id', 'transfer_group_id', 'refund_of_id'],
+            ['user_id', 'account_id', 'category_id', 'goal_id', 'transaction_id', 'transfer_group_id', 'refund_of_id', 'reminder_id', 'recurring_transaction_id', 'bill_due_date'],
         );
 
         // toArray() writes dates as ISO-8601 strings with a time and zone;

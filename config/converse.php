@@ -48,7 +48,8 @@ return [
 
         'web' => [
             'driver' => 'web',
-            'middleware' => ['web'],
+            // verified: like the /chat page, so an unverified sign-up can't spend AI.
+            'middleware' => ['web', 'auth', 'verified'],
             'guard' => env('CONVERSE_WEB_GUARD'),
             'guests' => env('CONVERSE_WEB_GUESTS', false),
             'transport' => env('CONVERSE_WEB_TRANSPORT', 'stream'),

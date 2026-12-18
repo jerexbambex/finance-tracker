@@ -155,3 +155,14 @@ describe('two-factor accounts', function () {
             ->assertOk();
     });
 });
+
+test('a changing X-Forwarded-For does not get round the API login limit', function () {
+    $user = User::factory()->create();
+    $attempt = fn (string $ip) => $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'wrong-password', 'deviceName' => 'phone'], ['X-Forwarded-For' => $ip]);
+
+    foreach (range(1, 10) as $i) {
+        $attempt("203.0.113.{$i}")->assertUnprocessable();
+    }
+
+    $attempt('203.0.113.99')->assertTooManyRequests();
+});

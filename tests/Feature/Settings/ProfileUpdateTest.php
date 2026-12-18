@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use App\Notifications\EmailAddressChanged;
+use Illuminate\Support\Facades\Notification;
 
 test('profile page is displayed', function () {
     $user = User::factory()->create();
@@ -20,6 +22,7 @@ test('profile information can be updated', function () {
         ->patch(route('profile.update'), [
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'current_password' => 'password',
         ]);
 
     $response
@@ -128,3 +131,21 @@ test('names with apostrophes and combining accents are accepted', function (stri
     'D’Angelo Russell',
     "To\u{0301}la\u{0301} Ade\u{0301}", // Yoruba tone marks typed as combining characters
 ]);
+
+test('changing the email takes the current password, and the old address is told', function () {
+    Notification::fake();
+    $user = User::factory()->create();
+    $old = $user->email;
+
+    $this->actingAs($user)->patch(route('profile.update'), ['name' => $user->name, 'email' => 'new@example.com'])
+        ->assertSessionHasErrors('current_password');
+    $this->actingAs($user)->patch(route('profile.update'), ['name' => $user->name, 'email' => 'new@example.com', 'current_password' => 'wrong'])
+        ->assertSessionHasErrors('current_password');
+    expect($user->fresh()->email)->toBe($old);
+
+    $this->actingAs($user)->patch(route('profile.update'), ['name' => $user->name, 'email' => 'new@example.com', 'current_password' => 'password'])
+        ->assertSessionHasNoErrors();
+
+    expect($user->fresh()->email)->toBe('new@example.com');
+    Notification::assertSentOnDemand(EmailAddressChanged::class, fn (EmailAddressChanged $notification, array $channels, object $notifiable) => $notifiable->routes['mail'] === $old);
+});

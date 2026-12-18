@@ -11,6 +11,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,7 +27,13 @@ return Application::configure(basePath: dirname(__DIR__))
         then: fn () => Route::group([], __DIR__.'/../routes/app-links.php'),
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        // Only the forwarded client IP, scheme and port are taken from the proxy.
+        // Not X-Forwarded-Host or -Prefix: a client can send those, and links
+        // built from them (password resets) would point at another site.
+        $middleware->trustProxies(
+            at: '*',
+            headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO,
+        );
 
         // Stripe's webhook (registered by Cashier) is verified by its signature instead.
         $middleware->validateCsrfTokens(except: ['stripe/*']);
@@ -34,6 +41,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'tz']);
 
         $middleware->web(append: [
+            // Ends every other browser session when the password changes (in the
+            // app, by reset or on another device): sessions keep the hash they
+            // started with, and the remember-me cookie carries it too.
+            AuthenticateSession::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             // Capped: the full list (one entry per JS chunk, ~3 KB on /dashboard) pushed

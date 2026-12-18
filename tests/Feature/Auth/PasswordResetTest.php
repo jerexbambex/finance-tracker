@@ -71,3 +71,17 @@ test('password cannot be reset with invalid token', function () {
 
     $response->assertSessionHasErrors('email');
 });
+
+test('the reset link points at the app, whatever host the request claims', function () {
+    Notification::fake();
+    [$web, $app] = User::factory()->count(2)->create();
+
+    $this->withHeaders(['X-Forwarded-Host' => 'evil.example'])->post(route('password.email'), ['email' => $web->email]);
+    $this->withHeaders(['Host' => 'evil.example', 'X-Forwarded-Host' => 'evil.example'])->postJson('/api/v1/auth/forgot-password', ['email' => $app->email]);
+
+    foreach ([$web, $app] as $user) {
+        $sent = Notification::sent($user, ResetPassword::class);
+        expect($sent)->toHaveCount(1)
+            ->and($sent->first()->toMail($user)->actionUrl)->toStartWith(rtrim(config('app.url'), '/').'/reset-password/');
+    }
+});

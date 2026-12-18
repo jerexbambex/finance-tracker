@@ -15,6 +15,7 @@ use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
     Storage::fake('public');
+    Storage::fake('receipts');
     $this->user = User::factory()->create(['base_currency' => 'NGN']);
     $this->account = Account::factory()->for($this->user)->create(['currency' => 'NGN', 'name' => 'GTBank']);
     $this->groceries = Category::factory()->create(['user_id' => $this->user->id, 'name' => 'Groceries', 'type' => 'expense']);

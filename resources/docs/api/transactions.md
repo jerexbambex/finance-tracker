@@ -30,7 +30,7 @@ Adding, editing or deleting a transaction updates the account's balance straight
   "splits": [],
   "tags": ["groceries"],
   "receipt": {
-    "url": "https://penniepal.com/storage/…/receipt.jpg",
+    "url": "https://penniepal.com/files/receipts/…/receipt.jpg?expires=…&signature=…",
     "name": "receipt.jpg",
     "mimeType": "image/jpeg",
     "size": 84211
@@ -40,7 +40,7 @@ Adding, editing or deleting a transaction updates the account's balance straight
 }
 ```
 
-`currency` always comes from the account. `receipt` is `null` when there isn't one.
+`currency` always comes from the account. `receipt` is `null` when there isn't one. Receipts are private: `receipt.url` is a signed link that works for 60 minutes without a sign-in, so it can open in a browser or an image view. Fetch the transaction again for a fresh one; don't store the link.
 
 `refundOfId` is the purchase a refund gives money back on, or `null`. On an expense, `refundedAmount` is how much its linked refunds have given back (in the list and when fetching one). Fetching one transaction also gives `refundOf` (on a refund: the purchase's `id`, `description`, `amount` and `date`) and `refunds` (on a purchase: each linked refund's `id`, `description`, `amount` and `date`).
 
@@ -148,7 +148,7 @@ Puts a receipt on a transaction that's already recorded, replacing any it had: u
 |---|---|---|
 | `receipt` | file | Required. JPG, PNG or PDF, up to 5 MB, as `multipart/form-data` |
 
-Answers `200` with the transaction. Only income, expenses and refunds take a receipt: others answer `422`.
+Answers `200` with the transaction. Only income, expenses and refunds take a receipt: others answer `422`. The file's name must end in `.jpg`, `.jpeg`, `.png` or `.pdf`, matching what it contains.
 
 ### POST /transactions/{id}/bill
 

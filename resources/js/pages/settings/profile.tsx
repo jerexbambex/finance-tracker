@@ -1,5 +1,6 @@
 import { Transition } from '@headlessui/react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
@@ -35,6 +36,9 @@ export default function Profile({
     currencies: CurrencyOption[];
 }) {
     const { auth } = usePage<SharedData>().props;
+    const [email, setEmail] = useState(auth.user.email);
+    // A new email can reset the password, so changing it asks for the current one.
+    const emailChanged = email.trim().toLowerCase() !== auth.user.email.toLowerCase();
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -72,6 +76,7 @@ export default function Profile({
                                     type="email"
                                     className="h-10 rounded-[10px]"
                                     defaultValue={auth.user.email}
+                                    onChange={(event) => setEmail(event.target.value)}
                                     name="email"
                                     required
                                     autoComplete="username"
@@ -97,6 +102,22 @@ export default function Profile({
                                     </p>
                                 )}
                             </SettingsRow>
+
+                            {emailChanged && (
+                                <SettingsRow title="Current password" description="Needed to change your email address.">
+                                    <Label htmlFor="current_password" className="sr-only">Current password</Label>
+                                    <Input
+                                        id="current_password"
+                                        type="password"
+                                        className="h-10 rounded-[10px]"
+                                        name="current_password"
+                                        required
+                                        autoComplete="current-password"
+                                        placeholder="Current password"
+                                    />
+                                    <InputError className="mt-2" message={errors.current_password} />
+                                </SettingsRow>
+                            )}
 
                             <SettingsRow
                                 title="Net worth currency"
