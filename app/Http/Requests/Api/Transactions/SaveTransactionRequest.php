@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Api\Transactions;
 
+use App\Models\RecurringTransaction;
+use App\Models\Reminder;
 use App\Rules\RefundCategory;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -24,6 +26,8 @@ class SaveTransactionRequest extends FormRequest
         'category_id' => 'categoryId',
         'transaction_date' => 'date',
         'refund_of_id' => 'refundOfId',
+        'reminder_id' => 'reminderId',
+        'recurring_transaction_id' => 'recurringTransactionId',
     ];
 
     /**
@@ -49,7 +53,26 @@ class SaveTransactionRequest extends FormRequest
             'splits.*.amount' => ['required', 'numeric', 'min:0.01'],
             'splits.*.description' => ['nullable', 'string', 'max:255'],
             'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            // The bill this pays, when creating: see RecordBillPayment. An
+            // existing transaction is linked with POST /transactions/{id}/bill.
+            'reminderId' => [$this->creating() ? 'nullable' : 'prohibited', 'uuid', 'prohibits:recurringTransactionId', Rule::exists('reminders', 'id')->where('user_id', $this->user()->id)],
+            'recurringTransactionId' => [$this->creating() ? 'nullable' : 'prohibited', 'uuid', Rule::exists('recurring_transactions', 'id')->where('user_id', $this->user()->id)],
         ];
+    }
+
+    /** The bill the new transaction pays, if the request names one. */
+    public function bill(): Reminder|RecurringTransaction|null
+    {
+        return match (true) {
+            $this->filled('reminderId') => Reminder::findOrFail($this->validated('reminderId')),
+            $this->filled('recurringTransactionId') => RecurringTransaction::findOrFail($this->validated('recurringTransactionId')),
+            default => null,
+        };
+    }
+
+    private function creating(): bool
+    {
+        return $this->isMethod('POST');
     }
 
     /**

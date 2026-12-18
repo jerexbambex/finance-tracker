@@ -23,6 +23,9 @@ Adding, editing or deleting a transaction updates the account's balance straight
   "transferDirection": null,
   "isRecurring": false,
   "refundOfId": null,
+  "reminderId": null,
+  "recurringTransactionId": null,
+  "billDueDate": null,
   "refundedAmount": 0,
   "splits": [],
   "tags": ["groceries"],
@@ -46,6 +49,16 @@ Adding, editing or deleting a transaction updates the account's balance straight
 Send `refundOfId` with a `refund` to link it to the purchase it gives money back on. The purchase must be one of the user's expenses, in the same currency as the refund's account, and dated no later than the refund. A purchase's linked refunds can't add up to more than it cost: an over-refund answers `422` on `amount` with what's left. A linked refund with no `categoryId` takes the purchase's category (unless the purchase is split). The refund still counts against spending on its own date.
 
 While refunds are linked to a purchase, the purchase must stay an expense, in their currency, dated no later than the first of them, and cost at least what they give back; changing it otherwise answers `422`. Deleting the purchase keeps its refunds and drops the link.
+
+#### Bill payments
+
+A transaction can be a bill's payment: `reminderId` names the [reminder](/docs/api/reminders) it paid, or `recurringTransactionId` the [recurring transaction](/docs/api/recurring-transactions) whose due date it paid. `billDueDate` is the due date it paid. Each due date has one payment, so the same bill is never recorded twice: not by the user and the schedule, and not by a request sent twice.
+
+- Recording a reminder's payment marks the reminder done (a recurring reminder gets its next due date). It must be an expense.
+- Recording a schedule's payment pays its next due date and moves the schedule on, so the schedule won't record that due date itself. It must be of the schedule's type, and dated at most a week before that due date (3 days for a weekly schedule, none for a daily one). An earlier date answers `422`: the due date before has already been recorded.
+- A due date that already has its payment answers `409`, with that payment in `data`. A retried request that went through the first time gets it too, so it can treat that as done.
+
+Ask [`GET /transactions/bill-matches`](#get-transactionsbill-matches) before adding an expense or income, to offer "Is this your DSTV bill?" or "Netflix was already recorded on 20 Dec". Deleting the bill keeps its payments and drops the link.
 
 ### GET /transactions
 
@@ -92,6 +105,8 @@ For a feed that loads older transactions as the user scrolls, page by cursor. Ea
 | `tags` | string[] | Optional. Names; new ones are created |
 | `splits` | object[] | Optional. `{ categoryId, amount, description? }` each. Not allowed on a refund |
 | `refundOfId` | uuid | Optional, refunds only. The purchase this refunds; see [Refunds of a purchase](#refunds-of-a-purchase) |
+| `reminderId` | uuid | Optional. The reminder this pays; see [Bill payments](#bill-payments) |
+| `recurringTransactionId` | uuid | Optional, not with `reminderId`. The recurring transaction whose next due date this pays |
 | `receipt` | file | Optional. JPG, PNG or PDF, up to 5 MB |
 
 ```json request
@@ -113,7 +128,7 @@ Splits share one payment between categories, and each split counts towards its o
 
 > **Tip** To attach a receipt, send the same fields as `multipart/form-data` with the file in `receipt`. Arrays go as `tags[]=family` and `splits[0][categoryId]=…`.
 
-Answers `201` with the transaction.
+Answers `201` with the transaction. With `reminderId` or `recurringTransactionId`, a bill already paid answers `409` with its payment in `data`, and nothing is saved.
 
 ### GET /transactions/{id}
 
@@ -121,7 +136,7 @@ One transaction.
 
 ### PUT /transactions/{id}
 
-Same fields as creating. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. Leaving out `refundOfId` keeps a refund's link; sending `null` removes it. A new `receipt` replaces the old one.
+Same fields as creating, except `reminderId` and `recurringTransactionId`: a saved transaction is recorded as a bill's payment with [`POST /transactions/{id}/bill`](#post-transactionsidbill), and keeps that link when edited. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. Leaving out `refundOfId` keeps a refund's link; sending `null` removes it. A new `receipt` replaces the old one.
 
 Moving a transaction to another account moves its effect on the balances too. Transfers, opening balances and balance adjustments can't be edited here and answer `403`. Set an opening balance with [`PUT /accounts/{id}/opening-balance`](/docs/api/accounts); delete an adjustment instead.
 
@@ -134,6 +149,57 @@ Puts a receipt on a transaction that's already recorded, replacing any it had: u
 | `receipt` | file | Required. JPG, PNG or PDF, up to 5 MB, as `multipart/form-data` |
 
 Answers `200` with the transaction. Only income, expenses and refunds take a receipt: others answer `422`.
+
+### POST /transactions/{id}/bill
+
+Records a saved income or expense as a bill's payment: when marking a reminder paid finds it [already recorded](/docs/api/reminders#get-remindersidmatches), say. See [Bill payments](#bill-payments).
+
+| Body field | Type | |
+|---|---|---|
+| `reminderId` | uuid | The reminder it paid. Required without `recurringTransactionId` |
+| `recurringTransactionId` | uuid | The recurring transaction whose next due date it paid |
+
+Answers `200` with the transaction. Sending it again changes nothing. A transaction already recorded as another bill's payment answers `422`; a bill already paid answers `409` with its payment in `data`.
+
+### GET /transactions/bill-matches
+
+Bills a transaction about to be added may pay, and bills already recorded around then that it may be a second copy of. Nothing is linked or changed: show them to the user, then send `reminderId` or `recurringTransactionId` when they say which bill it is.
+
+| Query parameter | |
+|---|---|
+| `type` | Required. `income` or `expense` |
+| `amount` | Required |
+| `date` | Required |
+| `description` | Required |
+| `exceptId` | Optional. The transaction itself, when it's already saved |
+
+```json response 200
+{
+  "success": true,
+  "data": [
+    {
+      "kind": "reminder",
+      "id": "3d0c…",
+      "title": "DSTV",
+      "amount": 24500,
+      "dueDate": "2026-12-20",
+      "recordedAs": null
+    },
+    {
+      "kind": "recurring",
+      "id": "2e8f…",
+      "title": "Netflix",
+      "amount": 4400,
+      "dueDate": "2026-12-20",
+      "recordedAs": { "id": "8d2e…", "description": "Netflix (Auto)", "amount": 4400, "currency": "NGN", "date": "2026-12-20" }
+    }
+  ]
+}
+```
+
+At most 3, closest to `date` first. `kind` is `reminder` or `recurring`, and `id` is that bill's. With `recordedAs` `null`, the bill's `dueDate` isn't paid yet and this transaction may be its payment ("Is this your DSTV bill?"). With `recordedAs`, that due date's payment is already recorded and this may be the same money again ("Netflix was already recorded on 20 Dec").
+
+A bill matches when the names share a word (shop and bank wording aside: "NETFLIX.COM" matches "Netflix") with amounts within a quarter of each other, or when the amount is the same within 3 days of its due date. Open reminders due from 7 days after `date` to 30 days before it are looked at, and schedules whose next due date the payment can pay.
 
 ### DELETE /transactions/{id}
 

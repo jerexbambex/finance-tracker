@@ -81,6 +81,8 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::put('/accounts/{account}/opening-balance', [AccountController::class, 'openingBalance'])->name('accounts.opening-balance');
     Route::apiResource('categories', CategoryController::class)->except('show');
 
+    // Bills a transaction may pay (or may already be recorded as): asked before saving.
+    Route::get('/transactions/bill-matches', [TransactionController::class, 'billMatches'])->name('transactions.bill-matches');
     Route::get('/transactions/suggest-category', [TransactionController::class, 'suggestCategory'])
         ->name('transactions.suggest-category');
     Route::post('/transactions/bulk-categorize', [TransactionController::class, 'bulkCategorize'])
@@ -89,6 +91,7 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
         ->name('transactions.bulk-delete');
     Route::apiResource('transactions', TransactionController::class);
     Route::post('/transactions/{transaction}/receipt', [TransactionController::class, 'receipt'])->name('transactions.receipt');
+    Route::post('/transactions/{transaction}/bill', [TransactionController::class, 'bill'])->name('transactions.bill');
     // Reads a receipt into a transaction draft; one AI call each.
     Route::post('/receipts/scan', [ReceiptController::class, 'scan'])->middleware('throttle:20,1')->name('receipts.scan');
     Route::post('/transfers', [TransferController::class, 'store'])->name('transfers.store');
@@ -130,6 +133,7 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
 
     Route::apiResource('reminders', ReminderController::class);
     Route::post('/reminders/{reminder}/complete', [ReminderController::class, 'complete'])->name('reminders.complete');
+    Route::get('/reminders/{reminder}/matches', [ReminderController::class, 'matches'])->name('reminders.matches');
     Route::get('/chats', [ChatController::class, 'index'])->name('chats.index');
     Route::post('/chats', [ChatController::class, 'store'])->name('chats.store');
     Route::get('/chats/current', [ChatController::class, 'current'])->name('chats.current');

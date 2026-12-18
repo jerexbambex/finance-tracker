@@ -2,19 +2,26 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Bills\RecordBillPayment;
 use App\Actions\Receipts\AttachReceipt;
 use App\Actions\Transactions\CategorizeTransactions;
 use App\Actions\Transactions\DeleteTransaction;
 use App\Actions\Transactions\SaveTransaction;
+use App\Exceptions\BillAlreadyPaid;
 use App\Http\Requests\Api\Transactions\BulkDeleteTransactionRequest;
 use App\Http\Requests\Api\Transactions\IndexTransactionRequest;
 use App\Http\Requests\Api\Transactions\SaveTransactionRequest;
 use App\Http\Resources\Api\TransactionResource;
+use App\Models\RecurringTransaction;
+use App\Models\Reminder;
 use App\Models\Transaction;
+use App\Services\Bills\BillMatcher;
 use App\Services\CategorySuggester;
 use App\Services\TransactionList;
+use App\Support\Api\CamelKeys;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -67,16 +74,74 @@ class TransactionController extends ApiController
 
     public function store(SaveTransactionRequest $request, SaveTransaction $saver): JsonResponse
     {
-        $transaction = $saver->handle(
-            $request->user(),
-            $request->transactionData(),
-            tags: $request->tagNames() ?? [],
-            splits: $request->splits() ?? [],
-            receipt: $request->file('receipt'),
-            errorKeys: SaveTransactionRequest::ERROR_KEYS,
-        );
+        try {
+            $transaction = $saver->handle(
+                $request->user(),
+                $request->transactionData(),
+                tags: $request->tagNames() ?? [],
+                splits: $request->splits() ?? [],
+                receipt: $request->file('receipt'),
+                errorKeys: SaveTransactionRequest::ERROR_KEYS,
+                bill: $request->bill(),
+            );
+        } catch (BillAlreadyPaid $e) {
+            return $this->alreadyPaid($e, $request);
+        }
 
         return response()->apiSuccess($this->present($transaction, $request), status: 201);
+    }
+
+    /**
+     * Bills a transaction about to be added may pay, and bills already
+     * recorded around then that it may be a second copy of. Suggestions
+     * only: nothing is linked.
+     */
+    public function billMatches(Request $request, BillMatcher $matcher): JsonResponse
+    {
+        $validated = $request->validate([
+            'type' => ['required', Rule::in(['income', 'expense'])],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'date' => ['required', 'date'],
+            'description' => ['required', 'string', 'max:255'],
+            // The transaction itself, when it's already saved.
+            'exceptId' => ['nullable', 'uuid'],
+        ]);
+
+        return response()->apiSuccess(CamelKeys::apply($matcher->forTransaction(
+            $request->user(),
+            $validated['type'],
+            (float) $validated['amount'],
+            Carbon::parse($validated['date']),
+            $validated['description'],
+            $validated['exceptId'] ?? null,
+        )));
+    }
+
+    /** Records a saved transaction as a bill's payment. See RecordBillPayment. */
+    public function bill(Request $request, string $transaction, RecordBillPayment $billPayment): JsonResponse
+    {
+        $record = $request->user()->transactions()->findOrFail($transaction);
+        $userId = $request->user()->id;
+        $validated = $request->validate([
+            'reminderId' => ['required_without:recurringTransactionId', 'prohibits:recurringTransactionId', 'nullable', 'uuid', Rule::exists('reminders', 'id')->where('user_id', $userId)],
+            'recurringTransactionId' => ['required_without:reminderId', 'nullable', 'uuid', Rule::exists('recurring_transactions', 'id')->where('user_id', $userId)],
+        ]);
+
+        if (! in_array($record->type, ['income', 'expense'], true)) {
+            return response()->apiError('Only income and expenses can pay a bill.', 422, ['reminderId' => ['Only income and expenses can pay a bill.']]);
+        }
+
+        $bill = isset($validated['reminderId'])
+            ? Reminder::findOrFail($validated['reminderId'])
+            : RecurringTransaction::findOrFail($validated['recurringTransactionId']);
+
+        try {
+            $billPayment->handle($record, $bill, SaveTransactionRequest::ERROR_KEYS);
+        } catch (BillAlreadyPaid $e) {
+            return $this->alreadyPaid($e, $request);
+        }
+
+        return response()->apiSuccess($this->present($record, $request), 'Recorded as the bill\'s payment.');
     }
 
     public function show(Request $request, string $transaction): JsonResponse
@@ -173,6 +238,12 @@ class TransactionController extends ApiController
                 'matched' => $suggestion['matched'],
             ],
         ]);
+    }
+
+    /** 409 naming the payment already recorded: a retried request learns it went through. */
+    private function alreadyPaid(BillAlreadyPaid $e, Request $request): JsonResponse
+    {
+        return response()->apiError($e->getMessage(), 409, data: $this->present($e->payment, $request));
     }
 
     /**

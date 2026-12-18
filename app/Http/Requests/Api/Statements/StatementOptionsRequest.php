@@ -35,6 +35,7 @@ class StatementOptionsRequest extends FormRequest
             'addOpeningBalance' => ['sometimes', 'boolean'],
             'adjustBalance' => ['sometimes', 'boolean'],
             'moveOpening' => ['sometimes', 'boolean'],
+            'importBillPayments' => ['sometimes', 'boolean'],
             'password' => ['nullable', 'string', 'max:255'],
             'retry' => ['sometimes', 'boolean'],
         ];
@@ -51,6 +52,7 @@ class StatementOptionsRequest extends FormRequest
             'addOpeningBalance' => 'add_opening_balance',
             'adjustBalance' => 'adjust_balance',
             'moveOpening' => 'move_opening',
+            'importBillPayments' => 'import_bill_payments',
             'password' => 'password', 'retry' => 'retry',
         ];
 

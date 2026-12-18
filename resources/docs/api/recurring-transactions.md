@@ -1,5 +1,7 @@
 A recurring transaction is a schedule, like rent or a subscription. Each morning, every active schedule that is due creates a real transaction (its description ends in "(Auto)") and moves `nextDueDate` on by its frequency.
 
+Each due date is recorded once. The transaction it creates has `recurringTransactionId` and `billDueDate` set (see [Bill payments](/docs/api/transactions#bill-payments)). When the user records the payment themselves (sending `recurringTransactionId` with [`POST /transactions`](/docs/api/transactions#post-transactions), say, because they paid early), that due date is paid and the schedule moves on at once, so it doesn't record the payment again.
+
 ## The recurring transaction object
 
 ```json object
