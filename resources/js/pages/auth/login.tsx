@@ -26,7 +26,7 @@ export default function Login({
     return (
         <AuthLayout
             title="Log in to your account"
-            description="Enter your email and password below to log in"
+            description="Enter your email or phone number and password below to log in"
         >
             <Head title="Log in" />
 
@@ -39,15 +39,22 @@ export default function Login({
                     <>
                         <div className="grid gap-6">
                             <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
+                                <Label htmlFor="email">
+                                    Email or phone number
+                                </Label>
+                                {/* Named email for Fortify; a phone number added in settings works too. */}
                                 <Input
                                     id="email"
-                                    type="email"
+                                    type="text"
+                                    inputMode="email"
                                     name="email"
                                     required
                                     autoFocus
                                     tabIndex={1}
-                                    autoComplete="email"
+                                    autoComplete="username"
+                                    autoCapitalize="none"
+                                    autoCorrect="off"
+                                    spellCheck={false}
                                     placeholder="email@example.com"
                                 />
                                 <InputError message={errors.email} />

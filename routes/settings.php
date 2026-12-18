@@ -3,6 +3,7 @@
 use App\Http\Controllers\DataManagementController;
 use App\Http\Controllers\Settings\BillingController;
 use App\Http\Controllers\Settings\PasswordController;
+use App\Http\Controllers\Settings\PhoneController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\TwoFactorAuthenticationController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,13 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
+
+    // A phone number to log in with: texted a code, added once it comes back.
+    Route::middleware('throttle:10,1')->group(function () {
+        Route::post('settings/phone', [PhoneController::class, 'store'])->name('phone.store');
+        Route::post('settings/phone/verify', [PhoneController::class, 'verify'])->name('phone.verify');
+        Route::delete('settings/phone', [PhoneController::class, 'destroy'])->name('phone.destroy');
+    });
 
     Route::get('settings/data-management', [DataManagementController::class, 'index'])->name('settings.data-management');
     Route::post('settings/data-management/import', [DataManagementController::class, 'import'])->name('settings.data-management.import');

@@ -12,6 +12,7 @@ use App\Http\Requests\Api\Auth\VerifyEmailRequest;
 use App\Http\Resources\Api\UserResource;
 use App\Models\RefreshToken;
 use App\Models\User;
+use App\Support\PhoneNumbers;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Fortify;
@@ -67,10 +69,31 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request): JsonResponse
     {
-        $user = User::where('email', $request->validated('email'))->first();
+        $byEmail = filled($request->validated('email'));
+        $field = $byEmail ? 'email' : 'phone';
+        $phone = $byEmail ? null : PhoneNumbers::normalize($request->validated('phone'));
+        if (! $byEmail && $phone === null) {
+            throw ValidationException::withMessages(['phone' => ['Enter a valid phone number, such as 0803 123 4567.']]);
+        }
 
-        if ($user === null || ! Hash::check($request->validated('password'), $user->password)) {
-            throw ValidationException::withMessages(['email' => [__('auth.failed')]]);
+        // Takes as long whether or not the account exists, so the timing doesn't
+        // tell which emails and numbers have one (the website's log-in does the same).
+        $user = (new Timebox)->call(function (Timebox $timebox) use ($request, $byEmail, $phone) {
+            $user = $byEmail
+                ? User::where('email', Str::lower($request->validated('email')))->first()
+                : User::where('phone', $phone)->first();
+
+            if ($user !== null && Hash::check($request->validated('password'), $user->password)) {
+                $timebox->returnEarly();
+
+                return $user;
+            }
+
+            return null;
+        }, (int) config('auth.timebox_duration', 200000));
+
+        if ($user === null) {
+            throw ValidationException::withMessages([$field => [__('auth.failed')]]);
         }
 
         if ($user->two_factor_confirmed_at !== null) {
