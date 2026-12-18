@@ -148,11 +148,12 @@ function Breakdown({
 
 function SafeToSpendNote({ data }: { data: SafeToSpend }) {
     const short = data.available < 0;
+    const byBudget = data.limited_by === 'budget';
     const Icon = short ? TriangleAlert : ShieldCheck;
 
     return (
         <Link
-            href="/reminders"
+            href={byBudget ? '/budgets' : '/reminders'}
             className={cn(
                 'mt-4 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors hover:bg-muted/60',
                 short
@@ -164,7 +165,9 @@ function SafeToSpendNote({ data }: { data: SafeToSpend }) {
             <span className="flex-1">
                 {short ? (
                     <>
-                        Bills due by month end exceed your spending money by{' '}
+                        {byBudget
+                            ? 'Counting bills due by month end, you are over budget by '
+                            : 'Bills due by month end exceed your spending money by '}
                         <strong className="font-semibold">
                             {formatCurrency(
                                 Math.abs(data.available),
@@ -180,7 +183,10 @@ function SafeToSpendNote({ data }: { data: SafeToSpend }) {
                             {formatCurrency(data.available, data.currency)}
                         </strong>{' '}
                         until month end — about{' '}
-                        {formatCurrency(data.per_day, data.currency)} a day.
+                        {formatCurrency(data.per_day, data.currency)} a day.{' '}
+                        {byBudget
+                            ? "It's your budget left after bills."
+                            : "It's your checking and cash after bills."}
                     </>
                 )}
             </span>

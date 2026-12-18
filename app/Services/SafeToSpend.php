@@ -3,21 +3,30 @@
 namespace App\Services;
 
 use App\Models\RecurringTransaction;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
- * "How much can I spend before month end without missing a bill?"
+ * "How much can I spend before month end without missing a bill or going
+ * over my budget?" The smaller of two answers:
  *
- *   spending money (checking + cash, main currency)
- *   − bills due by month end (unpaid reminders + recurring expenses
- *     from those accounts, including anything overdue)
- *   = safe to spend, and that spread over the days left.
+ *   money:  spending money (checking + cash, main currency)
+ *           − bills due by month end
+ *   budget: this month's budgets added together
+ *           − everything spent this month − the same bills
+ *           (only when there is a budget for the month)
  *
- * Deliberately conservative: expected income is ignored, and savings,
- * credit cards and investments are not treated as spendable. When a reminder
- * and a recurring expense look like the same bill (same amount, due within
- * three days) it is counted once.
+ * Bills are unpaid reminders and recurring expenses from those accounts,
+ * including anything overdue; a due date already paid is not a bill. When a
+ * reminder and a recurring expense look like the same bill (same amount, due
+ * within three days) it is counted once.
+ *
+ * Deliberately conservative: expected income is ignored, and savings, credit
+ * cards and investments are not treated as spendable. The budget side is
+ * the month's budget less the month's spending, as the app's Budget line
+ * shows it, so the two agree.
  */
 class SafeToSpend
 {
@@ -57,13 +66,18 @@ class SafeToSpend
         $bills = array_map(fn ($bill) => $bill + ['overdue' => $bill['due_date'] < $today->toDateString()], $bills);
 
         $billsTotal = round(array_sum(array_column($bills, 'amount')), 2);
-        $available = round($balance - $billsTotal, 2);
+        $afterBills = round($balance - $billsTotal, 2);
+        $budget = $this->budget($user, $currency, $today, $billsTotal);
+        $limitedBy = $budget !== null && $budget['left'] < $afterBills ? 'budget' : 'balance';
+        $available = $limitedBy === 'budget' ? $budget['left'] : $afterBills;
         $daysLeft = (int) $today->diffInDays($periodEnd) + 1;
 
         return [
             'currency' => $currency,
             'balance' => $balance,
             'bills_total' => $billsTotal,
+            'budget' => $budget,
+            'limited_by' => $limitedBy,
             'available' => $available,
             'per_day' => $available > 0 ? round($available / $daysLeft, 2) : 0.0,
             'days_left' => $daysLeft,
@@ -73,7 +87,51 @@ class SafeToSpend
     }
 
     /**
-     * Every occurrence of each active recurring expense up to the period end.
+     * This month's budgets in the main currency, what has been spent this
+     * month, and what is left once the bills are paid too. Null without a
+     * budget for the month.
+     *
+     * @return array{total: float, spent: float, left: float}|null
+     */
+    private function budget(User $user, string $currency, Carbon $today, float $billsTotal): ?array
+    {
+        $total = round((float) $user->budgets()
+            ->where('period_type', 'monthly')
+            ->where('period_year', $today->year)
+            ->where('period_month', $today->month)
+            ->where('currency', $currency)
+            ->get(['amount'])
+            ->sum('amount'), 2);
+
+        if ($total <= 0) {
+            return null;
+        }
+
+        // Spending is expenses less refunds, from every account in the currency.
+        $spentCents = (int) $user->transactions()
+            ->whereIn('transactions.type', Transaction::SPENDING_TYPES)
+            ->whereBetween('transaction_date', [
+                $today->copy()->startOfMonth()->toDateString(),
+                $today->copy()->endOfMonth()->toDateString(),
+            ])
+            ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
+            ->where('accounts.currency', $currency)
+            ->sum(DB::raw(Transaction::sqlSpent()));
+        // Refunds can outweigh the month's spending: that's nothing spent, not less.
+        $spent = round(max(0, $spentCents) / 100, 2);
+
+        return [
+            'total' => $total,
+            'spent' => $spent,
+            'left' => round($total - $spent - $billsTotal, 2),
+        ];
+    }
+
+    /**
+     * Every unpaid occurrence of each active recurring expense up to the
+     * period end. A due date paid already (by hand, or a payment linked to
+     * it) isn't a bill any more, even before the overnight run moves the
+     * schedule on.
      *
      * @param  list<string>  $accountIds
      * @return list<array{name: string, amount: float, due_date: string}>
@@ -87,12 +145,16 @@ class SafeToSpend
             ->where('type', 'expense')
             ->whereIn('account_id', $accountIds)
             ->whereDate('next_due_date', '<=', $periodEnd)
+            ->with(['payments' => fn ($q) => $q->whereNotNull('bill_due_date')->select(['id', 'recurring_transaction_id', 'bill_due_date'])])
             ->get();
 
         foreach ($recurring as $item) {
+            $paid = $item->payments->map(fn ($payment) => $payment->bill_due_date->toDateString())->all();
             $date = $item->next_due_date->copy()->startOfDay();
             for ($i = 0; $i < self::MAX_OCCURRENCES && $date->lte($periodEnd); $i++) {
-                $bills[] = ['name' => $item->description, 'amount' => (float) $item->amount, 'due_date' => $date->toDateString()];
+                if (! in_array($date->toDateString(), $paid, true)) {
+                    $bills[] = ['name' => $item->description, 'amount' => (float) $item->amount, 'due_date' => $date->toDateString()];
+                }
                 $date = RecurringTransaction::advance($date, $item->frequency, $item->anchorDay());
             }
         }
