@@ -79,6 +79,26 @@ return [
         'url' => env('EXCHANGE_RATE_API_URL', 'https://open.er-api.com/v6/latest/USD'),
     ],
 
+    // Texts: the codes that add a phone number to an account. termii sends
+    // them, log writes them to the log (local development). Unset, nothing is
+    // sent and the app and website don't offer phone numbers.
+    'sms' => [
+        'driver' => env('SMS_DRIVER'),
+        // Countries numbers can be added in (ISO codes, comma-separated):
+        // texts elsewhere cost more and invite fraud, so only Nigeria unless set.
+        'countries' => env('SMS_COUNTRIES', 'NG'),
+    ],
+
+    // https://developer.termii.com/messaging-api. The sender ID must be one
+    // Termii approved; base_url is the one on the account's dashboard. The
+    // dnd channel reaches numbers on Do Not Disturb, which one-time codes need.
+    'termii' => [
+        'api_key' => env('TERMII_API_KEY'),
+        'sender_id' => env('TERMII_SENDER_ID'),
+        'base_url' => env('TERMII_BASE_URL', 'https://api.ng.termii.com'),
+        'channel' => env('TERMII_CHANNEL', 'dnd'),
+    ],
+
     // The mobile app's identity, for the files that let it open penniepal.com
     // links instead of the browser. Set only in the env: until a platform's
     // values are set, its file answers 404 and links open the website.

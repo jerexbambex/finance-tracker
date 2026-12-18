@@ -1,4 +1,4 @@
-The API signs users in with their email and password and hands out two tokens:
+The API signs users in with their email (or a [phone number](/docs/api/account#phone-number) they added) and password, and hands out two tokens:
 
 | Token | Lives | Used for |
 |---|---|---|
@@ -24,6 +24,8 @@ Registering, signing in, finishing a two-factor challenge and refreshing all ans
       "name": "Ada Obi",
       "email": "ada@example.com",
       "emailVerified": true,
+      "phone": "+2348031234567",
+      "canAddPhone": true,
       "twoFactorEnabled": false,
       "baseCurrency": "NGN",
       "timezone": "Africa/Lagos",
@@ -35,6 +37,8 @@ Registering, signing in, finishing a two-factor challenge and refreshing all ans
 ```
 
 `expiresIn` is in seconds. Refresh a little before it runs out, or when a request answers `401`.
+
+`phone` is the user's verified phone number in E.164, or `null` until they add one; it logs in like the email. `canAddPhone` says whether this server can text the code that adds a number: when it's `false`, don't offer to add one. See [Phone number](/docs/api/account#phone-number).
 
 ### POST /auth/register
 
@@ -60,6 +64,13 @@ Answers `201` with a [token response](#token-response).
 }
 ```
 
+| Body field | Type | |
+|---|---|---|
+| `email` | string | The account's email. Required without `phone` |
+| `phone` | string | Or the account's verified phone number, as the user typed it: `0803 123 4567`, `2348031234567` and `+2348031234567` all work. Numbers without a country code are taken to be Nigerian |
+| `password` | string | Required |
+| `deviceName` | string | Optional. Shown when listing sign-ins |
+
 Answers with a [token response](#token-response), unless the account has two-factor authentication on. Then it answers:
 
 ```json response 200 Two-factor required
@@ -73,7 +84,7 @@ Answers with a [token response](#token-response), unless the account has two-fac
 }
 ```
 
-A wrong email or password answers `422` with the error on `email`:
+A wrong email or password answers `422` with the error on `email` (on `phone` when signing in with a number; a number that isn't a valid phone number says so there):
 
 ```json response 422
 {
@@ -188,4 +199,4 @@ An expired or changed link, or one for another account, answers `422` with an er
 
 ## Rate limits
 
-Register, login, two-factor, refresh, forgot-password and reset-password allow 5 attempts a minute per email (or token) and IP address, 10 a minute per email (or token) from any address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).
+Register, login, two-factor, refresh, forgot-password and reset-password allow 5 attempts a minute per email, phone number (however it's typed) or token and IP address, 10 a minute per email, phone number or token from any address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).

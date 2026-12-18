@@ -67,6 +67,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmailContr
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'onboarding' => 'array',
@@ -202,7 +203,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmailContr
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'email', 'email_verified_at'])
+            ->logOnly(['name', 'email', 'email_verified_at', 'phone'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }

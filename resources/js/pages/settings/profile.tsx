@@ -5,6 +5,7 @@ import { useState } from 'react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
 import InputError from '@/components/input-error';
+import PhoneNumberSettings, { type PhoneSettings } from '@/components/phone-number-settings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,10 +31,12 @@ export default function Profile({
     mustVerifyEmail,
     status,
     currencies,
+    phone,
 }: {
     mustVerifyEmail: boolean;
     status?: string;
     currencies: CurrencyOption[];
+    phone: PhoneSettings;
 }) {
     const { auth } = usePage<SharedData>().props;
     const [email, setEmail] = useState(auth.user.email);
@@ -163,6 +166,8 @@ export default function Profile({
                         </>
                     )}
                 </Form>
+
+                <PhoneNumberSettings phone={phone} status={status} />
 
                 <DeleteUser />
             </SettingsLayout>

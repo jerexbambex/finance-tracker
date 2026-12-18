@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api;
 
 use App\Models\User;
+use App\Services\Auth\PhoneVerification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,6 +24,10 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'emailVerified' => $this->hasVerifiedEmail(),
+            // Verified, in E.164; logs in like the email. Null until one is added.
+            'phone' => $this->phone,
+            // Whether this server can text the code that adds a number.
+            'canAddPhone' => app(PhoneVerification::class)->available(),
             'twoFactorEnabled' => $this->two_factor_confirmed_at !== null,
             'baseCurrency' => $this->base_currency,
             'timezone' => $this->timezone,

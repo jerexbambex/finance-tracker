@@ -4,8 +4,11 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Models\User;
+use App\Support\PhoneNumbers;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -57,6 +60,26 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
+
+        // The log-in field takes the email or the account's phone number.
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $login = trim((string) $request->input(Fortify::username()));
+            $phone = str_contains($login, '@') ? null : PhoneNumbers::normalize($login);
+            $user = match (true) {
+                str_contains($login, '@') => User::where('email', Str::lower($login))->first(),
+                $phone !== null => User::where('phone', $phone)->first(),
+                default => null,
+            };
+
+            $credentials = ['password' => (string) $request->input('password')];
+            $provider = Auth::guard(config('fortify.guard'))->getProvider();
+            if ($user === null || ! $provider->validateCredentials($user, $credentials)) {
+                return null;
+            }
+            $provider->rehashPasswordIfRequired($user, $credentials);
+
+            return $user;
+        });
     }
 
     /**
@@ -106,7 +129,8 @@ class FortifyServiceProvider extends ServiceProvider
         ]);
 
         RateLimiter::for('login', function (Request $request) {
-            $email = Str::transliterate(Str::lower((string) $request->input(Fortify::username())));
+            // An email, or a phone number in E.164 however it was typed.
+            $email = PhoneNumbers::loginKey(Str::transliterate((string) $request->input(Fortify::username())));
 
             return [
                 Limit::perMinute(5)->by($email.'|'.$request->ip()),
