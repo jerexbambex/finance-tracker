@@ -71,7 +71,7 @@ test('a receipt that cannot be read keeps its original', function () {
     try {
         expect(fn () => moveReceipts())->toThrow(RuntimeException::class, 'Could not read receipt 7/r.jpg');
     } finally {
-        chmod($file, 0644);
+        chmod($file, 0600);
     }
 
     expect(Storage::disk('public')->get('7/r.jpg'))->toBe('receipt 7')
