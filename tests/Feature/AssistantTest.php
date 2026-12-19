@@ -326,3 +326,14 @@ test('the assistant records a refund of a purchase through the same checks as th
     $over = assistantTool(AddTransaction::class, ['account_id' => $this->account->id, 'type' => 'refund', 'amount' => 3500, 'description' => 'Refund', 'date' => '2026-12-03', 'refund_of_id' => $purchase->id]);
     expect($over['text'])->toStartWith('Not saved: Only NGN 3,000.00');
 });
+
+test('an account with an unverified email cannot use the assistant', function () {
+    Assistant::fake(['Hello']);
+    $unverified = User::factory()->unverified()->create();
+
+    $this->actingAs($unverified)
+        ->postJson('/converse/assistant/web', ['messages' => [['id' => 'message-1', 'role' => 'user', 'content' => 'Hello']]])
+        ->assertForbidden();
+
+    expect(ChatTurn::where('user_id', $unverified->id)->count())->toBe(0);
+});

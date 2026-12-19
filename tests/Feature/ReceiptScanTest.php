@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Storage::fake('public');
+    Storage::fake('receipts');
     $this->user = User::factory()->create(['base_currency' => 'NGN']);
     $this->account = Account::factory()->for($this->user)->create(['currency' => 'NGN']);
     $this->reader = Mockery::mock(ReceiptReader::class);

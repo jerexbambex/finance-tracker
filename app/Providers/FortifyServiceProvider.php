@@ -99,10 +99,20 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });
 
-        RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+        // Each sign-up sends an email, so a script must not be able to make many.
+        RateLimiter::for('register', fn (Request $request) => [
+            Limit::perMinute(5)->by('register:'.$request->ip()),
+            Limit::perHour(20)->by('register-hour:'.$request->ip()),
+        ]);
 
-            return Limit::perMinute(5)->by($throttleKey);
+        RateLimiter::for('login', function (Request $request) {
+            $email = Str::transliterate(Str::lower((string) $request->input(Fortify::username())));
+
+            return [
+                Limit::perMinute(5)->by($email.'|'.$request->ip()),
+                // Per account whatever the IP says: X-Forwarded-For is the client's to set.
+                Limit::perMinute(10)->by('login-email:'.$email),
+            ];
         });
     }
 }
