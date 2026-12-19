@@ -8,7 +8,7 @@ Reading is careful about the numbers: the items, tax, discount and tip are check
 2. Save it with [`POST /transactions`](/docs/api/transactions#post-transactions), sending the same file in `receipt`.
 3. Or, when the draft lists `matches` (the purchase is already recorded, from a statement import, say), let the user pick one and send the file to [`POST /transactions/{id}/receipt`](/docs/api/transactions#post-transactions-id-receipt) instead.
 
-Each scan counts towards the user's plan: `receiptScans` in [`GET /plan`](/docs/api/plan) says how many are left this month.
+Each scan counts once towards the user's plan, even when a stronger model reads a hard receipt again: `receiptScans` in [`GET /plan`](/docs/api/plan) says how many are left this month.
 
 ### POST /receipts/scan
 

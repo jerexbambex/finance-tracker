@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One model call: which feature made it, the tokens it used and what it cost.
- * See App\Services\AiUsage.
+ * An extra call (the stronger model reading a receipt again) is costed like
+ * any other, but isn't another use of the feature. See App\Services\AiUsage.
  */
 class AiUsageRecord extends Model
 {
@@ -26,7 +27,9 @@ class AiUsageRecord extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['user_id', 'feature', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_micros'];
+    protected $fillable = ['user_id', 'feature', 'extra_call', 'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cost_micros'];
+
+    protected $casts = ['extra_call' => 'boolean'];
 
     public function user(): BelongsTo
     {
