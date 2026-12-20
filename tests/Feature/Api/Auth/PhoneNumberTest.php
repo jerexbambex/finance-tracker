@@ -176,3 +176,14 @@ test('the phone endpoints need a signed-in user', function () {
 
     $this->withHeader('Authorization', 'Bearer nope')->postJson('/api/v1/auth/phone', ['phone' => '08031234567'])->assertUnauthorized();
 });
+
+test('texts go only to accounts with a verified email', function () {
+    $unverified = User::factory()->unverified()->create();
+    Sanctum::actingAs($unverified);
+
+    $this->getJson('/api/v1/auth/me')->assertJsonPath('data.canAddPhone', false);
+    $this->postJson('/api/v1/auth/phone', ['phone' => '0803 123 4567'])->assertForbidden();
+    $this->postJson('/api/v1/auth/phone/verify', ['code' => '123456'])->assertForbidden();
+
+    expect($this->sms->sent)->toBe([]);
+});

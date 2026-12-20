@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Notifications\PhoneNumberRemoved;
 use App\Services\Sms\SmsNotSent;
 use App\Services\Sms\SmsSender;
+use App\Support\PhoneNumbers;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -38,6 +39,39 @@ class PhoneVerification
         $entry = $this->entry($user);
 
         return $entry['phone'] ?? null;
+    }
+
+    /**
+     * Reads the number as typed, checks it can be added, and texts it a code.
+     * Every reason it can't is a ValidationException on phone. Returns the
+     * number in E.164. The website and the API both start here.
+     *
+     * @throws ValidationException on phone
+     */
+    public function start(User $user, string $input): string
+    {
+        $phone = PhoneNumbers::normalize($input);
+        if ($phone === null) {
+            throw ValidationException::withMessages(['phone' => ['Enter a valid mobile number, such as 0803 123 4567.']]);
+        }
+        if ($phone === $user->phone) {
+            throw ValidationException::withMessages(['phone' => ['This number is already on your account.']]);
+        }
+        if (! PhoneNumbers::canText($phone)) {
+            throw ValidationException::withMessages(['phone' => [PhoneNumbers::textedCountries() === ['NG']
+                ? 'We can only text Nigerian numbers for now.'
+                : "We can't text numbers in that country yet."]]);
+        }
+
+        try {
+            $this->send($user, $phone);
+        } catch (SmsNotSent) {
+            throw ValidationException::withMessages(['phone' => [$this->available()
+                ? "We couldn't send a text to this number. Try again in a few minutes."
+                : "Phone numbers can't be added right now."]]);
+        }
+
+        return $phone;
     }
 
     /**

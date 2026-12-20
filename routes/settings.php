@@ -19,8 +19,9 @@ Route::middleware(['auth'])->group(function () {
 
     // A phone number to log in with: texted a code, added once it comes back.
     Route::middleware('throttle:10,1')->group(function () {
-        Route::post('settings/phone', [PhoneController::class, 'store'])->name('phone.store');
-        Route::post('settings/phone/verify', [PhoneController::class, 'verify'])->name('phone.verify');
+        // Texts cost money, so only verified accounts get them.
+        Route::post('settings/phone', [PhoneController::class, 'store'])->name('phone.store')->middleware('verified');
+        Route::post('settings/phone/verify', [PhoneController::class, 'verify'])->name('phone.verify')->middleware('verified');
         Route::delete('settings/phone', [PhoneController::class, 'destroy'])->name('phone.destroy');
     });
 

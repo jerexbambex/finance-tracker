@@ -5,12 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\UserResource;
 use App\Services\Auth\PhoneVerification;
-use App\Services\Sms\SmsNotSent;
-use App\Support\PhoneNumbers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * The account's phone number, a second way to log in. Adding one texts a
@@ -32,26 +29,7 @@ class PhoneController extends Controller
             'currentPassword.required' => 'Enter your current password to change your phone number.',
         ]);
 
-        $phone = PhoneNumbers::normalize($validated['phone']);
-        if ($phone === null) {
-            throw ValidationException::withMessages(['phone' => ['Enter a valid mobile number, such as 0803 123 4567.']]);
-        }
-        if ($phone === $user->phone) {
-            throw ValidationException::withMessages(['phone' => ['This number is already on your account.']]);
-        }
-        if (! PhoneNumbers::canText($phone)) {
-            throw ValidationException::withMessages(['phone' => [PhoneNumbers::textedCountries() === ['NG']
-                ? 'We can only text Nigerian numbers for now.'
-                : "We can't text numbers in that country yet."]]);
-        }
-        try {
-            $this->phones->send($user, $phone);
-        } catch (SmsNotSent) {
-            // On the field, as every other reason the number can't be added yet.
-            throw ValidationException::withMessages(['phone' => [$this->phones->available()
-                ? "We couldn't send a text to this number. Try again in a few minutes."
-                : "Phone numbers can't be added right now."]]);
-        }
+        $phone = $this->phones->start($user, $validated['phone']);
 
         return response()->apiSuccess(
             ['phone' => $phone, 'expiresIn' => PhoneVerification::CODE_TTL_MINUTES * 60],

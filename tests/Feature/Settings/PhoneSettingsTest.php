@@ -67,3 +67,15 @@ test('a server that cannot text says numbers cannot be added', function () {
         ->post(route('phone.store'), ['phone' => '08031234567'])
         ->assertSessionHasErrors(['phone' => "Phone numbers can't be added right now."]);
 });
+
+test('texts go only to accounts with a verified email', function () {
+    $unverified = User::factory()->unverified()->create();
+
+    $this->actingAs($unverified)
+        ->get(route('profile.edit'))
+        ->assertInertia(fn (Assert $page) => $page->where('phone.canAdd', false));
+
+    $this->post(route('phone.store'), ['phone' => '0803 123 4567'])->assertRedirect(route('verification.notice'));
+
+    expect($this->sms->sent)->toBe([]);
+});

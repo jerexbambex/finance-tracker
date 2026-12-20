@@ -28,7 +28,8 @@ class ProfileController extends Controller
                 'number' => $request->user()->phone,
                 // Texted a code that hasn't come back yet.
                 'pending' => $phones->pending($request->user()),
-                'canAdd' => $phones->available(),
+                // Texts go only to accounts with a verified email.
+                'canAdd' => $phones->available() && $request->user()->hasVerifiedEmail(),
             ],
             'currencies' => collect(Currency::cases())->map(fn ($c) => [
                 'value' => $c->value,

@@ -112,7 +112,7 @@ Deletes the account and everything in it, at once and for good. Suggest a [backu
 
 ## Phone number
 
-A phone number is a second way to log in: [`POST /auth/login`](/docs/api/authentication#post-auth-login) takes it in place of the email. Signing up still takes an email. Adding a number texts a 6-digit code to it, and the number is the account's only once that code comes back, so nobody can claim a number that isn't theirs. The user's `phone` is the verified number, and `canAddPhone` says whether this server can send texts at all.
+A phone number is a second way to log in: [`POST /auth/login`](/docs/api/authentication#post-auth-login) takes it in place of the email. Signing up still takes an email. Adding a number texts a 6-digit code to it, and the number is the account's only once that code comes back, so nobody can claim a number that isn't theirs. The user's `phone` is the verified number, and `canAddPhone` says whether a number can be added: the server can send texts and the email is verified. Adding a number needs a verified email: `POST /auth/phone` and `POST /auth/phone/verify` answer `403` until it is.
 
 ### POST /auth/phone
 
@@ -135,7 +135,7 @@ Texts a code to the number. The code works for 10 minutes; sending again replace
 }
 ```
 
-A number that isn't a mobile number, is in a country texts don't go to, or is already this account's, answers `422` on `phone`. A missing or wrong password answers `422` on `currentPassword`. Texts are limited to 3 every 10 minutes and 10 a day per account, and 5 an hour to one number from any account: over that, `422` on `phone` says when to try again. When the text can't be sent, or the server can't send texts (`canAddPhone` is `false`), it also answers `422` on `phone`, with a message to show.
+A number that isn't a mobile number, is in a country texts don't go to, or is already this account's, answers `422` on `phone`. A missing or wrong password answers `422` on `currentPassword`. Texts are limited to 3 every 10 minutes and 10 a day per account, and 5 an hour to one number from any account: over that, `422` on `phone` says when to try again. When the text can't be sent, or the server can't send texts, it also answers `422` on `phone`, with a message to show.
 
 ### POST /auth/phone/verify
 

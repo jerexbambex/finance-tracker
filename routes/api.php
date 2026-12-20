@@ -67,9 +67,10 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
             Route::post('/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('two-factor.recovery-codes');
             Route::post('/two-factor/recovery-codes/regenerate', [TwoFactorController::class, 'regenerateRecoveryCodes'])->name('two-factor.recovery-codes.regenerate');
 
-            // A phone number to log in with. Texts are limited further in PhoneVerification.
-            Route::post('/phone', [PhoneController::class, 'store'])->name('phone.store');
-            Route::post('/phone/verify', [PhoneController::class, 'verify'])->name('phone.verify');
+            // A phone number to log in with. Texts cost money, so only verified
+            // accounts get them; they're limited further in PhoneVerification.
+            Route::post('/phone', [PhoneController::class, 'store'])->name('phone.store')->middleware('verified');
+            Route::post('/phone/verify', [PhoneController::class, 'verify'])->name('phone.verify')->middleware('verified');
             Route::delete('/phone', [PhoneController::class, 'destroy'])->name('phone.destroy');
         });
         Route::post('/email/verification-notification', [AuthController::class, 'resendVerification'])

@@ -26,8 +26,9 @@ class UserResource extends JsonResource
             'emailVerified' => $this->hasVerifiedEmail(),
             // Verified, in E.164; logs in like the email. Null until one is added.
             'phone' => $this->phone,
-            // Whether this server can text the code that adds a number.
-            'canAddPhone' => app(PhoneVerification::class)->available(),
+            // Whether a number can be added: the server can text the code, and
+            // the email is verified (texts cost money, so only verified accounts get them).
+            'canAddPhone' => app(PhoneVerification::class)->available() && $this->hasVerifiedEmail(),
             'twoFactorEnabled' => $this->two_factor_confirmed_at !== null,
             'baseCurrency' => $this->base_currency,
             'timezone' => $this->timezone,
