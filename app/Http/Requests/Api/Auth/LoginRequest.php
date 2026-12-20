@@ -17,7 +17,9 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string', 'email', 'max:255'],
+            // The account's email or its phone number (any common form, such as 0803 123 4567).
+            'email' => ['required_without:phone', 'nullable', 'string', 'email', 'max:255'],
+            'phone' => ['required_without:email', 'nullable', 'string', 'max:32'],
             'password' => ['required', 'string'],
             'deviceName' => ['nullable', 'string', 'max:120'],
         ];

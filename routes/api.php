@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\InsightsController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OnboardingAnswersController;
 use App\Http\Controllers\Api\OnboardingController;
+use App\Http\Controllers\Api\PhoneController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\ReceiptController;
 use App\Http\Controllers\Api\RecurringTransactionController;
@@ -65,6 +66,12 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
             Route::delete('/two-factor', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
             Route::post('/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('two-factor.recovery-codes');
             Route::post('/two-factor/recovery-codes/regenerate', [TwoFactorController::class, 'regenerateRecoveryCodes'])->name('two-factor.recovery-codes.regenerate');
+
+            // A phone number to log in with. Texts cost money, so only verified
+            // accounts get them; they're limited further in PhoneVerification.
+            Route::post('/phone', [PhoneController::class, 'store'])->name('phone.store')->middleware('verified');
+            Route::post('/phone/verify', [PhoneController::class, 'verify'])->name('phone.verify')->middleware('verified');
+            Route::delete('/phone', [PhoneController::class, 'destroy'])->name('phone.destroy');
         });
         Route::post('/email/verification-notification', [AuthController::class, 'resendVerification'])
             ->middleware('throttle:6,1')

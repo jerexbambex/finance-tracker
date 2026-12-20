@@ -8,10 +8,15 @@ use App\Models\GoalContribution;
 use App\Models\Transaction;
 use App\Observers\GoalContributionObserver;
 use App\Observers\TransactionObserver;
+use App\Services\Sms\LogSms;
+use App\Services\Sms\NoSms;
+use App\Services\Sms\SmsSender;
+use App\Services\Sms\TermiiSms;
 use App\Support\ActivityLog\ImpersonationActivityLogger;
 use App\Support\ActivityLog\LoginActivityLogger;
 use App\Support\ActivityLog\NotificationActivityLogger;
 use App\Support\ActivityLog\ResourceActivityObserver;
+use App\Support\PhoneNumbers;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Auth\Events\Login;
@@ -36,6 +41,13 @@ class AppServiceProvider extends ServiceProvider
     {
         // Lets /chat/{thread} open a past chat (see AssistantController).
         $this->app->bind(WebChat::class, AssistantWebChat::class);
+
+        // Texts (phone number codes): Termii in production, the log locally, none when unset.
+        $this->app->bind(SmsSender::class, fn () => match (config('services.sms.driver')) {
+            'termii' => new TermiiSms((array) config('services.termii')),
+            'log' => new LogSms,
+            default => new NoSms,
+        });
     }
 
     public function boot(): void
@@ -91,10 +103,14 @@ class AppServiceProvider extends ServiceProvider
 
     private function registerApiRateLimits(): void
     {
-        // Password, two-factor and refresh attempts: per email (or token) and IP, so one
-        // attacker can't lock everyone out and one account can't be guessed at.
+        // Password, two-factor and refresh attempts: per email, phone number (in any
+        // form it's typed) or token and IP, so one attacker can't lock everyone out
+        // and one account can't be guessed at.
         RateLimiter::for('api-auth', function (Request $request) {
-            $who = strtolower((string) $request->input('email')) ?: substr((string) $request->input('challengeToken', $request->input('refreshToken')), 0, 40);
+            $login = $request->input('email') ?: $request->input('phone');
+            $who = is_string($login) && $login !== ''
+                ? PhoneNumbers::loginKey($login)
+                : substr((string) $request->input('challengeToken', $request->input('refreshToken')), 0, 40);
 
             return [
                 Limit::perMinute(5)->by('api-auth:'.$who.'|'.$request->ip()),

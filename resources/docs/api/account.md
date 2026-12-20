@@ -110,6 +110,51 @@ Signs that device out: its access and refresh tokens stop working at once. To si
 
 Deletes the account and everything in it, at once and for good. Suggest a [backup](/docs/api/reports#get-exports-all-data) first.
 
+## Phone number
+
+A phone number is a second way to log in: [`POST /auth/login`](/docs/api/authentication#post-auth-login) takes it in place of the email. Signing up still takes an email. Adding a number texts a 6-digit code to it, and the number is the account's only once that code comes back, so nobody can claim a number that isn't theirs. The user's `phone` is the verified number, and `canAddPhone` says whether a number can be added: the server can send texts and the email is verified. Adding a number needs a verified email: `POST /auth/phone` and `POST /auth/phone/verify` answer `403` until it is.
+
+### POST /auth/phone
+
+```json request
+{ "phone": "0803 123 4567" }
+```
+
+| Body field | Type | |
+|---|---|---|
+| `phone` | string | Required. A mobile number, in any common form; without a country code it's taken to be Nigerian. Only Nigerian numbers can be added for now |
+| `currentPassword` | string | Required when the account already has a number (changing it) |
+
+Texts a code to the number. The code works for 10 minutes; sending again replaces it.
+
+```json response 200
+{
+  "success": true,
+  "data": { "phone": "+2348031234567", "expiresIn": 600 },
+  "message": "We sent a 6-digit code to +2348031234567."
+}
+```
+
+A number that isn't a mobile number, is in a country texts don't go to, or is already this account's, answers `422` on `phone`. A missing or wrong password answers `422` on `currentPassword`. Texts are limited to 3 every 10 minutes and 10 a day per account, and 5 an hour to one number from any account: over that, `422` on `phone` says when to try again. When the text can't be sent, or the server can't send texts, it also answers `422` on `phone`, with a message to show.
+
+### POST /auth/phone/verify
+
+```json request
+{ "code": "123456" }
+```
+
+Checks the code. When it's right, the number becomes the account's and answers with the [user](/docs/api/authentication#token-response). A wrong code answers `422` on `code`; after 5 wrong codes, or 10 minutes, the code is thrown away and the user asks for a new one.
+
+Numbers get recycled, so a number belongs to whoever last proved they have it: if another account had it, it's taken off that account, which is told by email.
+
+### DELETE /auth/phone
+
+```json request
+{ "password": "…" }
+```
+
+Takes the number off the account; it no longer logs in. Answers with the [user](/docs/api/authentication#token-response). A missing or wrong password answers `422` on `password`.
+
 ## Two-factor authentication
 
 With two-factor on, signing in also asks for a code from an authenticator app (see [`POST /auth/two-factor-challenge`](/docs/api/authentication)). Each step that changes it asks for the password again.
