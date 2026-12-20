@@ -135,7 +135,9 @@ test('a re-read by the stronger model is costed as a second call', function () {
     scanReceipt()->assertOk();
 
     expect(AiUsageRecord::where('feature', AiUsageRecord::RECEIPT)->pluck('model')->sort()->values()->all())
-        ->toBe(['claude-haiku-5-5', 'claude-sonnet-5-5']);
+        ->toBe(['claude-haiku-5-5', 'claude-sonnet-5-5'])
+        ->and(AiUsageRecord::where('model', 'claude-sonnet-5-5')->value('extra_call'))->toBeTrue()
+        ->and(AiUsageRecord::where('model', 'claude-haiku-5-5')->value('extra_call'))->toBeFalse();
 });
 
 test('a purchase already recorded with the same amount near the date is offered as a match', function () {
@@ -191,6 +193,22 @@ test('the plan\'s receipt scans are enforced and named, so the app can offer the
     $this->getJson('/api/v1/plan')
         ->assertOk()
         ->assertJsonPath('data.usage.receiptScans', ['used' => 1, 'limit' => 1]);
+});
+
+test('a scan the stronger model read again is still one of the plan\'s scans', function () {
+    Plan::where('slug', 'free')->update(['receipt_scans_per_month' => 2]);
+    $this->reader->shouldReceive('read')->once()->andReturn(receiptRead(['reads' => [
+        ['model' => 'claude-haiku-5-5', 'input_tokens' => 1800, 'output_tokens' => 300],
+        ['model' => 'claude-sonnet-5-5', 'input_tokens' => 1800, 'output_tokens' => 400],
+    ]]));
+    $this->reader->shouldReceive('read')->once()->andReturn(receiptRead());
+
+    scanReceipt()->assertOk();
+    $this->getJson('/api/v1/plan')->assertJsonPath('data.usage.receiptScans', ['used' => 1, 'limit' => 2]);
+
+    scanReceipt()->assertOk();
+    $this->getJson('/api/v1/plan')->assertJsonPath('data.usage.receiptScans', ['used' => 2, 'limit' => 2]);
+    scanReceipt()->assertStatus(422)->assertJsonPath('errors.plan.0', 'plan_receipts');
 });
 
 test('the month\'s AI allowance stops scans', function () {

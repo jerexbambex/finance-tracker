@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -12,9 +13,16 @@ use Illuminate\Support\Facades\Storage;
  * expiring URLs (App\Support\Media\SignedUrlGenerator). This moves the
  * ones already uploaded; each media row's folder holds its file and any
  * conversions.
+ *
+ * An original is deleted only once its copy is checked. If a file can't be
+ * read or written the migration stops there, with that receipt untouched;
+ * running it again carries on from it.
  */
 return new class extends Migration
 {
+    /** Files can't be rolled back, so the rows already moved mustn't be either. */
+    public $withinTransaction = false;
+
     public function up(): void
     {
         $this->move('public', 'receipts');
@@ -38,15 +46,7 @@ return new class extends Migration
                     $folder = (string) $row->id;
 
                     foreach ($source->allFiles($folder) as $path) {
-                        $stream = $source->readStream($path);
-                        if ($stream === null) {
-                            continue;
-                        }
-
-                        $target->writeStream($path, $stream);
-                        if (is_resource($stream)) {
-                            fclose($stream);
-                        }
+                        $this->copy($source, $target, $path);
                     }
 
                     DB::table('media')->where('id', $row->id)->update([
@@ -57,5 +57,26 @@ return new class extends Migration
                     $source->deleteDirectory($folder);
                 }
             });
+    }
+
+    /** Copies one file, or throws: a disk with `throw` off only returns null or false. */
+    private function copy(Filesystem $source, Filesystem $target, string $path): void
+    {
+        $stream = $source->readStream($path);
+        if ($stream === null) {
+            throw new RuntimeException("Could not read receipt {$path}; its original was kept.");
+        }
+
+        try {
+            $written = $target->writeStream($path, $stream);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        if (! $written || $target->size($path) !== $source->size($path)) {
+            throw new RuntimeException("Could not copy receipt {$path}; its original was kept.");
+        }
     }
 };

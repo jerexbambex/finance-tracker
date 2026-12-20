@@ -42,7 +42,7 @@ class AiStatsOverview extends StatsOverviewWidget
                 'failed_reads' => StatementRead::where('created_at', '>=', $since)->where('status', StatementRead::FAILED)->count(),
                 'messages' => ChatTurn::where('created_at', '>=', $since)->count(),
                 'insights' => AiUsageRecord::where('created_at', '>=', $since)->where('feature', AiUsageRecord::INSIGHTS)->count(),
-                'receipts' => AiUsageRecord::where('created_at', '>=', $since)->where('feature', AiUsageRecord::RECEIPT)->count(),
+                'receipts' => AiUsageRecord::where('created_at', '>=', $since)->where('feature', AiUsageRecord::RECEIPT)->where('extra_call', false)->count(),
             ];
         });
 
