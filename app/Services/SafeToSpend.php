@@ -10,35 +10,40 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * "How much can I spend before month end without missing a bill or going
- * over my budget?" The smaller of two answers:
+ * over my budget?" From the transactions the user records, never from
+ * account balances (an opening balance or an adjustment typed in by hand
+ * isn't income), so it can't be more than the month's income less its
+ * spending. The smaller of two answers:
  *
- *   money:  spending money (checking + cash, main currency)
+ *   month:  this month's income − this month's spending
  *           − bills due by month end
  *   budget: this month's budgets added together
- *           − everything spent this month − the same bills
+ *           − this month's spending − the same bills
  *           (only when there is a budget for the month)
  *
- * Bills are unpaid reminders and recurring expenses from those accounts,
- * including anything overdue; a due date already paid is not a bill. When a
- * reminder and a recurring expense look like the same bill (same amount, due
- * within three days) it is counted once.
+ * Both count the transactions on every account in the main currency.
+ * Spending is expenses less refunds; transfers, opening balances and
+ * adjustments are neither income nor spending.
  *
- * Deliberately conservative: expected income is ignored, and savings, credit
- * cards and investments are not treated as spendable. The budget side is
- * the month's budget less the month's spending, as the app's Budget line
- * shows it, so the two agree.
+ * Bills are unpaid reminders and recurring expenses from those accounts,
+ * including anything overdue; a due date already paid is not a bill (it's
+ * in the spending once recorded). When a reminder and a recurring expense
+ * look like the same bill (same amount, due within three days) it is
+ * counted once.
+ *
+ * Deliberately conservative: income still to come is ignored. The budget
+ * side is the month's budget less the month's spending, as the app's
+ * Budget line shows it, so the two agree.
  */
 class SafeToSpend
 {
-    private const SPENDING_ACCOUNT_TYPES = ['checking', 'cash'];
-
     private const SAME_BILL_WINDOW_DAYS = 3;
 
     /** Guards against runaway loops on bad data (e.g. a daily bill years overdue). */
     private const MAX_OCCURRENCES = 62;
 
     /**
-     * Null when the user has no spending account in their main currency.
+     * Null when the user has no account in their main currency.
      *
      * @return array<string, mixed>|null
      */
@@ -48,33 +53,37 @@ class SafeToSpend
         $periodEnd = $today->copy()->endOfMonth()->startOfDay();
         $currency = $user->base_currency ?: 'USD';
 
-        $accounts = $user->accounts()
+        $accountIds = $user->accounts()
             ->where('is_active', true)
             ->where('currency', $currency)
-            ->whereIn('type', self::SPENDING_ACCOUNT_TYPES)
-            ->get(['id', 'balance']);
+            ->pluck('id')
+            ->all();
 
-        if ($accounts->isEmpty()) {
+        if ($accountIds === []) {
             return null;
         }
 
-        $balance = round((float) $accounts->sum('balance'), 2);
-        $bills = [...$this->recurringBills($user, $accounts->pluck('id')->all(), $periodEnd)];
+        [$income, $spent] = $this->month($user, $currency, $today);
+        $left = round($income - $spent, 2);
+
+        $bills = [...$this->recurringBills($user, $accountIds, $periodEnd)];
         $bills = [...$bills, ...$this->reminderBills($user, $periodEnd, $bills)];
 
         usort($bills, fn ($a, $b) => [$a['due_date'], $a['name']] <=> [$b['due_date'], $b['name']]);
         $bills = array_map(fn ($bill) => $bill + ['overdue' => $bill['due_date'] < $today->toDateString()], $bills);
 
         $billsTotal = round(array_sum(array_column($bills, 'amount')), 2);
-        $afterBills = round($balance - $billsTotal, 2);
-        $budget = $this->budget($user, $currency, $today, $billsTotal);
-        $limitedBy = $budget !== null && $budget['left'] < $afterBills ? 'budget' : 'balance';
+        $afterBills = round($left - $billsTotal, 2);
+        $budget = $this->budget($user, $currency, $today, $spent, $billsTotal);
+        $limitedBy = $budget !== null && $budget['left'] < $afterBills ? 'budget' : 'month';
         $available = $limitedBy === 'budget' ? $budget['left'] : $afterBills;
         $daysLeft = (int) $today->diffInDays($periodEnd) + 1;
 
         return [
             'currency' => $currency,
-            'balance' => $balance,
+            'income' => $income,
+            'spent' => $spent,
+            'left' => $left,
             'bills_total' => $billsTotal,
             'budget' => $budget,
             'limited_by' => $limitedBy,
@@ -87,13 +96,35 @@ class SafeToSpend
     }
 
     /**
+     * This month's income and spending on the accounts in the main
+     * currency, from the transactions recorded.
+     *
+     * @return array{0: float, 1: float} income, spent
+     */
+    private function month(User $user, string $currency, Carbon $today): array
+    {
+        $sum = fn (array $types) => (int) $user->transactions()
+            ->whereIn('transactions.type', $types)
+            ->whereBetween('transaction_date', [
+                $today->copy()->startOfMonth()->toDateString(),
+                $today->copy()->endOfMonth()->toDateString(),
+            ])
+            ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
+            ->where('accounts.currency', $currency)
+            ->sum(DB::raw(Transaction::sqlSpent()));
+
+        // Refunds can outweigh the month's spending: that's nothing spent, not less.
+        return [round($sum(['income']) / 100, 2), round(max(0, $sum(Transaction::SPENDING_TYPES)) / 100, 2)];
+    }
+
+    /**
      * This month's budgets in the main currency, what has been spent this
      * month, and what is left once the bills are paid too. Null without a
      * budget for the month.
      *
      * @return array{total: float, spent: float, left: float}|null
      */
-    private function budget(User $user, string $currency, Carbon $today, float $billsTotal): ?array
+    private function budget(User $user, string $currency, Carbon $today, float $spent, float $billsTotal): ?array
     {
         $total = round((float) $user->budgets()
             ->where('period_type', 'monthly')
@@ -106,19 +137,6 @@ class SafeToSpend
         if ($total <= 0) {
             return null;
         }
-
-        // Spending is expenses less refunds, from every account in the currency.
-        $spentCents = (int) $user->transactions()
-            ->whereIn('transactions.type', Transaction::SPENDING_TYPES)
-            ->whereBetween('transaction_date', [
-                $today->copy()->startOfMonth()->toDateString(),
-                $today->copy()->endOfMonth()->toDateString(),
-            ])
-            ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-            ->where('accounts.currency', $currency)
-            ->sum(DB::raw(Transaction::sqlSpent()));
-        // Refunds can outweigh the month's spending: that's nothing spent, not less.
-        $spent = round(max(0, $spentCents) / 100, 2);
 
         return [
             'total' => $total,

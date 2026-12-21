@@ -101,12 +101,15 @@ export const longDate = (iso: string) =>
 
 export interface SafeToSpend {
     currency: string;
-    balance: number;
+    /** This month's recorded income and spending (expenses less refunds), and income less spending. */
+    income: number;
+    spent: number;
+    left: number;
     bills_total: number;
     /** This month's budgets, spending and what's left after the bills; null without a budget. */
     budget: { total: number; spent: number; left: number } | null;
-    /** Which of the two answers `available` is: the money after bills, or the budget left. */
-    limited_by: 'balance' | 'budget';
+    /** Which of the two answers `available` is: the month's income less spending and bills, or the budget left. */
+    limited_by: 'month' | 'budget';
     available: number;
     per_day: number;
     days_left: number;

@@ -167,7 +167,7 @@ function SafeToSpendNote({ data }: { data: SafeToSpend }) {
                     <>
                         {byBudget
                             ? 'Counting bills due by month end, you are over budget by '
-                            : 'Bills due by month end exceed your spending money by '}
+                            : "Bills due by month end come to more than this month's income less spending, by "}
                         <strong className="font-semibold">
                             {formatCurrency(
                                 Math.abs(data.available),
@@ -182,11 +182,11 @@ function SafeToSpendNote({ data }: { data: SafeToSpend }) {
                         <strong className="font-semibold text-foreground">
                             {formatCurrency(data.available, data.currency)}
                         </strong>{' '}
-                        until month end — about{' '}
+                        until month end, about{' '}
                         {formatCurrency(data.per_day, data.currency)} a day.{' '}
                         {byBudget
                             ? "It's your budget left after bills."
-                            : "It's your checking and cash after bills."}
+                            : "It's this month's income less spending, after bills."}
                     </>
                 )}
             </span>
