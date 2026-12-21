@@ -132,7 +132,7 @@ Sets the PIN, or changes it.
 | `currentPin` | string | To change a PIN. Required without `currentPassword` |
 | `currentPassword` | string | Or the password, which also sets a new PIN over a locked or forgotten one |
 
-Answers with the [user](/docs/api/authentication#token-response). A wrong `currentPin` counts toward the lock, like a wrong PIN when logging in. A changed PIN is emailed to the user.
+Answers with the [user](/docs/api/authentication#token-response). A wrong `currentPin` counts toward the lock, like a wrong PIN when logging in, and answers `422` on `currentPin`; a locked PIN answers `423` on it (change it with `currentPassword`). An easy PIN answers `422` on `pin`. A changed PIN is emailed to the user.
 
 ## Phone number
 

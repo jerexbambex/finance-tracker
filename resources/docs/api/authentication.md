@@ -315,6 +315,18 @@ A wrong PIN answers `422` on `pin`, saying how many tries are left; the fifth in
 }
 ```
 
+When there's no PIN to check, it answers `423` on `pin` instead: the fifth wrong PIN in a row and every try after it, or an account with no PIN. Log in with [`POST /auth/login`](#post-auth-login); setting a new PIN with the password unlocks it ([`PUT /auth/pin`](/docs/api/account#put-auth-pin)).
+
+```json response 423
+{
+  "success": false,
+  "message": "Too many wrong PINs. Log in with your password to set a new one.",
+  "errors": {
+    "pin": ["Too many wrong PINs. Log in with your password to set a new one."]
+  }
+}
+```
+
 A `deviceToken` this account doesn't trust answers `422` on `deviceToken`: forget it and start again. A challenge whose code wasn't checked, or that ran out, answers `401`.
 
 ## Rate limits

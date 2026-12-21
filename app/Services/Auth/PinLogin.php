@@ -152,7 +152,9 @@ class PinLogin
      * sent them, and are checked one at a time, so sending many at once
      * can't buy more guesses.
      *
-     * @throws ValidationException on $field
+     * @throws ValidationException on $field: 422 for a wrong PIN, 423 when
+     *                             there's no PIN to check (none set, or locked by this or earlier
+     *                             wrong ones), so the app can turn to the password
      */
     public function checkPin(User $user, string $pin, string $field = 'pin'): void
     {
@@ -160,19 +162,22 @@ class PinLogin
             $user->refresh();
 
             if ($user->pin === null) {
-                throw ValidationException::withMessages([$field => ['This account has no PIN yet. Log in with your password to set one.']]);
+                throw ValidationException::withMessages([$field => ['This account has no PIN yet. Log in with your password to set one.']])
+                    ->status(423);
             }
             if ($this->locked($user)) {
-                throw ValidationException::withMessages([$field => [self::LOCKED]]);
+                throw ValidationException::withMessages([$field => [self::LOCKED]])->status(423);
             }
 
             if (! Hash::check($pin, $user->pin)) {
                 User::whereKey($user->id)->increment('pin_failures');
                 $left = self::MAX_PIN_FAILURES - $user->pin_failures - 1;
 
-                throw ValidationException::withMessages([$field => [$left > 0
-                    ? "That PIN isn't right. {$left} ".Str::plural('try', $left).' left.'
-                    : self::LOCKED]]);
+                if ($left <= 0) {
+                    throw ValidationException::withMessages([$field => [self::LOCKED]])->status(423);
+                }
+
+                throw ValidationException::withMessages([$field => ["That PIN isn't right. {$left} ".Str::plural('try', $left).' left.']]);
             }
 
             if ($user->pin_failures > 0) {

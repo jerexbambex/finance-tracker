@@ -194,9 +194,10 @@ test('wrong PINs count, and five in a row lock the PIN, even against the right o
         $this->travel(1)->minutes();
     }
 
-    $send('000000')->assertJsonPath('errors.pin.0', PinLogin::LOCKED);
+    // Locked: 423, so the app turns to the password.
+    $send('000000')->assertStatus(423)->assertJsonPath('errors.pin.0', PinLogin::LOCKED);
     $this->travel(1)->minutes();
-    $send('482913')->assertJsonPath('errors.pin.0', PinLogin::LOCKED);
+    $send('482913')->assertStatus(423)->assertJsonPath('errors.pin.0', PinLogin::LOCKED);
 
     expect($this->user->fresh()->pin_failures)->toBe(PinLogin::MAX_PIN_FAILURES);
 });
@@ -209,6 +210,15 @@ test('the right PIN clears the wrong ones before it', function () {
     $send('482913')->assertOk();
 
     expect($this->user->fresh()->pin_failures)->toBe(0);
+});
+
+test('a trusted phone of an account with no PIN is told to use the password', function () {
+    $deviceToken = logInTrusting()['deviceToken'];
+    $this->user->forceFill(['pin' => null])->save();
+
+    $this->postJson('/api/v1/auth/login/pin', ['email' => $this->user->email, 'deviceToken' => $deviceToken, 'pin' => '482913'])
+        ->assertStatus(423)
+        ->assertJsonPath('errors.pin.0', 'This account has no PIN yet. Log in with your password to set one.');
 });
 
 test('a phone the account does not trust cannot send the PIN', function () {

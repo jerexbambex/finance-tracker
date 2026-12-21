@@ -72,6 +72,7 @@ describe('changing it', function () {
         $this->user->forceFill(['pin_failures' => PinLogin::MAX_PIN_FAILURES])->save();
 
         $this->putJson('/api/v1/auth/pin', ['pin' => '730518', 'currentPin' => '482913'])
+            ->assertStatus(423)
             ->assertJsonPath('errors.currentPin.0', PinLogin::LOCKED);
 
         $this->putJson('/api/v1/auth/pin', ['pin' => '730518', 'currentPassword' => 'password'])->assertOk();
