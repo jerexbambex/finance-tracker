@@ -1,4 +1,4 @@
-The API signs users in with their email (or a [phone number](/docs/api/account#phone-number) they added) and password, and hands out two tokens:
+The API signs users in with their email (or a [phone number](/docs/api/account#phone-number) they added) and password, or in the app with a [6-digit PIN](#logging-in-with-a-pin), and hands out two tokens:
 
 | Token | Lives | Used for |
 |---|---|---|
@@ -26,6 +26,7 @@ Registering, signing in, finishing a two-factor challenge and refreshing all ans
       "emailVerified": true,
       "phone": "+2348031234567",
       "canAddPhone": true,
+      "hasPin": true,
       "twoFactorEnabled": false,
       "baseCurrency": "NGN",
       "timezone": "Africa/Lagos",
@@ -37,6 +38,10 @@ Registering, signing in, finishing a two-factor challenge and refreshing all ans
 ```
 
 `expiresIn` is in seconds. Refresh a little before it runs out, or when a request answers `401`.
+
+`hasPin` says whether the user has set the app's log-in PIN ([`PUT /auth/pin`](/docs/api/account#put-auth-pin)).
+
+When the request asked to trust the phone (`trustDevice`), and when a new phone logs in with its PIN, the answer also has a `deviceToken`: keep it in secure storage and send it to log in with the PIN on this phone. It's shown only once.
 
 `phone` is the user's verified phone number in E.164, or `null` until they add one; it logs in like the email. `canAddPhone` says whether this server can text the code that adds a number: when it's `false`, don't offer to add one. See [Phone number](/docs/api/account#phone-number).
 
@@ -51,6 +56,7 @@ Creates an account with the same rules as the web sign-up and signs the user in.
 | `password` | string | Required. Must meet the password rules |
 | `passwordConfirmation` | string | Required. Same as `password` |
 | `deviceName` | string | Optional, e.g. `"Pixel 9"`. Shown when listing sign-ins |
+| `trustDevice` | boolean | Optional. `true` to log in with the PIN on this phone from now on: the answer has a `deviceToken` |
 
 Answers `201` with a [token response](#token-response).
 
@@ -70,6 +76,7 @@ Answers `201` with a [token response](#token-response).
 | `phone` | string | Or the account's verified phone number, as the user typed it: `0803 123 4567`, `2348031234567` and `+2348031234567` all work. Numbers without a country code are taken to be Nigerian |
 | `password` | string | Required |
 | `deviceName` | string | Optional. Shown when listing sign-ins |
+| `trustDevice` | boolean | Optional. `true` to log in with the PIN on this phone from now on: the token response has a `deviceToken` (after the two-factor challenge, when there is one) |
 
 Answers with a [token response](#token-response), unless the account has two-factor authentication on. Then it answers:
 
@@ -197,6 +204,119 @@ An expired or changed link, or one for another account, answers `422` with an er
 
 > **Tip** If the user opens the link in the app while signed out, have them sign in first, then send the link. Without the app installed, the link opens the website, which asks them to sign in there.
 
+## Logging in with a PIN
+
+In the app, an account logs in with its email or phone number and a 6-digit PIN, set with [`PUT /auth/pin`](/docs/api/account#put-auth-pin). A phone the account trusts sends the PIN straight away. Any other phone first gets a code, sent to the email or number that was typed, and sends the PIN after it, so nobody can try PINs without the phone or the code. The phone is trusted from then on. Logging in with the password and `trustDevice` also trusts it.
+
+Five wrong PINs in a row lock the PIN, whichever phone sent them. A locked PIN, and an account with no PIN, log in with the password; [`PUT /auth/pin`](/docs/api/account#put-auth-pin) with the password then sets a new PIN. Changing the password, and signing a phone out from [`DELETE /auth/devices/{id}`](/docs/api/account#delete-auth-devices-id), stop phones logging in with the PIN alone; so does resetting the password.
+
+### POST /auth/login/start
+
+Says what this phone needs to log in.
+
+```json request
+{
+  "phone": "0803 123 4567",
+  "deviceToken": "Kq9v..."
+}
+```
+
+| Body field | Type | |
+|---|---|---|
+| `email` | string | The account's email. Required without `phone` |
+| `phone` | string | Or its verified phone number, as typed. Required without `email` |
+| `deviceToken` | string | Optional. The token this phone was given when it was trusted |
+
+```json response 200 This phone is trusted
+{
+  "success": true,
+  "data": { "method": "pin" }
+}
+```
+
+Send the PIN to [`POST /auth/login/pin`](#post-auth-login-pin) with the `deviceToken`.
+
+```json response 200 A new phone: a code was sent
+{
+  "success": true,
+  "data": {
+    "method": "code",
+    "challengeToken": "c4Zr...",
+    "sentTo": "+234 ••• ••• 4567",
+    "expiresIn": 600
+  }
+}
+```
+
+The code goes to what was typed: a text to the number, or an email. When the text can't be sent it's emailed, and `sentTo` shows the email. Send it to [`POST /auth/login/code`](#post-auth-login-code), then the PIN with the same `challengeToken`.
+
+```json response 200 Use the password
+{
+  "success": true,
+  "data": { "method": "password", "pinLocked": true }
+}
+```
+
+The account has no PIN, or doesn't exist, or its PIN is locked (`pinLocked`): log in with [`POST /auth/login`](#post-auth-login). An account takes 3 codes every 10 minutes and 10 a day; past that, `422` on `email` or `phone` says when to try again.
+
+### POST /auth/login/code
+
+Checks the code a new phone was sent.
+
+```json request
+{
+  "challengeToken": "c4Zr...",
+  "code": "482913"
+}
+```
+
+Answers `{ "verified": true }`. A wrong code answers `422` on `code`. The challenge takes 5 wrong codes and lasts 10 minutes; after that `422` on `code` says to ask for a new one, from [`POST /auth/login/start`](#post-auth-login-start).
+
+### POST /auth/login/pin
+
+Logs in with the PIN.
+
+```json request From a trusted phone
+{
+  "email": "ada@example.com",
+  "deviceToken": "Kq9v...",
+  "pin": "730518",
+  "deviceName": "Pixel 9"
+}
+```
+
+```json request From a new phone, after its code
+{
+  "challengeToken": "c4Zr...",
+  "pin": "730518",
+  "deviceName": "iPhone 16"
+}
+```
+
+| Body field | Type | |
+|---|---|---|
+| `pin` | string | Required. 6 digits |
+| `deviceToken` | string | From a trusted phone. Required without `challengeToken`, with `email` or `phone` |
+| `challengeToken` | string | From a new phone, once its code was right. Required without `deviceToken` |
+| `email`, `phone` | string | The account, with `deviceToken` |
+| `deviceName` | string | Optional. Shown when listing sign-ins |
+
+Answers with a [token response](#token-response). From a new phone it has a `deviceToken` too, and an account with two-factor on gets the [two-factor challenge](#post-auth-two-factor-challenge) first, as with the password; a trusted phone skips it.
+
+A wrong PIN answers `422` on `pin`, saying how many tries are left; the fifth in a row locks the PIN:
+
+```json response 422
+{
+  "success": false,
+  "message": "That PIN isn't right. 4 tries left.",
+  "errors": {
+    "pin": ["That PIN isn't right. 4 tries left."]
+  }
+}
+```
+
+A `deviceToken` this account doesn't trust answers `422` on `deviceToken`: forget it and start again. A challenge whose code wasn't checked, or that ran out, answers `401`.
+
 ## Rate limits
 
-Register, login, two-factor, refresh, forgot-password and reset-password allow 5 attempts a minute per email, phone number (however it's typed) or token and IP address, 10 a minute per email, phone number or token from any address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).
+Register, login (including the PIN log-in), two-factor, refresh, forgot-password and reset-password allow 5 attempts a minute per email, phone number (however it's typed) or token and IP address, 10 a minute per email, phone number or token from any address, and 30 a minute per IP. Over the limit they answer `429` with a `Retry-After` header in seconds. Two-factor codes also have a limit per account; see [`POST /auth/two-factor-challenge`](#post-auth-two-factor-challenge).

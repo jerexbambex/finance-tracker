@@ -3,14 +3,16 @@
 namespace App\Actions\Auth;
 
 use App\Models\RefreshToken;
+use App\Models\TrustedDevice;
 use App\Models\User;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Signs the user out of the mobile app on every device: each sign-in's
- * refresh tokens are revoked and its access tokens deleted. Called when the
- * password changes, from the app or the website, so a lost or stolen phone
- * can't keep renewing its tokens.
+ * refresh tokens are revoked and its access tokens deleted, and no phone can
+ * log in with the PIN alone any more. Called when the password changes, from
+ * the app or the website, so a lost or stolen phone can't keep renewing its
+ * tokens or try the PIN.
  */
 class SignOutAppDevices
 {
@@ -29,5 +31,9 @@ class SignOutAppDevices
             ->each->revokeFamily();
 
         $user->tokens()->when($keep, fn ($query) => $query->whereKeyNot($keep->getKey()))->delete();
+
+        TrustedDevice::where('user_id', $user->id)
+            ->when($keepFamily, fn ($query) => $query->where(fn ($query) => $query->whereNull('family_id')->orWhere('family_id', '!=', $keepFamily)))
+            ->delete();
     }
 }

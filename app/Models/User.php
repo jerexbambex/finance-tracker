@@ -11,6 +11,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -53,6 +54,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmailContr
      */
     protected $hidden = [
         'password',
+        'pin',
         'two_factor_secret',
         'two_factor_recovery_codes',
         'remember_token',
@@ -69,6 +71,8 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmailContr
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'password' => 'hashed',
+            'pin' => 'hashed',
+            'pin_set_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'onboarding' => 'array',
             'plan_assigned_at' => 'datetime',
@@ -125,6 +129,12 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmailContr
     public function onboardingAnswers(): HasOne
     {
         return $this->hasOne(OnboardingAnswers::class);
+    }
+
+    /** Phones that log in to the app with the PIN alone. */
+    public function trustedDevices(): HasMany
+    {
+        return $this->hasMany(TrustedDevice::class);
     }
 
     public function recurringTransactions()

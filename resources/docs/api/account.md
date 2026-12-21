@@ -24,7 +24,7 @@ A new email can be used to reset the password, so changing it takes the current 
 { "currentPassword": "…", "password": "…", "passwordConfirmation": "…" }
 ```
 
-Changes the password and signs out every other device. This device stays signed in.
+Changes the password and signs out every other device. This device stays signed in. The other phones also stop logging in with the PIN alone: they get a code first.
 
 ### POST /auth/forgot-password
 
@@ -100,7 +100,7 @@ Every device signed in to the app. Each sign-in is one device, and stays one whi
 
 ### DELETE /auth/devices/{id}
 
-Signs that device out: its access and refresh tokens stop working at once. To sign out this device, use [`POST /auth/logout`](/docs/api/authentication).
+Signs that device out: its access and refresh tokens stop working at once, and it can't log back in with the PIN alone. To sign out this device, use [`POST /auth/logout`](/docs/api/authentication).
 
 ### DELETE /auth/account
 
@@ -109,6 +109,30 @@ Signs that device out: its access and refresh tokens stop working at once. To si
 ```
 
 Deletes the account and everything in it, at once and for good. Suggest a [backup](/docs/api/reports#get-exports-all-data) first.
+
+## PIN
+
+The app logs in with the email or phone number and a 6-digit PIN: see [Logging in with a PIN](/docs/api/authentication#logging-in-with-a-pin). The user's `hasPin` says whether it's set.
+
+### PUT /auth/pin
+
+Sets the PIN, or changes it.
+
+```json request First PIN
+{ "pin": "730518" }
+```
+
+```json request Changing it
+{ "pin": "264809", "currentPin": "730518" }
+```
+
+| Body field | Type | |
+|---|---|---|
+| `pin` | string | Required. 6 digits, and not easy to guess: not one digit repeated, a run like `123456` or `654321`, or a short pattern repeated like `121212` |
+| `currentPin` | string | To change a PIN. Required without `currentPassword` |
+| `currentPassword` | string | Or the password, which also sets a new PIN over a locked or forgotten one |
+
+Answers with the [user](/docs/api/authentication#token-response). A wrong `currentPin` counts toward the lock, like a wrong PIN when logging in. A changed PIN is emailed to the user.
 
 ## Phone number
 
