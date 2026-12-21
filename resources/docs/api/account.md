@@ -134,6 +134,23 @@ Sets the PIN, or changes it.
 
 Answers with the [user](/docs/api/authentication#token-response). A wrong `currentPin` counts toward the lock, like a wrong PIN when logging in, and answers `422` on `currentPin`; a locked PIN answers `423` on it (change it with `currentPassword`). An easy PIN answers `422` on `pin`. A changed PIN is emailed to the user.
 
+### POST /auth/pin/check
+
+Checks the PIN and changes nothing: the app asks for it before keeping it behind Face ID or a fingerprint.
+
+```json request
+{ "pin": "730518" }
+```
+
+```json response 200
+{
+  "success": true,
+  "data": { "verified": true }
+}
+```
+
+A wrong PIN answers `422` on `pin` and counts toward the lock, as when logging in; a locked PIN, or none, answers `423` on `pin`.
+
 ## Phone number
 
 A phone number is a second way to log in: [`POST /auth/login`](/docs/api/authentication#post-auth-login) takes it in place of the email. Signing up still takes an email. Adding a number texts a 6-digit code to it, and the number is the account's only once that code comes back, so nobody can claim a number that isn't theirs. The user's `phone` is the verified number, and `canAddPhone` says whether a number can be added: the server can send texts and the email is verified. Adding a number needs a verified email: `POST /auth/phone` and `POST /auth/phone/verify` answer `403` until it is.

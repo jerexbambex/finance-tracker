@@ -70,6 +70,7 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
         Route::middleware('throttle:10,1')->group(function () {
             Route::put('/password', [AccountSettingsController::class, 'updatePassword'])->name('password.update');
             Route::put('/pin', [PinController::class, 'update'])->name('pin.update');
+            Route::post('/pin/check', [PinController::class, 'check'])->name('pin.check');
             Route::delete('/account', [AccountSettingsController::class, 'destroy'])->name('account.destroy');
             Route::post('/two-factor', [TwoFactorController::class, 'enable'])->name('two-factor.enable');
             Route::delete('/two-factor', [TwoFactorController::class, 'disable'])->name('two-factor.disable');

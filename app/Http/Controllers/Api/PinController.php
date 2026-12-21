@@ -11,10 +11,23 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** The app's log-in PIN: set it, or change it with the current PIN or the password. */
+/** The app's log-in PIN: set it, change it with the current PIN or the password, or check it. */
 class PinController extends Controller
 {
     public function __construct(private PinLogin $pins) {}
+
+    /**
+     * Checks the PIN without changing anything, for the app to confirm it
+     * before keeping it behind Face ID. A wrong one counts toward the lock.
+     */
+    public function check(Request $request): JsonResponse
+    {
+        $data = $request->validate(['pin' => ['required', 'string', 'digits:6']]);
+
+        $this->pins->checkPin($request->user(), $data['pin']);
+
+        return response()->apiSuccess(['verified' => true]);
+    }
 
     public function update(Request $request): JsonResponse
     {

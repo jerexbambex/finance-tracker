@@ -80,3 +80,36 @@ describe('changing it', function () {
         expect($this->user->fresh()->pin_failures)->toBe(0);
     });
 });
+
+describe('checking it', function () {
+    beforeEach(function () {
+        $this->user->forceFill(['pin' => '482913', 'pin_set_at' => now()])->save();
+    });
+
+    test('the right PIN is confirmed and changes nothing', function () {
+        $this->postJson('/api/v1/auth/pin/check', ['pin' => '482913'])
+            ->assertOk()
+            ->assertExactJson(['success' => true, 'data' => ['verified' => true]]);
+
+        expect(Hash::check('482913', $this->user->fresh()->pin))->toBeTrue();
+        Notification::assertNothingSent();
+    });
+
+    test('a wrong PIN counts toward the lock, and a locked one answers 423', function () {
+        $this->postJson('/api/v1/auth/pin/check', ['pin' => '000001'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.pin.0', "That PIN isn't right. 4 tries left.");
+        expect($this->user->fresh()->pin_failures)->toBe(1);
+
+        $this->user->forceFill(['pin_failures' => PinLogin::MAX_PIN_FAILURES])->save();
+        $this->postJson('/api/v1/auth/pin/check', ['pin' => '482913'])
+            ->assertStatus(423)
+            ->assertJsonPath('errors.pin.0', PinLogin::LOCKED);
+    });
+
+    test('an account with no PIN has nothing to check', function () {
+        $this->user->forceFill(['pin' => null])->save();
+
+        $this->postJson('/api/v1/auth/pin/check', ['pin' => '482913'])->assertStatus(423);
+    });
+});
