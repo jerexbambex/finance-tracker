@@ -9,6 +9,7 @@ use App\Services\Sms\SmsNotSent;
 use App\Services\Sms\SmsSender;
 use App\Support\PhoneNumbers;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -80,13 +81,15 @@ class PinLogin
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $sentTo = $this->sendCode($user, $field, $code);
         $challengeToken = Str::random(64);
+        $expiresAt = now()->addMinutes(self::CODE_TTL_MINUTES);
 
         Cache::put($this->challengeKey($challengeToken), [
             'user_id' => $user->id,
             'code' => $this->hashCode($user, $code),
             'wrong' => 0,
             'verified' => false,
-        ], now()->addMinutes(self::CODE_TTL_MINUTES));
+            'expires_at' => $expiresAt->getTimestamp(),
+        ], $expiresAt);
 
         return [
             'method' => 'code',
@@ -97,7 +100,8 @@ class PinLogin
     }
 
     /**
-     * Checks the code sent by start(). Once right, the challenge takes the PIN.
+     * Checks the code sent by start(). Once right, the challenge takes the PIN
+     * for another CODE_TTL_MINUTES.
      *
      * @throws ValidationException on code
      */
@@ -125,7 +129,8 @@ class PinLogin
                     throw ValidationException::withMessages(['code' => ['Too many wrong codes. Ask for a new one.']]);
                 }
 
-                Cache::put($key, $challenge, now()->addMinutes(self::CODE_TTL_MINUTES));
+                // A wrong try doesn't give the code more time.
+                Cache::put($key, $challenge, Carbon::createFromTimestamp($challenge['expires_at']));
 
                 throw ValidationException::withMessages(['code' => ["That code isn't right. Check it and try again."]]);
             }

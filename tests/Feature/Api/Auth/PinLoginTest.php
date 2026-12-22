@@ -259,6 +259,56 @@ test('a trusted phone skips two-factor; a new one answers it after the PIN and i
         ->assertJsonStructure(['data' => ['accessToken']]);
 });
 
+test('turning two-factor on in the app forgets the phones trusted before, except that one', function () {
+    $first = logInTrusting('First');
+    $second = logInTrusting('Second');
+    TrustedDevice::issue(User::factory()->create(), 'Someone else');
+
+    $secret = $this->withToken($first['accessToken'])->postJson('/api/v1/auth/two-factor', ['password' => 'password'])
+        ->assertOk()->json('data.secret');
+    expect(TrustedDevice::count())->toBe(3); // not on until it's confirmed
+
+    $this->withToken($first['accessToken'])->postJson('/api/v1/auth/two-factor/confirm', [
+        'code' => app(Google2FA::class)->getCurrentOtp($secret),
+    ])->assertOk();
+
+    expect(TrustedDevice::pluck('name')->sort()->values()->all())->toBe(['First', 'Someone else']);
+    $this->postJson('/api/v1/auth/login/pin', ['email' => $this->user->email, 'deviceToken' => $second['deviceToken'], 'pin' => '482913'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('deviceToken');
+});
+
+test('turning two-factor on from the website forgets every trusted phone', function () {
+    logInTrusting();
+    $secret = app(Google2FA::class)->generateSecretKey();
+    $this->user->forceFill([
+        'two_factor_secret' => Fortify::currentEncrypter()->encrypt($secret),
+        'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt('[]'),
+        'two_factor_confirmed_at' => null,
+    ])->save();
+
+    $this->actingAs($this->user, 'web')
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->post(route('two-factor.confirm'), ['code' => app(Google2FA::class)->getCurrentOtp($secret)])
+        ->assertSessionHasNoErrors();
+
+    expect($this->user->fresh()->two_factor_confirmed_at)->not->toBeNull()
+        ->and(TrustedDevice::count())->toBe(0);
+});
+
+test('a wrong code does not give the code more time', function () {
+    $challenge = $this->postJson('/api/v1/auth/login/start', ['email' => $this->user->email])->json('data.challengeToken');
+    $code = emailedLogInCode();
+
+    $this->travel(9)->minutes();
+    $this->postJson('/api/v1/auth/login/code', ['challengeToken' => $challenge, 'code' => $code === '000000' ? '111111' : '000000'])
+        ->assertJsonPath('errors.code.0', "That code isn't right. Check it and try again.");
+
+    $this->travel(2)->minutes();
+    $this->postJson('/api/v1/auth/login/code', ['challengeToken' => $challenge, 'code' => $code])
+        ->assertJsonPath('errors.code.0', 'This code has expired. Ask for a new one.');
+});
+
 test('codes are limited for each account', function () {
     foreach (range(1, 3) as $try) {
         $this->postJson('/api/v1/auth/login/start', ['email' => $this->user->email])->assertOk();

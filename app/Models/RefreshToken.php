@@ -51,6 +51,12 @@ class RefreshToken extends Model
         return $this->revoked_at === null && $this->expires_at->isFuture();
     }
 
+    /** The sign-in an access token belongs to. */
+    public static function familyOf(PersonalAccessToken $token): ?string
+    {
+        return static::where('personal_access_token_id', $token->getKey())->value('family_id');
+    }
+
     /**
      * Issue an access token and a refresh token for one device.
      *

@@ -73,4 +73,12 @@ class TrustedDevice extends Model
             ->where('token_hash', hash('sha256', $token))
             ->first();
     }
+
+    /** Stops $user's phones logging in with the PIN alone, except the one signed in as $keepFamily. */
+    public static function forget(User $user, ?string $keepFamily = null): void
+    {
+        static::where('user_id', $user->id)
+            ->when($keepFamily, fn ($query) => $query->where(fn ($query) => $query->whereNull('family_id')->orWhere('family_id', '!=', $keepFamily)))
+            ->delete();
+    }
 }

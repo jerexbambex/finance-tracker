@@ -23,7 +23,8 @@ class AppSignIn
 
     /**
      * Signs in, or asks for the two-factor code first. A phone the account
-     * already trusts ($device) skips two-factor: it was trusted after one.
+     * already trusts ($device) skips two-factor: it was trusted after one, as
+     * turning two-factor on forgets the phones trusted before.
      *
      * @return array<string, mixed>
      */
@@ -66,7 +67,7 @@ class AppSignIn
             return $payload;
         }
 
-        $familyId = RefreshToken::where('personal_access_token_id', $pair['access']->accessToken->getKey())->value('family_id');
+        $familyId = RefreshToken::familyOf($pair['access']->accessToken);
 
         if ($device !== null) {
             $device->forceFill([
