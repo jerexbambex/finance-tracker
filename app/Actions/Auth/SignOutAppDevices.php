@@ -19,9 +19,7 @@ class SignOutAppDevices
     /** @param  PersonalAccessToken|null  $keep  The access token of the device making the change, which stays signed in. */
     public function __invoke(User $user, ?PersonalAccessToken $keep = null): void
     {
-        $keepFamily = $keep === null
-            ? null
-            : RefreshToken::where('personal_access_token_id', $keep->getKey())->value('family_id');
+        $keepFamily = $keep === null ? null : RefreshToken::familyOf($keep);
 
         RefreshToken::where('user_id', $user->id)
             ->whereNull('revoked_at')
@@ -32,8 +30,6 @@ class SignOutAppDevices
 
         $user->tokens()->when($keep, fn ($query) => $query->whereKeyNot($keep->getKey()))->delete();
 
-        TrustedDevice::where('user_id', $user->id)
-            ->when($keepFamily, fn ($query) => $query->where(fn ($query) => $query->whereNull('family_id')->orWhere('family_id', '!=', $keepFamily)))
-            ->delete();
+        TrustedDevice::forget($user, $keepFamily);
     }
 }

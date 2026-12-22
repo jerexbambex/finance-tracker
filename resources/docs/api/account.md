@@ -241,6 +241,8 @@ Turns two-factor on and returns 8 recovery codes:
 
 Ask the user to keep them somewhere safe: each one signs in once if the phone is lost. A wrong code answers `422` on `code`. Answers `409` if setup wasn't started or two-factor is already on.
 
+Turning it on, here or on the website, stops the user's other phones [logging in with the PIN alone](/docs/api/authentication#logging-in-with-a-pin): they get a code first, then the two-factor challenge. They stay signed in.
+
 ### POST /auth/two-factor/recovery-codes
 
 ```json request

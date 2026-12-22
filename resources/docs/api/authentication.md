@@ -208,7 +208,7 @@ An expired or changed link, or one for another account, answers `422` with an er
 
 In the app, an account logs in with its email or phone number and a 6-digit PIN, set with [`PUT /auth/pin`](/docs/api/account#put-auth-pin). A phone the account trusts sends the PIN straight away. Any other phone first gets a code, sent to the email or number that was typed, and sends the PIN after it, so nobody can try PINs without the phone or the code. The phone is trusted from then on. Logging in with the password and `trustDevice` also trusts it.
 
-Five wrong PINs in a row lock the PIN, whichever phone sent them. A locked PIN, and an account with no PIN, log in with the password; [`PUT /auth/pin`](/docs/api/account#put-auth-pin) with the password then sets a new PIN. Changing the password, and signing a phone out from [`DELETE /auth/devices/{id}`](/docs/api/account#delete-auth-devices-id), stop phones logging in with the PIN alone; so does resetting the password.
+Five wrong PINs in a row lock the PIN, whichever phone sent them. A locked PIN, and an account with no PIN, log in with the password; [`PUT /auth/pin`](/docs/api/account#put-auth-pin) with the password then sets a new PIN. Changing the password, and signing a phone out from [`DELETE /auth/devices/{id}`](/docs/api/account#delete-auth-devices-id), stop phones logging in with the PIN alone; so does resetting the password. Turning two-factor on does too, except for the phone that turned it on: each of the others passes two-factor once to be trusted again.
 
 ### POST /auth/login/start
 
@@ -270,7 +270,7 @@ Checks the code a new phone was sent.
 }
 ```
 
-Answers `{ "verified": true }`. A wrong code answers `422` on `code`. The challenge takes 5 wrong codes and lasts 10 minutes; after that `422` on `code` says to ask for a new one, from [`POST /auth/login/start`](#post-auth-login-start).
+Answers `{ "verified": true }`. A wrong code answers `422` on `code`. The code lasts 10 minutes from when it was sent, and the challenge takes 5 wrong ones; after that `422` on `code` says to ask for a new one, from [`POST /auth/login/start`](#post-auth-login-start). Once the code is right, there are 10 minutes to send the PIN.
 
 ### POST /auth/login/pin
 
