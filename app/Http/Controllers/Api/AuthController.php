@@ -12,8 +12,8 @@ use App\Http\Requests\Api\Auth\VerifyEmailRequest;
 use App\Http\Resources\Api\UserResource;
 use App\Models\RefreshToken;
 use App\Models\User;
+use App\Services\Auth\AppSignIn;
 use App\Support\PhoneNumbers;
-use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -29,7 +29,6 @@ use Illuminate\Support\Timebox;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Fortify;
-use Laravel\Sanctum\NewAccessToken;
 use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -39,9 +38,6 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 class AuthController extends Controller
 {
-    /** Minutes a user has to answer the two-factor challenge after their password. */
-    private const CHALLENGE_TTL_MINUTES = 5;
-
     /** Wrong codes one challenge takes before it is thrown away. */
     private const MAX_CODE_FAILURES_PER_CHALLENGE = 5;
 
@@ -50,6 +46,8 @@ class AuthController extends Controller
 
     /** Wrong codes one account takes in an hour, across all its challenges. */
     private const MAX_CODE_FAILURES_PER_HOUR = 10;
+
+    public function __construct(private AppSignIn $signIn) {}
 
     public function register(RegisterRequest $request, CreateNewUser $creator): JsonResponse
     {
@@ -64,7 +62,10 @@ class AuthController extends Controller
         // Sends the verification email, as the web sign-up does.
         event(new Registered($user));
 
-        return response()->apiSuccess($this->tokenPayload($user, $request->validated('deviceName')), status: 201);
+        return response()->apiSuccess(
+            $this->signIn->tokens($user, $request->validated('deviceName'), (bool) $request->validated('trustDevice')),
+            status: 201,
+        );
     }
 
     public function login(LoginRequest $request): JsonResponse
@@ -96,28 +97,16 @@ class AuthController extends Controller
             throw ValidationException::withMessages([$field => [__('auth.failed')]]);
         }
 
-        if ($user->two_factor_confirmed_at !== null) {
-            $challengeToken = Str::random(64);
-
-            Cache::put($this->challengeKey($challengeToken), [
-                'user_id' => $user->id,
-                'device_name' => $request->validated('deviceName'),
-                'expires_at' => now()->addMinutes(self::CHALLENGE_TTL_MINUTES)->getTimestamp(),
-            ], now()->addMinutes(self::CHALLENGE_TTL_MINUTES));
-
-            return response()->apiSuccess([
-                'twoFactorRequired' => true,
-                'challengeToken' => $challengeToken,
-                'expiresIn' => self::CHALLENGE_TTL_MINUTES * 60,
-            ]);
-        }
-
-        return response()->apiSuccess($this->tokenPayload($user, $request->validated('deviceName')));
+        // Two-factor first when it's on. With trustDevice the phone gets a token
+        // to log in with the PIN from now on (see PinLoginController).
+        return response()->apiSuccess(
+            $this->signIn->finish($user, $request->validated('deviceName'), (bool) $request->validated('trustDevice')),
+        );
     }
 
     public function twoFactorChallenge(TwoFactorChallengeRequest $request, TwoFactorAuthenticationProvider $provider): JsonResponse
     {
-        $key = $this->challengeKey($request->validated('challengeToken'));
+        $key = AppSignIn::challengeKey($request->validated('challengeToken'));
         $challenge = Cache::get($key);
         $user = $challenge === null ? null : User::find($challenge['user_id']);
 
@@ -178,7 +167,7 @@ class AuthController extends Controller
                 Cache::forget($key);
                 RateLimiter::clear($limiterKey);
 
-                return response()->apiSuccess($this->tokenPayload($user, $challenge['device_name']));
+                return response()->apiSuccess($this->signIn->tokens($user, $challenge['device_name'], (bool) ($challenge['trust_device'] ?? false)));
             });
         } catch (LockTimeoutException) {
             return response()->apiError('Another sign-in is in progress. Please try again.', 429)->header('Retry-After', '5');
@@ -227,7 +216,7 @@ class AuthController extends Controller
             return $this->refreshRefused();
         }
 
-        return response()->apiSuccess($this->pairPayload($pair, $token->user));
+        return response()->apiSuccess(AppSignIn::payload($pair, $token->user));
     }
 
     private function refreshRefused(): JsonResponse
@@ -306,35 +295,5 @@ class AuthController extends Controller
             UserResource::make($user)->resolve($request),
             'Your email address is verified.',
         );
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function tokenPayload(User $user, ?string $deviceName): array
-    {
-        event(new Login('sanctum', $user, false));
-
-        return $this->pairPayload(RefreshToken::issuePair($user, $deviceName), $user);
-    }
-
-    /**
-     * @param  array{access: NewAccessToken, refresh: string}  $pair
-     * @return array<string, mixed>
-     */
-    private function pairPayload(array $pair, User $user): array
-    {
-        return [
-            'accessToken' => $pair['access']->plainTextToken,
-            'refreshToken' => $pair['refresh'],
-            'tokenType' => 'Bearer',
-            'expiresIn' => (int) config('sanctum.expiration') * 60,
-            'user' => UserResource::make($user)->resolve(request()),
-        ];
-    }
-
-    private function challengeKey(string $challengeToken): string
-    {
-        return 'api-2fa-challenge:'.hash('sha256', $challengeToken);
     }
 }

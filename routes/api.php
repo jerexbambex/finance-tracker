@@ -15,6 +15,8 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OnboardingAnswersController;
 use App\Http\Controllers\Api\OnboardingController;
 use App\Http\Controllers\Api\PhoneController;
+use App\Http\Controllers\Api\PinController;
+use App\Http\Controllers\Api\PinLoginController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\ReceiptController;
 use App\Http\Controllers\Api\RecurringTransactionController;
@@ -45,6 +47,12 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
         Route::post('/register', [AuthController::class, 'register'])->name('register');
         Route::post('/login', [AuthController::class, 'login'])->name('login');
         Route::post('/two-factor-challenge', [AuthController::class, 'twoFactorChallenge'])->name('two-factor');
+
+        // Logging in with the PIN: a phone the account trusts sends it straight
+        // away, any other phone after a code. PinLogin limits codes and PINs further.
+        Route::post('/login/start', [PinLoginController::class, 'start'])->name('login.start');
+        Route::post('/login/code', [PinLoginController::class, 'code'])->name('login.code');
+        Route::post('/login/pin', [PinLoginController::class, 'pin'])->name('login.pin');
         Route::post('/refresh', [AuthController::class, 'refresh'])->name('refresh');
         Route::post('/forgot-password', [AccountSettingsController::class, 'forgotPassword'])->name('forgot-password');
         Route::post('/reset-password', [AccountSettingsController::class, 'resetPassword'])->name('reset-password');
@@ -61,6 +69,8 @@ Route::prefix('auth')->name('api.auth.')->group(function () {
         // Each of these checks the password, so guesses are limited.
         Route::middleware('throttle:10,1')->group(function () {
             Route::put('/password', [AccountSettingsController::class, 'updatePassword'])->name('password.update');
+            Route::put('/pin', [PinController::class, 'update'])->name('pin.update');
+            Route::post('/pin/check', [PinController::class, 'check'])->name('pin.check');
             Route::delete('/account', [AccountSettingsController::class, 'destroy'])->name('account.destroy');
             Route::post('/two-factor', [TwoFactorController::class, 'enable'])->name('two-factor.enable');
             Route::delete('/two-factor', [TwoFactorController::class, 'disable'])->name('two-factor.disable');

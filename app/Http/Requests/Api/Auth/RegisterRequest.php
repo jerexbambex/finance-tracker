@@ -22,6 +22,8 @@ class RegisterRequest extends FormRequest
     {
         return [
             'deviceName' => ['nullable', 'string', 'max:120'],
+            // Keep this phone for logging in with the PIN: the answer has a deviceToken.
+            'trustDevice' => ['nullable', 'boolean'],
         ];
     }
 }

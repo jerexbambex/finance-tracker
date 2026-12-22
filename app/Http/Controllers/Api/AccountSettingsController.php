@@ -7,6 +7,7 @@ use App\Actions\Fortify\PasswordValidationRules;
 use App\Currency;
 use App\Http\Resources\Api\UserResource;
 use App\Models\RefreshToken;
+use App\Models\TrustedDevice;
 use App\Models\User;
 use DateTimeZone;
 use Illuminate\Auth\Events\PasswordReset;
@@ -169,6 +170,9 @@ class AccountSettingsController extends ApiController
     {
         $token = RefreshToken::where('user_id', $request->user()->id)->where('family_id', $device)->firstOrFail();
         $token->revokeFamily();
+
+        // A phone signed out from elsewhere can't log back in with the PIN alone.
+        TrustedDevice::where('user_id', $request->user()->id)->where('family_id', $device)->delete();
 
         return response()->apiSuccess(message: 'Device signed out.');
     }
