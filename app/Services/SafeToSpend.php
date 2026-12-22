@@ -2,43 +2,46 @@
 
 namespace App\Services;
 
+use App\Models\Budget;
 use App\Models\RecurringTransaction;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * "How much can I spend before month end without missing a bill or going
- * over my budget?" The smaller of two answers:
+ * "How much of my budget can I still spend this month without missing a
+ * bill?" The budget is the plan for the month, and bills are part of it:
  *
- *   money:  spending money (checking + cash, main currency)
- *           − bills due by month end
- *   budget: this month's budgets added together
- *           − everything spent this month − the same bills
- *           (only when there is a budget for the month)
+ *   left:      this month's budgets added together − everything spent
+ *              this month
+ *   available: left − what's held back for the bills still to pay
  *
- * Bills are unpaid reminders and recurring expenses from those accounts,
- * including anything overdue; a due date already paid is not a bill. When a
- * reminder and a recurring expense look like the same bill (same amount, due
- * within three days) it is counted once.
+ * Nothing else goes in: not income, not account balances. Without a budget
+ * for the month there's nothing to work it out from, so `available` is
+ * null, but the bills are still listed.
  *
- * Deliberately conservative: expected income is ignored, and savings, credit
- * cards and investments are not treated as spendable. The budget side is
- * the month's budget less the month's spending, as the app's Budget line
- * shows it, so the two agree.
+ * Spending is expenses less refunds on every account in the main currency;
+ * transfers, opening balances and adjustments aren't spending. It's the
+ * same figure as the Budgets page's spent, so the two agree.
+ *
+ * Bills are unpaid reminders and recurring expenses from those accounts due
+ * by month end, overdue ones too; a due date already paid is not a bill
+ * (it's in the spending once recorded). When a reminder and a recurring
+ * expense look like the same bill (same amount, due within three days) it
+ * is counted once. What's held back for them comes out of their categories'
+ * budgets: see withSetAside.
  */
 class SafeToSpend
 {
-    private const SPENDING_ACCOUNT_TYPES = ['checking', 'cash'];
-
     private const SAME_BILL_WINDOW_DAYS = 3;
 
     /** Guards against runaway loops on bad data (e.g. a daily bill years overdue). */
     private const MAX_OCCURRENCES = 62;
 
     /**
-     * Null when the user has no spending account in their main currency.
+     * Null when the user has no account in their main currency.
      *
      * @return array<string, mixed>|null
      */
@@ -48,67 +51,68 @@ class SafeToSpend
         $periodEnd = $today->copy()->endOfMonth()->startOfDay();
         $currency = $user->base_currency ?: 'USD';
 
-        $accounts = $user->accounts()
+        $accountIds = $user->accounts()
             ->where('is_active', true)
             ->where('currency', $currency)
-            ->whereIn('type', self::SPENDING_ACCOUNT_TYPES)
-            ->get(['id', 'balance']);
+            ->pluck('id')
+            ->all();
 
-        if ($accounts->isEmpty()) {
+        if ($accountIds === []) {
             return null;
         }
 
-        $balance = round((float) $accounts->sum('balance'), 2);
-        $bills = [...$this->recurringBills($user, $accounts->pluck('id')->all(), $periodEnd)];
-        $bills = [...$bills, ...$this->reminderBills($user, $periodEnd, $bills)];
-
-        usort($bills, fn ($a, $b) => [$a['due_date'], $a['name']] <=> [$b['due_date'], $b['name']]);
-        $bills = array_map(fn ($bill) => $bill + ['overdue' => $bill['due_date'] < $today->toDateString()], $bills);
-
-        $billsTotal = round(array_sum(array_column($bills, 'amount')), 2);
-        $afterBills = round($balance - $billsTotal, 2);
-        $budget = $this->budget($user, $currency, $today, $billsTotal);
-        $limitedBy = $budget !== null && $budget['left'] < $afterBills ? 'budget' : 'balance';
-        $available = $limitedBy === 'budget' ? $budget['left'] : $afterBills;
-        $daysLeft = (int) $today->diffInDays($periodEnd) + 1;
-
-        return [
-            'currency' => $currency,
-            'balance' => $balance,
-            'bills_total' => $billsTotal,
-            'budget' => $budget,
-            'limited_by' => $limitedBy,
-            'available' => $available,
-            'per_day' => $available > 0 ? round($available / $daysLeft, 2) : 0.0,
-            'days_left' => $daysLeft,
-            'period_end' => $periodEnd->toDateString(),
-            'bills' => $bills,
-        ];
-    }
-
-    /**
-     * This month's budgets in the main currency, what has been spent this
-     * month, and what is left once the bills are paid too. Null without a
-     * budget for the month.
-     *
-     * @return array{total: float, spent: float, left: float}|null
-     */
-    private function budget(User $user, string $currency, Carbon $today, float $billsTotal): ?array
-    {
-        $total = round((float) $user->budgets()
+        $budgets = $user->budgets()
             ->where('period_type', 'monthly')
             ->where('period_year', $today->year)
             ->where('period_month', $today->month)
             ->where('currency', $currency)
-            ->get(['amount'])
-            ->sum('amount'), 2);
+            ->get();
+        $total = round((float) $budgets->sum('amount'), 2);
+        $budget = $total > 0 ? $total : null;
+        $spent = $this->spent($user, $currency, $today);
 
-        if ($total <= 0) {
-            return null;
-        }
+        $bills = [...$this->recurringBills($user, $accountIds, $periodEnd)];
+        $bills = [...$bills, ...$this->reminderBills($user, $periodEnd, $bills)];
 
-        // Spending is expenses less refunds, from every account in the currency.
-        $spentCents = (int) $user->transactions()
+        usort($bills, fn ($a, $b) => [$a['due_date'], $a['name']] <=> [$b['due_date'], $b['name']]);
+        $bills = array_map(fn ($bill) => $bill + ['overdue' => $bill['due_date'] < $today->toDateString()], $bills);
+        $bills = $budget === null
+            ? array_map(fn ($bill) => $bill + ['set_aside' => 0.0], $bills)
+            : $this->withSetAside($bills, $budgets);
+
+        $setAside = round(array_sum(array_column($bills, 'set_aside')), 2);
+        $left = $budget === null ? null : round($budget - $spent, 2);
+        $available = $left === null ? null : round($left - $setAside, 2);
+        $daysLeft = (int) $today->diffInDays($periodEnd) + 1;
+
+        return [
+            'currency' => $currency,
+            'budget' => $budget,
+            'spent' => $spent,
+            'left' => $left,
+            'bills_total' => round(array_sum(array_column($bills, 'amount')), 2),
+            'set_aside' => $setAside,
+            'available' => $available,
+            'per_day' => $available === null ? null : ($available > 0 ? round($available / $daysLeft, 2) : 0.0),
+            'days_left' => $daysLeft,
+            'period_end' => $periodEnd->toDateString(),
+            'bills' => array_map(fn ($bill) => [
+                'name' => $bill['name'],
+                'amount' => $bill['amount'],
+                'set_aside' => $bill['set_aside'],
+                'due_date' => $bill['due_date'],
+                'overdue' => $bill['overdue'],
+            ], $bills),
+        ];
+    }
+
+    /**
+     * Everything spent this month on the accounts in the main currency:
+     * expenses less refunds, from the transactions recorded.
+     */
+    private function spent(User $user, string $currency, Carbon $today): float
+    {
+        $cents = (int) $user->transactions()
             ->whereIn('transactions.type', Transaction::SPENDING_TYPES)
             ->whereBetween('transaction_date', [
                 $today->copy()->startOfMonth()->toDateString(),
@@ -117,14 +121,43 @@ class SafeToSpend
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->where('accounts.currency', $currency)
             ->sum(DB::raw(Transaction::sqlSpent()));
-        // Refunds can outweigh the month's spending: that's nothing spent, not less.
-        $spent = round(max(0, $spentCents) / 100, 2);
 
-        return [
-            'total' => $total,
-            'spent' => $spent,
-            'left' => round($total - $spent - $billsTotal, 2),
-        ];
+        // Refunds can outweigh the month's spending: that's nothing spent, not less.
+        return round(max(0, $cents) / 100, 2);
+    }
+
+    /**
+     * What each bill holds back from the budget (`set_aside`). Bills are
+     * part of the budget, so a bill in a category with a budget is held
+     * from what that category has left, and the category's bills together
+     * hold no more than that, the earliest due first. Past that, the bill is
+     * either recorded in the category already (paid by hand without marking
+     * it paid) or will take the category over its budget, which the Budgets
+     * page shows. A bill with no category, or in one without a budget this
+     * month, is held in full: paying it adds to the month's spending all the
+     * same.
+     *
+     * @param  list<array{name: string, amount: float, due_date: string, category_id: ?string, overdue: bool}>  $bills
+     * @param  Collection<int, Budget>  $budgets
+     * @return list<array{name: string, amount: float, due_date: string, category_id: ?string, overdue: bool, set_aside: float}>
+     */
+    private function withSetAside(array $bills, Collection $budgets): array
+    {
+        $room = $budgets->whereNotNull('category_id')
+            ->groupBy('category_id')
+            ->map(fn (Collection $same) => max(0, round($same->sum('amount') - $same->first()->getSpentAmount(), 2)))
+            ->all();
+
+        return array_map(function ($bill) use (&$room) {
+            $category = $bill['category_id'];
+            if ($category === null || ! array_key_exists($category, $room)) {
+                return $bill + ['set_aside' => $bill['amount']];
+            }
+            $held = min($bill['amount'], $room[$category]);
+            $room[$category] = round($room[$category] - $held, 2);
+
+            return $bill + ['set_aside' => round($held, 2)];
+        }, $bills);
     }
 
     /**
@@ -134,7 +167,7 @@ class SafeToSpend
      * schedule on.
      *
      * @param  list<string>  $accountIds
-     * @return list<array{name: string, amount: float, due_date: string}>
+     * @return list<array{name: string, amount: float, due_date: string, category_id: ?string}>
      */
     private function recurringBills(User $user, array $accountIds, Carbon $periodEnd): array
     {
@@ -153,7 +186,7 @@ class SafeToSpend
             $date = $item->next_due_date->copy()->startOfDay();
             for ($i = 0; $i < self::MAX_OCCURRENCES && $date->lte($periodEnd); $i++) {
                 if (! in_array($date->toDateString(), $paid, true)) {
-                    $bills[] = ['name' => $item->description, 'amount' => (float) $item->amount, 'due_date' => $date->toDateString()];
+                    $bills[] = ['name' => $item->description, 'amount' => (float) $item->amount, 'due_date' => $date->toDateString(), 'category_id' => $item->category_id];
                 }
                 $date = RecurringTransaction::advance($date, $item->frequency, $item->anchorDay());
             }
@@ -165,8 +198,8 @@ class SafeToSpend
     /**
      * Unpaid reminders with an amount, skipping any that duplicate a recurring bill.
      *
-     * @param  list<array{name: string, amount: float, due_date: string}>  $recurringBills
-     * @return list<array{name: string, amount: float, due_date: string}>
+     * @param  list<array{name: string, amount: float, due_date: string, category_id: ?string}>  $recurringBills
+     * @return list<array{name: string, amount: float, due_date: string, category_id: ?string}>
      */
     private function reminderBills(User $user, Carbon $periodEnd, array $recurringBills): array
     {
@@ -188,7 +221,7 @@ class SafeToSpend
             );
 
             if ($amount > 0 && ! $alreadyCounted) {
-                $bills[] = ['name' => $reminder->title, 'amount' => $amount, 'due_date' => $due->toDateString()];
+                $bills[] = ['name' => $reminder->title, 'amount' => $amount, 'due_date' => $due->toDateString(), 'category_id' => $reminder->category_id];
             }
         }
 

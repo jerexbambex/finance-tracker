@@ -15,10 +15,13 @@ Everything on the web dashboard, in one request.
     "balancesByCurrency": { "NGN": 254300.5, "USD": 120 },
     "netWorth": { "total": 434300.5, "baseCurrency": "NGN", "excludedCurrencies": [], "showConverted": true },
     "safeToSpend": {
-      "currency": "NGN", "balance": 254300.5, "billsTotal": 30400,
-      "budget": { "total": 250000, "spent": 95699.5, "left": 123900.5 }, "limitedBy": "budget",
-      "available": 123900.5, "perDay": 5386.98, "daysLeft": 23, "periodEnd": "2026-12-31",
-      "bills": [ { "name": "Netflix", "amount": 4400, "dueDate": "2026-12-20" } ]
+      "currency": "NGN", "budget": 300000, "spent": 98000, "left": 202000,
+      "billsTotal": 124400, "setAside": 124400, "available": 77600,
+      "perDay": 3373.91, "daysLeft": 23, "periodEnd": "2026-12-31",
+      "bills": [
+        { "name": "Netflix", "amount": 4400, "setAside": 4400, "dueDate": "2026-12-20", "overdue": false },
+        { "name": "Rent", "amount": 120000, "setAside": 120000, "dueDate": "2026-12-28", "overdue": false }
+      ]
     },
     "onboarding": null,
     "income": { "current": { "NGN": 350000 }, "previous": { "NGN": 320000 } },
@@ -39,11 +42,13 @@ Everything on the web dashboard, in one request.
 
 - **`income` / `expenses`** compare the period with the one before it, of the same length (1–8 December against 1–8 November).
 - **`netWorth.total`** converts every balance into the user's base currency. Currencies with no exchange rate are left out and listed in `excludedCurrencies`.
-- **`safeToSpend`** is what can be spent until the end of the month (`available`, and `perDay` over `daysLeft`), in the main currency. It's the smaller of two answers, and `limitedBy` says which:
-  - `balance`: the checking and cash accounts' `balance` less `billsTotal`, the bills due by month end (unpaid reminders and recurring expenses from those accounts, overdue ones too, not a due date already paid; the same bill as a reminder and a schedule counts once);
-  - `budget`: this month's monthly budgets added together (`budget.total`) less everything spent this month from any account (`budget.spent`, expenses less refunds) and less the same bills (`budget.left`). `budget` is `null` without a budget for the month, and `limitedBy` is then `balance`.
+- **`safeToSpend`** is what can still be spent this month without going over the budget or missing a bill, in the main currency. Bills are part of the budget, so it all comes from the budget:
+  - `budget` is this month's monthly budgets added together, and `spent` everything spent this month (expenses less refunds, on every account in the main currency; transfers, opening balances and adjustments aren't spending). `left` is `budget` less `spent`, the same as the Budgets page.
+  - `billsTotal` is the bills due by month end: unpaid reminders and recurring expenses from those accounts, overdue ones too. A due date already paid isn't one (it's in `spent` once recorded), and the same bill as a reminder and a schedule counts once.
+  - `setAside` is the part of `left` held back for those bills. A bill in a category with a budget is held from what that category has left, and a category's bills together hold no more than that, the earliest due first: past that, the bill was recorded in the category already (paid by hand without marking it paid) or will take the category over its budget. A bill with no category, or in one without a budget, is held in full. Each bill in `bills` has its own `setAside`.
+  - `available` is `left` less `setAside`: safe to spend. `perDay` spreads it over `daysLeft`, today included.
 
-  `available` is below zero when the bills don't fit (or, by budget, when they'd take the month over it); `perDay` is then 0. Income still to come isn't counted. `safeToSpend` is `null` without a checking or cash account in the main currency.
+  Income and account balances play no part. `available` is below zero when the spending and the bills come to more than the budget; `perDay` is then 0. Without a budget for the month, `budget`, `left`, `available` and `perDay` are `null` and `setAside` is 0, but the bills are still listed. `safeToSpend` is `null` without an account in the main currency.
 - **`onboarding`** lists the setup steps (`steps`, `completed`, `total`) for new users, and is `null` once they're done.
 - **`monthlyTrend`** has 8 months: the last 6 (`future: false`) and the next 2 (`future: true`). `scheduled` holds recurring expenses still to come in the current and future months.
 - **`budgets`** are this month's, with `status` `ok`, `warning` (80%+) or `exceeded`.
