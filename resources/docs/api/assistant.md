@@ -96,6 +96,8 @@ Give each message a new `id` (a UUID). Sending the same `id` twice answers `409`
 
 A message over 2,000 characters, or one past the plan's allowance, is still accepted, but the assistant answers with why instead of calling the AI. That reply links to `/settings/billing`: open the app's plans screen for it.
 
+On a plan that counts messages, every one of them can be sent: the month's AI allowance (which [PDF reads](/docs/api/statements) and [receipt scans](/docs/api/receipts) spend too) doesn't stop the assistant, only the message count does. On a plan with unlimited messages, the allowance does: once it's used up, the assistant says so instead. Either way, when AI is paused for everyone until next month, it says that.
+
 To stop an answer part way, `POST /converse/assistant/mobile/{threadId}/runs/{runId}/cancel`.
 
 ## Streaming the answer
@@ -167,4 +169,4 @@ Show it with Approve and Reject buttons, then post the decision to the same send
 
 Use `"approved": false` to reject. Answer every open interrupt in one request, or it answers `409` with the ones still open. Then stream as usual: the assistant carries on from there.
 
-Answering doesn't use one of the plan's messages, so it works with none left. If the month's AI allowance itself is used up, the assistant says so instead, and the approval stays open.
+Answering doesn't use one of the plan's messages, so it works with none left, and on a plan that counts messages a used-up AI allowance doesn't stop it either. On a plan with unlimited messages, if the month's AI allowance is used up, the assistant says so instead, and the approval stays open (so it does when AI is paused for everyone).

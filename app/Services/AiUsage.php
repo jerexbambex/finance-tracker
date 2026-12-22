@@ -195,13 +195,26 @@ class AiUsage
     }
 
     /**
-     * Why the assistant can't carry on once the user approves or rejects a
-     * change, or null if it can. That finishes a message already counted, so
-     * only the AI allowance applies, not the plan's number of messages.
+     * Why the assistant can't answer now, or null if it can: a new message
+     * (after chatRefusal() has counted the plan's messages), or carrying on
+     * once the user approves or rejects a change, which finishes a message
+     * already counted.
+     *
+     * A plan that counts messages has promised them, and one costs about a
+     * quarter of a cent, so the plan's AI allowance doesn't take them away:
+     * PDF reads and receipt scans spend it too, and could use it up with
+     * messages still left. Only the app-wide ceiling stops them. A plan with
+     * unlimited messages is held by its allowance.
      */
     public function approvalRefusal(User $user): ?string
     {
-        return $this->allowanceRefusal($user, $this->costMicros((string) config('services.anthropic.chat_model'), ...self::CHAT_ESTIMATE), 'The assistant');
+        $estimate = $this->costMicros((string) config('services.anthropic.chat_model'), ...self::CHAT_ESTIMATE);
+
+        if ($user->plan()->chat_messages_per_month !== null) {
+            return $this->ceilingBlock($estimate, 'The assistant is')['message'] ?? null;
+        }
+
+        return $this->allowanceRefusal($user, $estimate, 'The assistant is');
     }
 
     /** Why the user can't generate AI spending insights now, or null if they can. */
@@ -381,6 +394,16 @@ class AiUsage
             return ['message' => "You’ve reached this month’s AI allowance on the {$plan->name} plan.".$this->upgradeHint($plan), 'reason' => 'plan_budget'];
         }
 
+        return $this->ceilingBlock($estimate, $feature);
+    }
+
+    /**
+     * The app-wide ceiling on this month's AI spending, whatever the plan.
+     *
+     * @return array{message: string, reason: string}|null reason: paused
+     */
+    private function ceilingBlock(int $estimate, string $feature): ?array
+    {
         $appBudget = config('services.anthropic.monthly_budget_usd');
         if (is_numeric($appBudget) && $this->appSpentThisMonth() + $estimate > (float) $appBudget * 1_000_000) {
             return ['message' => "{$feature} paused until next month. Everything else in Penniepal still works.", 'reason' => 'paused'];

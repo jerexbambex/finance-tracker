@@ -223,9 +223,47 @@ test('an approval can\'t carry a free message', function () {
     expect(apiChatText($this->getJson('/api/v1/chats/current')->json('data.chat')))->not->toContain('What did I spend?');
 });
 
-test('an approval still needs the month\'s AI allowance, and waits when there is none', function () {
+test('with messages left, a used-up AI allowance doesn\'t stop the assistant', function () {
+    // PDF reads and receipt scans spend the same allowance.
+    Plan::where('slug', 'free')->update(['monthly_ai_budget_cents' => 0]);
+    Assistant::fake(['Hi Ada.']);
+    $thread = $this->getJson('/api/v1/chats/current')->json('data.chat.threadId');
+
+    apiChatSend('Hello', $thread)->assertAccepted();
+
+    Assistant::assertPrompted('Hello');
+    expect(apiChatText($this->getJson('/api/v1/chats/current')->json('data.chat')))->toContain('Hi Ada.')
+        ->and(apiChatAllowance()['used'])->toBe(1);
+});
+
+test('an approval goes ahead when the AI allowance is used up, as its message was counted', function () {
     $chat = apiChatProposesExpense();
     Plan::where('slug', 'free')->update(['monthly_ai_budget_cents' => 0]);
+    Sanctum::actingAs($this->user->fresh());
+
+    apiChatDecide($chat, true)->assertAccepted();
+
+    $after = $this->getJson('/api/v1/chats/current')->json('data.chat');
+    expect(Transaction::count())->toBe(1)
+        ->and(apiChatText($after))->toContain('Saved it.')
+        ->and($after['interrupts'])->toHaveCount(0);
+});
+
+test('the app-wide ceiling still pauses the assistant', function () {
+    config(['services.anthropic.monthly_budget_usd' => 0]);
+    Assistant::fake(['should not be sent']);
+    $thread = $this->getJson('/api/v1/chats/current')->json('data.chat.threadId');
+
+    apiChatSend('Hello', $thread)->assertAccepted();
+
+    Assistant::assertNeverPrompted();
+    expect(apiChatText($this->getJson('/api/v1/chats/current')->json('data.chat')))
+        ->toContain('The assistant is paused until next month');
+});
+
+test('with unlimited messages, an approval still needs the month\'s AI allowance, and waits when there is none', function () {
+    $chat = apiChatProposesExpense();
+    Plan::where('slug', 'free')->update(['monthly_ai_budget_cents' => 0, 'chat_messages_per_month' => null]);
     Sanctum::actingAs($this->user->fresh());
 
     apiChatDecide($chat, true)->assertAccepted();

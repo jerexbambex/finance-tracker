@@ -225,8 +225,13 @@ test('every model call the assistant makes is recorded and counts toward the sha
         ->and($usage->summary($this->user)['tokens']['assistant']['input_tokens'])->toBe(20000);
 
     Plan::where('slug', 'free')->update(['monthly_ai_budget_cents' => 0]);
-    expect($usage->chatRefusal($this->user->fresh()))->toContain('AI allowance')
+    // The plan's messages are promised: a used-up allowance doesn't take them away.
+    expect($usage->chatRefusal($this->user->fresh()))->toBeNull()
         ->and($usage->insightsRefusal($this->user->fresh()))->toContain('AI allowance');
+
+    // With unlimited messages, the allowance is what holds the assistant.
+    Plan::where('slug', 'free')->update(['chat_messages_per_month' => null]);
+    expect($usage->chatRefusal($this->user->fresh()))->toContain('AI allowance');
 });
 
 test('a chat is continued after a short break but starts fresh after a long one', function () {
