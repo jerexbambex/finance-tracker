@@ -101,22 +101,25 @@ export const longDate = (iso: string) =>
 
 export interface SafeToSpend {
     currency: string;
-    /** This month's recorded income and spending (expenses less refunds), and income less spending. */
-    income: number;
+    /** This month's budgets added together; null without a budget for the month. */
+    budget: number | null;
+    /** Everything spent this month (expenses less refunds). */
     spent: number;
-    left: number;
+    /** Budget less spent; null without a budget. */
+    left: number | null;
+    /** The bills due by month end, overdue ones too. */
     bills_total: number;
-    /** This month's budgets, spending and what's left after the bills; null without a budget. */
-    budget: { total: number; spent: number; left: number } | null;
-    /** Which of the two answers `available` is: the month's income less spending and bills, or the budget left. */
-    limited_by: 'month' | 'budget';
-    available: number;
-    per_day: number;
+    /** The part of `left` held back for those bills (no more than each category has left); 0 without a budget. */
+    set_aside: number;
+    /** Safe to spend: `left` less `set_aside`; null without a budget. */
+    available: number | null;
+    per_day: number | null;
     days_left: number;
     period_end: string;
     bills: {
         name: string;
         amount: number;
+        set_aside: number;
         due_date: string;
         overdue: boolean;
     }[];

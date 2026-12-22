@@ -16,7 +16,13 @@ import { EmptyState, Widget } from './widget';
 
 // Fixed palette rather than category colors: user-picked colors often
 // cluster (several reds), which turns the arc into one undivided block.
-const PALETTE = ['var(--color-primary)', '#47c2ff', '#7d52f4', '#fb923c', '#f43f5e'];
+const PALETTE = [
+    'var(--color-primary)',
+    '#47c2ff',
+    '#7d52f4',
+    '#fb923c',
+    '#f43f5e',
+];
 const OTHERS_COLOR = 'var(--color-border)';
 
 export function SpendingSummaryWidget({
@@ -147,13 +153,13 @@ function Breakdown({
 }
 
 function SafeToSpendNote({ data }: { data: SafeToSpend }) {
-    const short = data.available < 0;
-    const byBudget = data.limited_by === 'budget';
+    const available = data.available;
+    const short = available !== null && available < 0;
     const Icon = short ? TriangleAlert : ShieldCheck;
 
     return (
         <Link
-            href={byBudget ? '/budgets' : '/reminders'}
+            href="/budgets"
             className={cn(
                 'mt-4 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors hover:bg-muted/60',
                 short
@@ -163,16 +169,15 @@ function SafeToSpendNote({ data }: { data: SafeToSpend }) {
         >
             <Icon className="h-3.5 w-3.5 shrink-0" />
             <span className="flex-1">
-                {short ? (
+                {available === null ? (
+                    <>Set a budget for the month to see what's safe to spend.</>
+                ) : short ? (
                     <>
-                        {byBudget
-                            ? 'Counting bills due by month end, you are over budget by '
-                            : "Bills due by month end come to more than this month's income less spending, by "}
+                        {data.set_aside > 0
+                            ? 'Counting the bills still due, you are over budget by '
+                            : 'You are over budget by '}
                         <strong className="font-semibold">
-                            {formatCurrency(
-                                Math.abs(data.available),
-                                data.currency,
-                            )}
+                            {formatCurrency(Math.abs(available), data.currency)}
                         </strong>
                         .
                     </>
@@ -180,13 +185,14 @@ function SafeToSpendNote({ data }: { data: SafeToSpend }) {
                     <>
                         Safe to spend{' '}
                         <strong className="font-semibold text-foreground">
-                            {formatCurrency(data.available, data.currency)}
+                            {formatCurrency(available, data.currency)}
                         </strong>{' '}
                         until month end, about{' '}
-                        {formatCurrency(data.per_day, data.currency)} a day.{' '}
-                        {byBudget
-                            ? "It's your budget left after bills."
-                            : "It's this month's income less spending, after bills."}
+                        {formatCurrency(data.per_day ?? 0, data.currency)} a
+                        day.{' '}
+                        {data.set_aside > 0
+                            ? "It's your budget left, less what the bills still due need."
+                            : "It's your budget left."}
                     </>
                 )}
             </span>
