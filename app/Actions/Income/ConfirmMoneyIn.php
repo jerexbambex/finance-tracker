@@ -24,6 +24,10 @@ class ConfirmMoneyIn
      */
     public function handle(User $user, array $answers): array
     {
+        // Saved ids are lowercase. MySQL finds a row by its id in either case,
+        // but an array key has to match exactly.
+        $answers = array_change_key_case($answers);
+
         $updated = DB::transaction(function () use ($user, $answers) {
             $transactions = $user->transactions()
                 ->whereIn('id', array_keys($answers))

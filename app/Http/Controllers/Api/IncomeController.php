@@ -41,7 +41,7 @@ class IncomeController extends ApiController
     {
         $validated = $request->validate([
             'answers' => ['required', 'array', 'min:1', 'max:200'],
-            'answers.*.id' => ['required', 'uuid', 'distinct'],
+            'answers.*.id' => ['required', 'uuid', 'distinct:ignore_case'],
             'answers.*.answer' => ['required', 'string', Rule::in(IncomeAnswer::ANSWERS)],
         ]);
 
