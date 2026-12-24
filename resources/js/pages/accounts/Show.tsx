@@ -69,7 +69,7 @@ function isOutgoing(t: Transaction) {
   return (
     t.type === 'expense' ||
     (t.type === 'transfer' && t.transfer_direction !== 'in') ||
-    ((t.type === 'opening' || t.type === 'adjustment') && t.transfer_direction === 'out')
+    ((t.type === 'opening' || t.type === 'adjustment' || t.type === 'neutral') && t.transfer_direction === 'out')
   );
 }
 
@@ -78,6 +78,7 @@ function rowLabel(t: Transaction) {
   if (t.type === 'transfer') return 'Transfer';
   if (t.type === 'opening') return 'Opening balance';
   if (t.type === 'adjustment') return 'Balance adjustment';
+  if (t.type === 'neutral') return 'Not income or spending';
   return t.category?.name || 'Uncategorized';
 }
 

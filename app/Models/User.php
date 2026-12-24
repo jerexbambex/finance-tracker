@@ -142,6 +142,15 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmailContr
         return $this->hasMany(RecurringTransaction::class);
     }
 
+    /** What the user says they earn a month; null clears it. */
+    public function declareIncome(float|int|string|null $amount, ?string $currency = null): void
+    {
+        $this->forceFill([
+            'declared_income' => $amount === null ? null : (int) round($amount * 100),
+            'declared_income_currency' => $amount === null ? null : ($currency ?: ($this->base_currency ?: 'USD')),
+        ])->save();
+    }
+
     /**
      * Midnight of the user's current calendar day, expressed in the app's
      * timezone so it compares directly with stored DATE columns. Falls back

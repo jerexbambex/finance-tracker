@@ -27,6 +27,11 @@ class OnboardingAnswersController extends ApiController
             [...$request->answers(), 'answered_at' => now()],
         );
 
+        // Their first word on what they earn; after that it's changed with PUT /income.
+        if ($request->user()->declared_income === null && $answers->monthly_income > 0) {
+            $request->user()->declareIncome($answers->monthly_income, $answers->currency);
+        }
+
         return response()->apiSuccess($this->present($answers));
     }
 

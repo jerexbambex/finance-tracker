@@ -45,8 +45,9 @@ interface Media {
 
 interface Transaction {
   id: string;
-  type: 'income' | 'expense' | 'refund' | 'transfer' | 'opening' | 'adjustment' | string;
+  type: 'income' | 'expense' | 'refund' | 'transfer' | 'opening' | 'adjustment' | 'neutral' | string;
   transfer_direction?: 'in' | 'out' | null;
+  neutral_kind?: 'loan' | 'held' | 'own_transfer' | 'unconfirmed' | null;
   amount: number;
   description: string;
   transaction_date: string;
@@ -80,6 +81,14 @@ interface Props {
 
 const SPLIT_COLORS = ['#10b981', '#6366f1', '#f59e0b', '#ec4899', '#06b6d4'];
 
+/** Why money is neither income nor spending. */
+const NEUTRAL_LABEL: Record<string, string> = {
+  loan: 'Loan or repayment',
+  held: 'Held for someone',
+  own_transfer: 'Own transfer',
+  unconfirmed: 'Not confirmed as income',
+};
+
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -103,7 +112,7 @@ export default function Show({ transaction, refundOf, refunded }: Props) {
   const currency = transaction.currency || transaction.account.currency || 'USD';
   const isTransfer = transaction.type === 'transfer';
   // Same rule as the account balance (Transaction::signedBalanceDelta).
-  const isBalance = transaction.type === 'opening' || transaction.type === 'adjustment';
+  const isBalance = ['opening', 'adjustment', 'neutral'].includes(transaction.type);
   const outgoing =
     transaction.type === 'expense' ||
     (isTransfer && transaction.transfer_direction !== 'in') ||
@@ -116,6 +125,8 @@ export default function Show({ transaction, refundOf, refunded }: Props) {
       ? 'Opening balance'
       : transaction.type === 'adjustment'
         ? 'Balance adjustment'
+        : transaction.type === 'neutral'
+        ? NEUTRAL_LABEL[transaction.neutral_kind ?? ''] ?? 'Not income or spending'
         : transaction.type === 'income'
         ? 'Income'
         : transaction.type === 'refund'

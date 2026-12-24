@@ -3,14 +3,16 @@
 namespace App\Ai\Tools;
 
 use App\Models\Transaction;
+use App\Services\Income\IncomeBasis;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Carbon;
 use Laravel\Ai\Tools\Request;
 
 class SpendingSummary extends FinanceTool
 {
     public function description(): string
     {
-        return 'Income, spending and spending by category for a date range, per currency. Transfers between the user’s own accounts are left out. Use it for questions like "how much did I spend on food last month".';
+        return 'Income, spending and spending by category for a date range, per currency. Transfers between the user’s own accounts are left out, and so is neutral money (loans, money held for someone, credits not confirmed as income). For a range within one month, income_basis is the income to measure spending and saving against: the declared income until the month ends, then what came in; judge amounts by their share of it. Use it for questions like "how much did I spend on food last month".';
     }
 
     public function schema(JsonSchema $schema): array
@@ -55,6 +57,12 @@ class SpendingSummary extends FinanceTool
             ];
         }
 
-        return $this->json(['from' => $data['from'], 'to' => $data['to'], 'by_currency' => $summary]);
+        // Within one month, what to measure it against (see IncomeBasis).
+        $from = Carbon::parse($data['from']);
+        $basis = $from->isSameMonth(Carbon::parse($data['to']))
+            ? ['income_basis' => app(IncomeBasis::class)->for($this->user, $from)]
+            : [];
+
+        return $this->json(['from' => $data['from'], 'to' => $data['to'], 'by_currency' => $summary] + $basis);
     }
 }

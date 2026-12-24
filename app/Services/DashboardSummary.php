@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Income\IncomeBasis;
 use Illuminate\Support\Carbon;
 
 /**
@@ -20,6 +21,7 @@ class DashboardSummary
         private CurrencyConverter $converter,
         private OnboardingChecklist $onboarding,
         private SafeToSpend $safeToSpend,
+        private IncomeBasis $incomeBasis,
     ) {}
 
     /**
@@ -244,6 +246,7 @@ class DashboardSummary
             'recentTransactions' => $recentTransactions,
             'onboarding' => $this->onboarding->for($user),
             'safeToSpend' => $this->safeToSpend->for($user),
+            'incomeBasis' => $this->incomeBasis->for($user),
             'range' => $range,
             'incomeByCurrency' => $incomeByCurrency,
             'expensesByCurrency' => $expensesByCurrency,

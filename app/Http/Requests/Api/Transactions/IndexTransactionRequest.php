@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Transactions;
 
+use App\Models\Transaction;
 use App\Services\TransactionList;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -21,7 +22,8 @@ class IndexTransactionRequest extends FormRequest
         return [
             'accountId' => ['nullable', 'uuid'],
             'categoryId' => ['nullable', 'uuid'],
-            'type' => ['nullable', Rule::in(['income', 'expense', 'refund', 'transfer', 'opening', 'adjustment'])],
+            'type' => ['nullable', Rule::in(['income', 'expense', 'refund', 'transfer', 'opening', 'adjustment', 'neutral'])],
+            'neutralKind' => ['nullable', Rule::in([...Transaction::NEUTRAL_KINDS, Transaction::UNCONFIRMED])],
             'currency' => ['nullable', 'string', 'size:3'],
             'dateFrom' => ['nullable', 'date'],
             // A preset start date, worked out in the user's timezone. Not with dateFrom.

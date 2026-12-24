@@ -21,7 +21,7 @@ class FindTransactions extends FinanceTool
         return [
             'from' => $schema->string()->format('date')->description('First date, YYYY-MM-DD.'),
             'to' => $schema->string()->format('date')->description('Last date, YYYY-MM-DD.'),
-            'type' => $schema->string()->enum(['income', 'expense', 'refund'])->description('A refund is money back on spending; it is not income.'),
+            'type' => $schema->string()->enum(['income', 'expense', 'refund', 'neutral'])->description('A refund is money back on spending; neutral money is neither income nor spending (a loan, money held for someone, a credit not confirmed as income).'),
             'account_id' => $schema->string(),
             'category_id' => $schema->string(),
             'search' => $schema->string()->description('Words to look for in the description.'),
@@ -32,7 +32,7 @@ class FindTransactions extends FinanceTool
     public function handle(Request $request): string
     {
         $data = $request->validate([
-            'from' => 'nullable|date', 'to' => 'nullable|date', 'type' => 'nullable|in:income,expense,refund',
+            'from' => 'nullable|date', 'to' => 'nullable|date', 'type' => 'nullable|in:income,expense,refund,neutral',
             'account_id' => 'nullable|string', 'category_id' => 'nullable|string', 'search' => 'nullable|string|max:100',
             'limit' => 'nullable|integer|min:1|max:'.self::MAX_RESULTS,
         ]);
@@ -70,6 +70,7 @@ class FindTransactions extends FinanceTool
                 'type' => $t->type,
                 // Amounts are unsigned: 'out' is money leaving (a transfer out, a downward adjustment).
                 'direction' => $t->transfer_direction,
+                'neutral_kind' => $t->neutral_kind,
                 'amount' => (float) $t->amount,
                 'currency' => $t->currency,
                 'account' => $t->account?->name,

@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\GoalController;
+use App\Http\Controllers\Api\IncomeController;
 use App\Http\Controllers\Api\InsightsController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OnboardingAnswersController;
@@ -132,6 +133,10 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::post('/statements/{statement}/preview', [StatementController::class, 'preview'])->name('statements.preview');
     Route::post('/statements/{statement}/import', [StatementController::class, 'import'])->name('statements.import');
     Route::delete('/statements/{statement}', [StatementController::class, 'destroy'])->name('statements.destroy');
+
+    Route::get('/income', [IncomeController::class, 'show'])->name('income.show');
+    Route::put('/income', [IncomeController::class, 'update'])->name('income.update');
+    Route::post('/income/confirm', [IncomeController::class, 'confirm'])->name('income.confirm');
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::apiResource('saved-filters', SavedFilterController::class)->only(['index', 'store', 'destroy']);

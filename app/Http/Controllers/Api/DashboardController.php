@@ -30,6 +30,7 @@ class DashboardController extends ApiController
             'balancesByCurrency' => $data['balancesByCurrency'],
             'netWorth' => $data['netWorth'],
             'safeToSpend' => CamelKeys::apply($data['safeToSpend']),
+            'incomeBasis' => CamelKeys::apply($data['incomeBasis']),
             'onboarding' => CamelKeys::apply($data['onboarding']),
             'income' => ['current' => $data['incomeByCurrency'], 'previous' => $data['previousIncomeByCurrency']],
             'expenses' => ['current' => $data['expensesByCurrency'], 'previous' => $data['previousExpensesByCurrency']],

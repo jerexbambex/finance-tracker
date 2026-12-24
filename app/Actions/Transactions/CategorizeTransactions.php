@@ -28,6 +28,8 @@ class CategorizeTransactions
         $affected = $user->transactions()
             ->whereIn('id', $ids)
             ->whereDoesntHave('splits')
+            // Neither income nor spending: there's no category for it.
+            ->where('type', '!=', 'neutral')
             ->when(! $refundsFit, fn ($q) => $q->where('type', '!=', 'refund'))
             ->whereIn('type', Transaction::SPENDING_TYPES)
             ->get(['category_id', 'transaction_date']);
@@ -35,6 +37,8 @@ class CategorizeTransactions
         $updated = $user->transactions()
             ->whereIn('id', $ids)
             ->whereDoesntHave('splits')
+            // Neither income nor spending: there's no category for it.
+            ->where('type', '!=', 'neutral')
             ->when(! $refundsFit, fn ($q) => $q->where('type', '!=', 'refund'))
             ->update(['category_id' => $categoryId]);
 

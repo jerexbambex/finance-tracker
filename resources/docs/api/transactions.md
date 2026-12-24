@@ -1,8 +1,21 @@
-A transaction is money in (`income`) or out (`expense`) of one account, or a `refund`: money back on spending. A refund adds to the account's balance like income, but it is filed under the spending category it came from and comes off that category's spending in budgets, reports and insights; it never counts as income. A refund can't be split, and its category, if it has one, must be a spending (`expense`) category; one with no category comes off uncategorized spending. Deleting a refund puts its spending back, so budget alerts are re-checked. Three other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)), `opening` (an account's opening balance) and `adjustment` (a correction booked when a statement is imported, see [Statements](/docs/api/statements)).
+A transaction is money in (`income`) or out (`expense`) of one account, or a `refund`: money back on spending. A refund adds to the account's balance like income, but it is filed under the spending category it came from and comes off that category's spending in budgets, reports and insights; it never counts as income. A refund can't be split, and its category, if it has one, must be a spending (`expense`) category; one with no category comes off uncategorized spending. Deleting a refund puts its spending back, so budget alerts are re-checked. The fourth type, `neutral`, is money that is neither income nor spending: see [Neutral money](#neutral-money). Three other types appear in lists but are made elsewhere: `transfer` (see [Transfers](/docs/api/transfers)), `opening` (an account's opening balance) and `adjustment` (a correction booked when a statement is imported, see [Statements](/docs/api/statements)).
 
-`amount` is never negative. For `transfer`, `opening` and `adjustment`, `transferDirection` gives the sign: a transfer leg adds to the balance when it is `in`; an opening balance or adjustment adds unless it is `out` (an overdrawn opening balance, a downward correction). `opening` and `adjustment` only set the balance: they never count as income or spending.
+`amount` is never negative. For `transfer`, `opening`, `adjustment` and `neutral`, `transferDirection` gives the sign: a transfer leg adds to the balance when it is `in`; the others add unless it is `out` (an overdrawn opening balance, a downward correction, money passed on). `opening` and `adjustment` only set the balance: they never count as income or spending.
 
 Adding, editing or deleting a transaction updates the account's balance straight away, and checks the user's budgets: going over one sends the same alert as on the web.
+
+## Neutral money
+
+A `neutral` transaction moves its account's balance and nothing else: it is never income or spending, in totals, budgets, reports or insights. It has no category and can't be split. `transferDirection` says which way it went (`in` or `out`), and `neutralKind` says why it's neutral:
+
+| `neutralKind` | |
+|---|---|
+| `loan` | Money lent, borrowed or paid back |
+| `held` | Someone else's money: kept for them, or passed on |
+| `own_transfer` | The user's own money, from or to an account that isn't in the app |
+| `unconfirmed` | Money in from a statement that the user hasn't said is income yet. Set only by the [import](/docs/api/statements); answer with [`POST /income/confirm`](/docs/api/income) |
+
+Money held for someone is `in` when it arrives and `out` when it's passed on, so it never looks earned or spent. Between two accounts in the app, use a [transfer](/docs/api/transfers) instead.
 
 ## The transaction object
 
@@ -21,6 +34,7 @@ Adding, editing or deleting a transaction updates the account's balance straight
   "category": { "id": "4f6c…", "name": "Food & groceries", "type": "expense", "color": "#22c55e", "icon": null, "parentId": null, "isSystem": false },
   "transferGroupId": null,
   "transferDirection": null,
+  "neutralKind": null,
   "isRecurring": false,
   "refundOfId": null,
   "reminderId": null,
@@ -67,7 +81,8 @@ A page of the user's transactions, newest first. See [Pagination](/docs/api/resp
 | Query parameter | |
 |---|---|
 | `accountId`, `categoryId` | Only this account or category |
-| `type` | `income`, `expense`, `refund`, `transfer`, `opening` or `adjustment` |
+| `type` | `income`, `expense`, `refund`, `transfer`, `opening`, `adjustment` or `neutral` |
+| `neutralKind` | `loan`, `held`, `own_transfer` or `unconfirmed` |
 | `currency` | 3-letter code |
 | `dateFrom`, `dateTo` | Inclusive, `YYYY-MM-DD` |
 | `range` | A preset start date in the user's timezone: `28d` (today and the 27 days before), `month` (since the 1st), `3m` (the last 3 months) or `all`. No end date, so future-dated transactions are included. Not with `dateFrom`; without either, all time |
@@ -96,14 +111,16 @@ For a feed that loads older transactions as the user scrolls, page by cursor. Ea
 | Body field | Type | |
 |---|---|---|
 | `accountId` | uuid | Required. One of the user's accounts |
-| `type` | string | Required. `income`, `expense` or `refund` |
+| `type` | string | Required. `income`, `expense`, `refund` or `neutral` |
+| `transferDirection` | string | Neutral only, and required for it. `in` or `out` |
+| `neutralKind` | string | Neutral only, and required for it. `loan`, `held` or `own_transfer` |
 | `amount` | number | Required. At least `0.01` |
 | `description` | string | Required |
 | `date` | date | Required |
 | `categoryId` | uuid | Optional. The user's own or a system category. For a refund, a spending (`expense`) category |
 | `notes` | string | Optional |
 | `tags` | string[] | Optional. Names; new ones are created |
-| `splits` | object[] | Optional. `{ categoryId, amount, description? }` each. Not allowed on a refund |
+| `splits` | object[] | Optional. `{ categoryId, amount, description? }` each. Not allowed on a refund or neutral money |
 | `refundOfId` | uuid | Optional, refunds only. The purchase this refunds; see [Refunds of a purchase](#refunds-of-a-purchase) |
 | `reminderId` | uuid | Optional. The reminder this pays; see [Bill payments](#bill-payments) |
 | `recurringTransactionId` | uuid | Optional, not with `reminderId`. The recurring transaction whose next due date this pays |
@@ -136,7 +153,7 @@ One transaction.
 
 ### PUT /transactions/{id}
 
-Same fields as creating, except `reminderId` and `recurringTransactionId`: a saved transaction is recorded as a bill's payment with [`POST /transactions/{id}/bill`](#post-transactionsidbill), and keeps that link when edited. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. Leaving out `refundOfId` keeps a refund's link; sending `null` removes it. A new `receipt` replaces the old one.
+Same fields as creating, except `reminderId` and `recurringTransactionId`: a saved transaction is recorded as a bill's payment with [`POST /transactions/{id}/bill`](#post-transactionsidbill), and keeps that link when edited. Leaving out `tags` or `splits` keeps the ones it has; sending an empty list removes them. Leaving out `refundOfId` keeps a refund's link; sending `null` removes it. Neutral money keeps its `transferDirection` and `neutralKind` when they're left out. A new `receipt` replaces the old one.
 
 Moving a transaction to another account moves its effect on the balances too. Transfers, opening balances and balance adjustments can't be edited here and answer `403`. Set an opening balance with [`PUT /accounts/{id}/opening-balance`](/docs/api/accounts); delete an adjustment instead.
 

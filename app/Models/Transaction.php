@@ -24,6 +24,7 @@ class Transaction extends Model implements HasMedia
         'type',
         'transfer_group_id',
         'transfer_direction',
+        'neutral_kind',
         'refund_of_id',
         'amount',
         'currency',
@@ -76,6 +77,17 @@ class Transaction extends Model implements HasMedia
      */
     public const SPENDING_TYPES = ['expense', 'refund'];
 
+    /**
+     * Why a `neutral` transaction is neither income nor spending. It moves
+     * its account's balance (transfer_direction gives the sign), and that's
+     * all: money lent, borrowed or paid back; money held for someone else;
+     * the user's own money from another account. `unconfirmed` (below) is
+     * money in the user hasn't said is income yet.
+     */
+    public const NEUTRAL_KINDS = ['loan', 'held', 'own_transfer'];
+
+    public const UNCONFIRMED = 'unconfirmed';
+
     /** The kind of category a transaction of this type is filed under: a refund goes back to spending. */
     public static function categoryTypeFor(string $type): string
     {
@@ -110,16 +122,16 @@ class Transaction extends Model implements HasMedia
      * balance, matching signedBalanceDelta. Amounts are stored unsigned, so
      * the sign comes from the type and transfer_direction.
      */
-    public const SQL_MONEY_IN = "(type IN ('income', 'refund') OR (type IN ('opening', 'adjustment') AND (transfer_direction IS NULL OR transfer_direction <> 'out')) OR (type = 'transfer' AND transfer_direction = 'in'))";
+    public const SQL_MONEY_IN = "(type IN ('income', 'refund') OR (type IN ('opening', 'adjustment', 'neutral') AND (transfer_direction IS NULL OR transfer_direction <> 'out')) OR (type = 'transfer' AND transfer_direction = 'in'))";
 
-    public const SQL_MONEY_OUT = "(type = 'expense' OR (type IN ('opening', 'adjustment') AND transfer_direction = 'out') OR (type = 'transfer' AND (transfer_direction IS NULL OR transfer_direction <> 'in')))";
+    public const SQL_MONEY_OUT = "(type = 'expense' OR (type IN ('opening', 'adjustment', 'neutral') AND transfer_direction = 'out') OR (type = 'transfer' AND (transfer_direction IS NULL OR transfer_direction <> 'in')))";
 
     /**
      * Signed effect (in cents) a transaction of this shape has on its
      * account's balance: income and refunds add, expense subtracts. transfer_direction
      * gives the sign of the rest: a transfer leg adds when it is 'in'; an
-     * opening balance or adjustment adds unless it is 'out' (an overdrawn
-     * opening, a downward correction). This is the single source of truth
+     * opening balance, adjustment or neutral row adds unless it is 'out' (an
+     * overdrawn opening, a downward correction, money passed on). This is the single source of truth
      * for that rule — TransactionObserver applies it live,
      * NetWorthReconstructor replays it over history, SQL_MONEY_IN/OUT sum it
      * in the database, and they must never disagree.
@@ -129,7 +141,7 @@ class Transaction extends Model implements HasMedia
         return match ($type) {
             'income', 'refund' => $cents,
             'expense' => -$cents,
-            'opening', 'adjustment' => $transferDirection === 'out' ? -$cents : $cents,
+            'opening', 'adjustment', 'neutral' => $transferDirection === 'out' ? -$cents : $cents,
             'transfer' => $transferDirection === 'in' ? $cents : -$cents,
             default => 0,
         };

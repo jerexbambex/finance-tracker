@@ -37,6 +37,7 @@ class ApiDocs
             'categories' => 'Categories',
             'transactions' => 'Transactions',
             'transfers' => 'Transfers',
+            'income' => 'Income',
             'statements' => 'Statement import',
             'receipts' => 'Receipt scanning',
         ],

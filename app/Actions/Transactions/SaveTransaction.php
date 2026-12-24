@@ -37,7 +37,9 @@ class SaveTransaction
      * @param  array<string, string>  $errorKeys  How the caller names the fields, for validation errors (the API's are camelCase).
      *
      * $data['refund_of_id'] links a refund to the purchase it gives money back
-     * on; left out, an edited refund keeps its link.
+     * on; left out, an edited refund keeps its link. A neutral transaction
+     * needs $data['transfer_direction'] and $data['neutral_kind']; left out,
+     * an edited one keeps its own.
      *
      * $bill records it as that bill's payment, in the same database
      * transaction: if the bill is already paid (BillAlreadyPaid), nothing is
@@ -64,8 +66,10 @@ class SaveTransaction
             ->only(['account_id', 'category_id', 'type', 'amount', 'description', 'transaction_date', 'notes'])
             ->put('currency', $account->currency)
             // Saved as income or spending, whose sign is the type: never keep a
-            // direction, which only transfers, openings and adjustments use.
+            // direction, which only transfers, openings, adjustments and neutral rows use.
             ->put('transfer_direction', null)
+            ->put('neutral_kind', null)
+            ->merge($data['type'] === 'neutral' ? $this->neutralFields($data, $transaction, $fail) : [])
             ->all();
 
         // Atomic: the row, the observer's balance change, splits and tags commit together.
@@ -85,7 +89,8 @@ class SaveTransaction
 
             // A refund goes back to one category: never split, even when the
             // request left the splits out (which would otherwise keep them).
-            if ($fields['type'] === 'refund') {
+            // Neutral money has no category to split between.
+            if (in_array($fields['type'], ['refund', 'neutral'], true)) {
                 $splits = [];
             }
 
@@ -129,6 +134,33 @@ class SaveTransaction
         }
 
         return $transaction;
+    }
+
+    /**
+     * Which way neutral money went and why it's neutral. It is filed under no
+     * category: those are for income and spending.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{transfer_direction: string, neutral_kind: string, category_id: null}
+     */
+    private function neutralFields(array $data, ?Transaction $transaction, Closure $fail): array
+    {
+        $current = $transaction?->type === 'neutral' ? $transaction : null;
+        $direction = ($data['transfer_direction'] ?? null) ?: $current?->transfer_direction;
+        $kind = ($data['neutral_kind'] ?? null) ?: $current?->neutral_kind;
+
+        if (! $direction) {
+            $fail('transfer_direction', 'Say whether the money came in or went out.');
+        }
+        if (! $kind) {
+            $fail('neutral_kind', "Say why it isn't income or spending.");
+        }
+        // Only money in waits to be confirmed as income.
+        if ($kind === Transaction::UNCONFIRMED && $direction === 'out') {
+            $fail('neutral_kind', "Say why it isn't spending.");
+        }
+
+        return ['transfer_direction' => $direction, 'neutral_kind' => $kind, 'category_id' => null];
     }
 
     /**

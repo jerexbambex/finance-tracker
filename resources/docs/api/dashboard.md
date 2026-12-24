@@ -42,6 +42,7 @@ Everything on the web dashboard, in one request.
 
 - **`income` / `expenses`** compare the period with the one before it, of the same length (1–8 December against 1–8 November).
 - **`netWorth.total`** converts every balance into the user's base currency. Currencies with no exchange rate are left out and listed in `excludedCurrencies`.
+- **`incomeBasis`** is this month's [income](/docs/api/income): what to measure spending and saving against.
 - **`safeToSpend`** is what can still be spent this month without going over the budget or missing a bill, in the main currency. Bills are part of the budget, so it all comes from the budget:
   - `budget` is this month's monthly budgets added together, and `spent` everything spent this month (expenses less refunds, on every account in the main currency; transfers, opening balances and adjustments aren't spending). `left` is `budget` less `spent`, the same as the Budgets page.
   - `billsTotal` is the bills due by month end: unpaid reminders and recurring expenses from those accounts, overdue ones too. A due date already paid isn't one (it's in `spent` once recorded), and the same bill as a reminder and a schedule counts once.

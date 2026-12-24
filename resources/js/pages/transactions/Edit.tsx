@@ -118,7 +118,7 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
 
       <FormShell icon={Receipt} title="Edit Transaction" description="Update transaction details, category allocation, or tags." backHref="/transactions" backLabel="Back to Transactions">
           <form onSubmit={handleSubmit} className="space-y-6">
-            <TransactionTypePicker value={data.type} onChange={setType} />
+            <TransactionTypePicker value={data.type} onChange={setType} allowNeutral={transaction.type === 'neutral'} />
 
             {refundNotice}
 
@@ -220,7 +220,7 @@ export default function Edit({ transaction, accounts, categories, refundOf: purc
             </div>
 
             {/* Split Transactions Section (a refund goes back to one category) */}
-            {data.type !== 'refund' && (
+            {data.type !== 'refund' && data.type !== 'neutral' && (
             <div className="pt-2">
               <div className="flex items-center justify-between mb-2">
                 <Label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
