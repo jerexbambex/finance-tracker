@@ -89,7 +89,7 @@
                         <td>{{ $t->transaction_date->format('M j, Y') }}</td>
                         <td>
                             {{ $t->description ?: '—' }}
-                            <span class="type">· {{ $t->type }}</span>
+                            <span class="type">· {{ $t->type === 'neutral' ? 'not income or spending' : $t->type }}</span>
                         </td>
                         <td>{{ $t->category?->name ?? 'Uncategorized' }}</td>
                         <td>{{ $t->account?->name ?? '—' }}</td>

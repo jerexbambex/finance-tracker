@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\Transactions;
 
 use App\Models\RecurringTransaction;
 use App\Models\Reminder;
+use App\Models\Transaction;
 use App\Rules\RefundCategory;
 use App\Support\ReceiptUpload;
 use Illuminate\Foundation\Http\FormRequest;
@@ -27,6 +28,8 @@ class SaveTransactionRequest extends FormRequest
         'category_id' => 'categoryId',
         'transaction_date' => 'date',
         'refund_of_id' => 'refundOfId',
+        'transfer_direction' => 'transferDirection',
+        'neutral_kind' => 'neutralKind',
         'reminder_id' => 'reminderId',
         'recurring_transaction_id' => 'recurringTransactionId',
     ];
@@ -40,14 +43,18 @@ class SaveTransactionRequest extends FormRequest
             'accountId' => ['required', 'uuid', Rule::exists('accounts', 'id')->where('user_id', $this->user()->id)],
             'categoryId' => ['nullable', 'uuid', $this->usableCategory(), new RefundCategory($this->input('type'))],
             // A refund is money back on spending: filed under the category it came from, not split.
-            'type' => ['required', Rule::in(['income', 'expense', 'refund'])],
+            // Neutral is money that is neither income nor spending: no category, not split.
+            'type' => ['required', Rule::in(['income', 'expense', 'refund', 'neutral'])],
+            // Which way neutral money went, and why it's neutral. SaveTransaction checks they're there.
+            'transferDirection' => ['nullable', 'prohibited_unless:type,neutral', Rule::in(['in', 'out'])],
+            'neutralKind' => ['nullable', 'prohibited_unless:type,neutral', Rule::in(Transaction::NEUTRAL_KINDS)],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999'],
             'description' => ['required', 'string', 'max:255'],
             'date' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'tags' => ['sometimes', 'array', 'max:20'],
             'tags.*' => ['string', 'max:50'],
-            'splits' => ['sometimes', 'array', 'max:50', 'prohibited_if:type,refund'],
+            'splits' => ['sometimes', 'array', 'max:50', 'prohibited_if:type,refund,neutral'],
             // The purchase a refund gives money back on; SaveTransaction checks it.
             'refundOfId' => ['sometimes', 'nullable', 'uuid'],
             'splits.*.categoryId' => ['required', 'uuid', $this->usableCategory()],
@@ -89,6 +96,8 @@ class SaveTransactionRequest extends FormRequest
             'description' => $this->validated('description'),
             'transaction_date' => $this->validated('date'),
             'notes' => $this->validated('notes'),
+            'transfer_direction' => $this->validated('transferDirection'),
+            'neutral_kind' => $this->validated('neutralKind'),
             // Left out of an edit, a refund keeps its link.
             ...($this->has('refundOfId') ? ['refund_of_id' => $this->validated('refundOfId')] : []),
         ];

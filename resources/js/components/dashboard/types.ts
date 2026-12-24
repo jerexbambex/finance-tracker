@@ -73,13 +73,13 @@ export interface Subscription {
 /**
  * Signed amount as it affects the account, the same rule as the server's
  * Transaction::signedBalanceDelta: income and inbound transfers add; an
- * opening balance or adjustment adds unless its direction is 'out'.
+ * opening balance, adjustment or neutral row adds unless its direction is 'out'.
  */
 export function signedAmount(
     tx: Pick<DashboardTransaction, 'type' | 'amount' | 'transfer_direction'>,
 ): number {
     if (tx.type === 'income' || tx.type === 'refund') return tx.amount;
-    if (tx.type === 'opening' || tx.type === 'adjustment')
+    if (['opening', 'adjustment', 'neutral'].includes(tx.type))
         return tx.transfer_direction === 'out' ? -tx.amount : tx.amount;
     if (tx.type === 'transfer')
         return tx.transfer_direction === 'in' ? tx.amount : -tx.amount;

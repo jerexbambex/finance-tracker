@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Ai\Agents\SpendingInsights;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\Income\IncomeBasis;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -92,11 +93,18 @@ class GenerateAiInsights implements ShouldQueue
         $currency = $this->user->base_currency ?: 'USD';
         $money = fn (float $amount) => $currency.' '.number_format($amount, 2);
 
+        $income = app(IncomeBasis::class)->for($this->user);
+        $basis = $income['basis'];
+        $measure = $basis['amount'] > 0 && $income['currency'] === $currency;
+        $share = fn (float $amount) => $measure ? ' ('.round($amount / $basis['amount'] * 100, 1).'% of income)' : '';
+
         $prompt = "This month so far:\n"
-            .'Income: '.$money($summary['monthly_income'])."\n"
-            .'Spending: '.$money($summary['monthly_expenses'])."\n\n"
+            .($measure ? 'Monthly income to measure against: '.$money($basis['amount']).($basis['source'] === 'declared' ? ' (what they say they earn)' : ' (what came in)')."\n" : '')
+            .'Income received so far: '.$money($summary['monthly_income'])."\n"
+            .($income['unconfirmed']['count'] > 0 ? 'Money in not confirmed as income (may not be theirs): '.$income['currency'].' '.number_format($income['unconfirmed']['total'], 2)."\n" : '')
+            .'Spending: '.$money($summary['monthly_expenses']).$share($summary['monthly_expenses'])."\n\n"
             ."Spending by category:\n"
-            .$summary['category_breakdown']->map(fn ($c) => "- {$c['category']}: ".$money($c['amount']))->join("\n");
+            .$summary['category_breakdown']->map(fn ($c) => "- {$c['category']}: ".$money($c['amount']).$share($c['amount']))->join("\n");
 
         $text = (string) (new SpendingInsights($this->user))->prompt($prompt);
 

@@ -71,9 +71,9 @@ class ExportController extends Controller
                     $row->account_name,
                     $row->category_name ?? 'Uncategorized',
                     $row->description,
-                    // Unsigned, as the type says which way it went; an opening balance or
-                    // adjustment can go either way, so a downward one is written negative.
-                    (in_array($row->type, Transaction::BALANCE_TYPES, true) && $row->transfer_direction === 'out' ? '-' : '')
+                    // Unsigned, as the type says which way it went; an opening balance,
+                    // adjustment or neutral row can go either way, so one going out is written negative.
+                    (in_array($row->type, [...Transaction::BALANCE_TYPES, 'neutral'], true) && $row->transfer_direction === 'out' ? '-' : '')
                         .number_format($row->amount / 100, 2),
                 ]);
 

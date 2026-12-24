@@ -128,13 +128,16 @@ const TYPE_LABEL: Record<string, string> = {
     transfer: 'Transfer',
     opening: 'Opening balance',
     adjustment: 'Balance adjustment',
+    neutral: 'Not income or spending',
 };
 
 /** Same rule as the server's Transaction::signedBalanceDelta. */
 const signed = (tx: Transaction) =>
     tx.type === 'income' ||
     tx.type === 'refund' ||
-    ((tx.type === 'opening' || tx.type === 'adjustment') &&
+    ((tx.type === 'opening' ||
+        tx.type === 'adjustment' ||
+        tx.type === 'neutral') &&
         tx.transfer_direction !== 'out') ||
     (tx.type === 'transfer' && tx.transfer_direction === 'in')
         ? tx.amount

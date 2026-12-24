@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BudgetAlerts;
 use App\Services\CsvTransactionParser;
+use App\Services\Income\MoneyInReview;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,13 @@ use Illuminate\Validation\ValidationException;
  * has_header, mapping (field => column index), date_order,
  * positive_is_expense, auto_categorize (default true), password, retry,
  * add_opening_balance, adjust_balance, move_opening, import_bill_payments
- * (default false).
+ * (default false), confirm_income (default false), money_in.
+ *
+ * With confirm_income, money in only counts as income once the user says it
+ * is (see MoneyInReview): the preview lists who sent it in `money_in`, the
+ * import takes the answers in the money_in option (key => answer), and what
+ * isn't answered for is saved as neutral, `unconfirmed`. Without it, for
+ * clients that don't ask, every credit is income as before.
  *
  * Rows already in the account are skipped (duplicate), and so are rows that
  * look like a bill payment already recorded there (bill_payment: same type
@@ -64,6 +71,7 @@ class StatementImport
         private StatementReader $reader,
         private ImportCategorizer $categorizer,
         private BudgetAlerts $alerts,
+        private MoneyInReview $moneyIn,
     ) {}
 
     /**
@@ -102,6 +110,15 @@ class StatementImport
         $skipped = count(array_filter($parsed, fn ($r) => $r['duplicate'] ?? false));
         $billPayments = count(array_filter($parsed, fn ($r) => isset($r['bill_payment'])));
 
+        // Worked out from the rows as they are; only then are credits re-typed.
+        $openingBalance = $this->openingBalance($statement, $parsed, $account);
+        $openingShift = $account ? $this->openingShift($account, $parsed, $statement['opening_balance'] ?? null) : null;
+        $moneyIn = null;
+        if ($options['confirm_income'] ?? false) {
+            $moneyIn = $this->moneyIn->groups($user, $parsed, $options['money_in'] ?? []);
+            $parsed = $this->moneyIn->apply($parsed, $moneyIn);
+        }
+
         // Only the rows shown get a suggested category; the import works out the rest.
         $shown = $this->withCategories(
             array_slice($parsed, 0, self::PREVIEW_ROWS),
@@ -116,11 +133,11 @@ class StatementImport
             // PDFs only: whether the rows add up to the statement's printed balances.
             'reconciles' => $statement['reconciles'] ?? null,
             // PDFs only: the printed opening balance, checked against the account's.
-            'opening_balance' => $this->openingBalance($statement, $parsed, $account),
+            'opening_balance' => $openingBalance,
             // Any file: whether the rows reach back before the account's opening balance.
-            'opening_shift' => $account && ($shift = $this->openingShift($account, $parsed, $statement['opening_balance'] ?? null))
-                ? array_diff_key($shift, ['transaction' => true])
-                : null,
+            'opening_shift' => $openingShift ? array_diff_key($openingShift, ['transaction' => true]) : null,
+            // With confirm_income: the money in, by sender, to ask what it is.
+            'money_in' => $moneyIn,
             'statement_currency' => $statement['currency'] ?? null,
             'columns' => $settings['has_header']
                 ? $rows[0]
@@ -140,7 +157,7 @@ class StatementImport
 
     /**
      * @param  array<string, mixed>  $options
-     * @return array{status: 'processing'}|array{status: 'imported', imported: int, skipped: int, categorized: int, opening_balance: ?float, balance_adjustment: ?float, opening_moved: ?array{date: string, amount: float}, errors: list<string>}
+     * @return array{status: 'processing'}|array{status: 'imported', imported: int, skipped: int, categorized: int, unconfirmed: int, opening_balance: ?float, balance_adjustment: ?float, opening_moved: ?array{date: string, amount: float}, errors: list<string>}
      *
      * @throws ValidationException
      */
@@ -164,7 +181,7 @@ class StatementImport
         foreach ($dataRows as $i => $row) {
             $result = $this->parser->parseRow($row, $settings['mapping'], $settings['date_order'], $settings['positive_is_expense']);
             if ($result['ok']) {
-                $parsed[] = $result;
+                $parsed[] = ['line' => $i + $lineOffset] + $result;
             } else {
                 $errors[] = 'Row '.($i + $lineOffset).': '.$result['error'];
             }
@@ -202,6 +219,14 @@ class StatementImport
                 $this->moveOpening($shift);
             }
 
+            if ($options['confirm_income'] ?? false) {
+                $groups = $this->moneyIn->groups($user, $parsed, $options['money_in'] ?? []);
+                $parsed = $this->moneyIn->apply($parsed, $groups);
+                $this->moneyIn->remember($user, array_column(
+                    array_filter($groups, fn ($g) => $g['source'] === 'sent' && ! str_starts_with($g['key'], 'line:')), 'answer', 'key',
+                ));
+            }
+
             $categories = [];
             $imported = 0;
             $skipped = 0;
@@ -220,7 +245,7 @@ class StatementImport
                     $categoryType = Transaction::categoryTypeFor($row['type']);
                     $categoryId = $categories[$categoryType.'|'.mb_strtolower($row['category'])]
                         ??= $this->resolveCategory($user->id, $row['category'], $categoryType);
-                } elseif ($autoCategorize) {
+                } elseif ($autoCategorize && $row['type'] !== 'neutral') {
                     $categoryId = $this->categorizer->suggest($user, $row['description'], $row['type'], $fileCategoryIsSuggestion ? $row['category'] : null)['category_id'] ?? null;
                     $categorized += $categoryId !== null ? 1 : 0;
                 }
@@ -230,6 +255,8 @@ class StatementImport
                     'account_id' => $account->id,
                     'category_id' => $categoryId,
                     'type' => $row['type'],
+                    'transfer_direction' => $row['type'] === 'neutral' ? 'in' : null,
+                    'neutral_kind' => $row['neutral_kind'] ?? null,
                     'amount' => $row['amount'],
                     'description' => $row['description'],
                     'transaction_date' => $row['date'],
@@ -245,6 +272,8 @@ class StatementImport
                 // Of those skipped, the rows already recorded as bill payments.
                 'bill_payments' => count(array_filter($parsed, fn ($r) => ($r['duplicate'] ?? false) && isset($r['bill_payment']))),
                 'categorized' => $categorized,
+                // Money in saved without counting as income, until the user says what it is.
+                'unconfirmed' => count(array_filter($parsed, fn ($r) => ! $r['duplicate'] && ($r['neutral_kind'] ?? null) === Transaction::UNCONFIRMED)),
                 'created' => $created,
                 'opening_balance' => $opening ? $opening['amount'] : null,
                 'balance_adjustment' => $adjustment ? $adjustment['difference'] : null,
@@ -455,7 +484,7 @@ class StatementImport
             if ($row['category'] !== null && ! $fileCategoryIsSuggestion) {
                 return $row + ['category_source' => 'file'];
             }
-            $suggestion = $autoCategorize
+            $suggestion = $autoCategorize && $row['type'] !== 'neutral'
                 ? $this->categorizer->suggest($user, $row['description'], $row['type'], $fileCategoryIsSuggestion ? $row['category'] : null)
                 : null;
 
@@ -580,8 +609,8 @@ class StatementImport
         return Transaction::where('account_id', $account->id)
             ->whereBetween('transaction_date', [min($dates).' 00:00:00', max($dates).' 23:59:59'])
             ->toBase()
-            ->get(['type', 'transaction_date', 'amount', 'description'])
-            ->countBy(fn ($t) => $this->dedupeKey($t->type, substr((string) $t->transaction_date, 0, 10), $t->amount / 100, (string) $t->description))
+            ->get(['type', 'transfer_direction', 'transaction_date', 'amount', 'description'])
+            ->countBy(fn ($t) => $this->dedupeKey($t->type, substr((string) $t->transaction_date, 0, 10), $t->amount / 100, (string) $t->description, $t->transfer_direction))
             ->all();
     }
 
@@ -679,11 +708,16 @@ class StatementImport
         }, $rows);
     }
 
-    private function dedupeKey(string $type, string $date, float $amount, string $description): string
+    private function dedupeKey(string $type, string $date, float $amount, string $description, ?string $direction = null): string
     {
         // Income and refund are both money in: a row imported as income before
         // refunds existed (or re-typed since) is still the same row.
-        $type = $type === 'refund' ? 'income' : $type;
+        // So is a neutral one, by its direction: the bank's row doesn't know what the user said it was.
+        $type = match ($type) {
+            'refund' => 'income',
+            'neutral' => $direction === 'out' ? 'expense' : 'income',
+            default => $type,
+        };
 
         return implode('|', [$type, $date, (int) round($amount * 100), mb_strtolower(trim($description))]);
     }

@@ -35,6 +35,7 @@ class TransactionResource extends JsonResource
             'category' => $this->whenLoaded('category', fn () => $this->category ? CategoryResource::make($this->category) : null),
             'transferGroupId' => $this->transfer_group_id,
             'transferDirection' => $this->transfer_direction,
+            'neutralKind' => $this->neutral_kind,
             'isRecurring' => (bool) $this->is_recurring,
             // A refund's purchase, and on a purchase how much has come back.
             'refundOfId' => $this->refund_of_id,

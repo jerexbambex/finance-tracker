@@ -82,7 +82,7 @@ export function useRefundLink<T extends RefundFormFields, A extends { currency: 
       category_id: categoryTypeFor(type) === categoryTypeFor(prev.type) ? prev.category_id : '',
       // The link only means something on a refund; switching back restores it.
       refund_of_id: type === 'refund' ? (refundOf?.id ?? '') : '',
-      ...(type === 'refund' ? { is_split: false, splits: [] } : {}),
+      ...(type === 'refund' || type === 'neutral' ? { is_split: false, splits: [] } : {}),
     }));
   };
 

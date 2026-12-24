@@ -37,6 +37,8 @@ class SpendingInsights implements Agent, MetersUsage
     {
         return 'You are a personal finance coach. From a summary of this month’s income and spending, give 3 to 5 specific, practical insights and suggestions in a friendly tone. '
             .'Refer to the actual categories and amounts, keep each point to one or two sentences, and use a short bulleted list. '
+            .'Judge amounts, savings and investments above all, by their share of the monthly income, never by how big the number looks: the same sum is a lot on one income and little on another. '
+            .'Money not confirmed as income may belong to someone else: never call it income, savings or money to spend. '
             .'Give general budgeting advice only: don’t recommend specific investments or financial products.';
     }
 

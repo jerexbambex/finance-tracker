@@ -38,6 +38,7 @@ class TransactionController extends ApiController
             'account_id' => $filters['accountId'] ?? null,
             'category_id' => $filters['categoryId'] ?? null,
             'type' => $filters['type'] ?? null,
+            'neutral_kind' => $filters['neutralKind'] ?? null,
             'currency' => $filters['currency'] ?? null,
             'date_from' => isset($filters['range'])
                 ? $list->rangeStart($filters['range'], $request->user()->timezone)

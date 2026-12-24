@@ -36,7 +36,7 @@ class TransactionList
     public const DEFAULT_RANGE = '28d';
 
     /**
-     * @param  array{account_id?: ?string, category_id?: ?string, type?: ?string, currency?: ?string, date_from?: ?string, date_to?: ?string, search?: ?string, amount_min?: float|int|string|null, amount_max?: float|int|string|null, sort?: ?string}  $filters
+     * @param  array{account_id?: ?string, category_id?: ?string, type?: ?string, neutral_kind?: ?string, currency?: ?string, date_from?: ?string, date_to?: ?string, search?: ?string, amount_min?: float|int|string|null, amount_max?: float|int|string|null, sort?: ?string}  $filters
      * @return HasMany<Transaction, User>|Builder<Transaction>
      */
     public function query(User $user, array $filters): HasMany|Builder
@@ -66,6 +66,7 @@ class TransactionList
             ->when($filters['account_id'] ?? null, fn ($q, $id) => $q->where('account_id', $id))
             ->when($filters['category_id'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
             ->when($filters['type'] ?? null, fn ($q, $type) => $q->where('type', $type))
+            ->when($filters['neutral_kind'] ?? null, fn ($q, $kind) => $q->where('neutral_kind', $kind))
             // In the currency, or in one of the user's accounts in it: a
             // transaction keeps its currency if its account's is changed later.
             ->when($currency, fn ($q) => $q->where(fn ($sub) => $sub

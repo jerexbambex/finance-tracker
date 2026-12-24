@@ -46,9 +46,10 @@ class TransactionForm
                         ...(in_array($record?->type, Transaction::BALANCE_TYPES, true)
                             ? ['opening' => 'Opening balance', 'adjustment' => 'Balance adjustment']
                             : []),
+                        ...($record?->type === 'neutral' ? ['neutral' => 'Neutral'] : []),
                     ])
                     // An opening balance or adjustment keeps its type: as income or spending it would change meaning.
-                    ->disabled(fn (?Transaction $record) => in_array($record?->type, Transaction::BALANCE_TYPES, true) || $linked($record))
+                    ->disabled(fn (?Transaction $record) => in_array($record?->type, [...Transaction::BALANCE_TYPES, 'neutral'], true) || $linked($record))
                     ->reactive(),
                 Select::make('category_id')
                     ->label('Category')

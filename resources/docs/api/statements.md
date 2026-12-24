@@ -46,6 +46,8 @@ Every field is optional. Anything left out uses what was guessed from the file.
 | `adjustBalance` | boolean | Import only. Book the gap between the account and the statement (see below). Default `false` |
 | `moveOpening` | boolean | Import only. Move the account's opening balance back before the rows (see below). Default `false` |
 | `importBillPayments` | boolean | Import rows that look like bill payments already recorded (see below) instead of skipping them. Default `false` |
+| `confirmIncome` | boolean | Ask which of the money in is income (see below). Send it with the preview and the import. Default `false` |
+| `moneyIn` | object[] | With `confirmIncome`: the user's answers, `{ key, answer }` each (see below) |
 | `password` | string | For password-protected PDFs |
 | `retry` | boolean | Read a PDF again after a failed read |
 
@@ -81,6 +83,24 @@ While a PDF is being read it answers `202` with `{ "status": "processing" }`. Wh
 - **`openingBalance`** (PDFs only) is the balance printed at the start of the statement, checked against the account, or `null` when the statement doesn't print one. See below.
 - **`openingShift`** (any file, with `accountId`) is set when rows reach back before the account's opening balance. See below.
 - **`billPayment`** (with `accountId`) is set on a row that looks like a bill payment already recorded in the account: one a [recurring transaction](/docs/api/recurring-transactions) recorded ("Netflix (Auto)"), or one recorded as a [bill's payment](/docs/api/transactions#bill-payments), of the same type and amount within 3 days. It gives that payment's `description` and `date`. Bank wording rarely matches the bill's name, so the amount and date decide, and each recorded payment matches one row, the closest. These rows are skipped, like duplicates (`duplicate: true`), since the bank's row and the recorded payment are the same money; send `importBillPayments: true` to import them anyway. **`summary.billPayments`** counts them either way, and `summary.duplicates` counts only rows already imported. Show both, with a way to import the bill payments.
+
+#### Which money in is income
+
+A bank shows every credit the same way, but a friend paying back a loan or money held for someone isn't income. Send `confirmIncome: true` and the preview lists the money in by sender, the largest first, over the whole file (not only the 15 rows shown):
+
+```json response 200 Excerpt: data.moneyIn
+"moneyIn": [
+  { "key": "acme salary", "description": "ACME LTD SALARY DEC", "count": 1, "total": 2000000, "answer": "income", "source": "remembered", "suggestion": "income", "lines": [4] },
+  { "key": "ada okafor", "description": "NIP/OPAY/ADA OKAFOR", "count": 2, "total": 500000, "answer": null, "source": null, "suggestion": null, "lines": [7, 19] }
+]
+```
+
+- **`answer`** is what the money will be saved as: `income`, or neutral money that never counts as income (`loan`, `held`, `own_transfer`; see [Neutral money](/docs/api/transactions#neutral-money)). `null` means nobody has said: it is saved as neutral, `unconfirmed`, and doesn't count as income until the user answers.
+- **`source`** is `sent` (in this request) or `remembered` (the user answered for this sender before).
+- **`suggestion`** is a guess from the description ("salary", "loan"). It is never applied: pre-select it and let the user confirm.
+- **`key`** goes back with the answer: `"moneyIn": [{ "key": "ada okafor", "answer": "held" }]`. Answers sent with the import are remembered for that sender. A key like `line:12` is a credit that doesn't say who it's from; its answer is for that row only.
+
+Refunds, and rows that will be skipped, aren't listed. Without `confirmIncome`, `moneyIn` is `null` and every credit counts as income.
 
 #### Opening balance and balance check
 
@@ -122,6 +142,7 @@ Takes the same fields as preview, with `accountId` **required**. Rows already in
     "skipped": 3,
     "billPayments": 1,
     "categorized": 37,
+    "unconfirmed": 0,
     "openingBalance": null,
     "balanceAdjustment": 57.53,
     "openingMoved": null,
@@ -131,7 +152,7 @@ Takes the same fields as preview, with `accountId` **required**. Rows already in
 }
 ```
 
-`openingBalance` and `balanceAdjustment` are the amounts booked, signed (below zero was booked `out`), or `null` when none was. `openingMoved` is `{ "date", "amount" }` when the opening balance was moved, else `null`. `errors` lists at most 50 unreadable rows; `errorCount` has the total. Budgets the new transactions go over send their alerts as usual. The upload is deleted afterwards.
+`unconfirmed` is how many credits were saved without counting as income, with `confirmIncome`. `openingBalance` and `balanceAdjustment` are the amounts booked, signed (below zero was booked `out`), or `null` when none was. `openingMoved` is `{ "date", "amount" }` when the opening balance was moved, else `null`. `errors` lists at most 50 unreadable rows; `errorCount` has the total. Budgets the new transactions go over send their alerts as usual. The upload is deleted afterwards.
 
 ### DELETE /statements/{id}
 

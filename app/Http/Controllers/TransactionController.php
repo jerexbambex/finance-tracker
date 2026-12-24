@@ -249,7 +249,8 @@ class TransactionController extends Controller
             'account_id' => ['required', $this->ownedAccountExists()],
             'category_id' => ['nullable', $this->ownedCategoryExists(), new RefundCategory($request->input('type'))],
             // A refund is money back on spending: filed under the category it came from, not split.
-            'type' => 'required|string|in:income,expense,refund',
+            // Neutral stays neutral, or is said to be income or spending; the form can't make one.
+            'type' => ['required', 'string', Rule::in(['income', 'expense', 'refund', ...($transaction->type === 'neutral' ? ['neutral'] : [])])],
             'amount' => 'required|numeric|min:0.01',
             'description' => 'required|string|max:255',
             'transaction_date' => 'required|date',

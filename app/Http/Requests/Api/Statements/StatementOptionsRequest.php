@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Statements;
 
+use App\Models\IncomeAnswer;
 use App\Services\CsvTransactionParser;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -36,6 +37,10 @@ class StatementOptionsRequest extends FormRequest
             'adjustBalance' => ['sometimes', 'boolean'],
             'moveOpening' => ['sometimes', 'boolean'],
             'importBillPayments' => ['sometimes', 'boolean'],
+            'confirmIncome' => ['sometimes', 'boolean'],
+            'moneyIn' => ['sometimes', 'array', 'max:1000'],
+            'moneyIn.*.key' => ['required', 'string', 'max:191'],
+            'moneyIn.*.answer' => ['required', 'string', Rule::in(IncomeAnswer::ANSWERS)],
             'password' => ['nullable', 'string', 'max:255'],
             'retry' => ['sometimes', 'boolean'],
         ];
@@ -53,6 +58,7 @@ class StatementOptionsRequest extends FormRequest
             'adjustBalance' => 'adjust_balance',
             'moveOpening' => 'move_opening',
             'importBillPayments' => 'import_bill_payments',
+            'confirmIncome' => 'confirm_income',
             'password' => 'password', 'retry' => 'retry',
         ];
 
@@ -61,6 +67,10 @@ class StatementOptionsRequest extends FormRequest
             if ($this->has($input) && $this->validated($input) !== null) {
                 $options[$option] = $this->validated($input);
             }
+        }
+
+        if ($this->has('moneyIn')) {
+            $options['money_in'] = array_column($this->validated('moneyIn'), 'answer', 'key');
         }
 
         return $options;
