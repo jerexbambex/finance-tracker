@@ -176,6 +176,18 @@ test('recorded money in can be confirmed or put right without moving the balance
         ->and(IncomeAnswer::where('user_id', $this->user->id)->count())->toBe(2);
 });
 
+test('an id is the same transaction in upper or lower case', function () {
+    $waiting = moneyIn($this->user, $this->account, ['type' => 'neutral', 'transfer_direction' => 'in', 'neutral_kind' => 'unconfirmed']);
+    $id = strtoupper($waiting->id);
+
+    $this->postJson('/api/v1/income/confirm', ['answers' => [['id' => $id, 'answer' => 'income'], ['id' => $waiting->id, 'answer' => 'loan']]])
+        ->assertUnprocessable();
+    $this->postJson('/api/v1/income/confirm', ['answers' => [['id' => $id, 'answer' => 'income']]])
+        ->assertOk()->assertJsonPath('data', ['updated' => 1, 'skipped' => 0]);
+
+    expect($waiting->fresh()->type)->toBe('income');
+});
+
 test('money passed on is neutral out: it leaves the account without being spending', function () {
     $body = ['accountId' => $this->account->id, 'type' => 'neutral', 'amount' => 300, 'description' => 'Sent Ada’s money on', 'date' => '2026-12-11'];
     $this->postJson('/api/v1/transactions', $body)->assertUnprocessable()->assertJsonValidationErrors('transferDirection');
