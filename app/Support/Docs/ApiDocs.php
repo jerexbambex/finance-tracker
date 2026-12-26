@@ -55,6 +55,7 @@ class ApiDocs
             'plan' => 'Plan & usage',
             'notifications' => 'Notifications',
             'reports' => 'Reports & exports',
+            'wrap' => 'Year wrap',
             'search' => 'Search & saved filters',
         ],
     ];
