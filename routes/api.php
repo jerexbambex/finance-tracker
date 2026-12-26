@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\TestimonialController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\TransferController;
 use App\Http\Controllers\Api\TwoFactorController;
+use App\Http\Controllers\Api\YearWrapController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -139,6 +140,7 @@ Route::middleware(['auth:sanctum', 'verified'])->name('api.')->group(function ()
     Route::post('/income/confirm', [IncomeController::class, 'confirm'])->name('income.confirm');
 
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/wrap', YearWrapController::class)->name('wrap');
     Route::apiResource('saved-filters', SavedFilterController::class)->only(['index', 'store', 'destroy']);
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/pdf', [ReportController::class, 'pdf'])->name('reports.pdf');
